@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using AgyPet.Config;
+using AgyPet.Controls;
 using AgyPet.Install;
 using AgyPet.Ipc;
 using AgyPet.Models;
@@ -13,6 +14,7 @@ namespace AgyPet;
 public partial class MainWindow : Window
 {
     private readonly NamedPipeServer _pipeServer = new();
+    private BubbleWindow? _bubbleWindow;
     private bool _isDragging;
 
     public MainWindow()
@@ -25,7 +27,7 @@ public partial class MainWindow : Window
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        // Restore saved position
+        // Restore saved position for the anchored 120x120 circle
         var config = PetConfig.Load();
         if (config.Left >= 0 && config.Top >= 0 &&
             config.Left < SystemParameters.VirtualScreenWidth &&
@@ -36,10 +38,17 @@ public partial class MainWindow : Window
         }
         else
         {
-            // Default position: bottom right of primary work area
-            Left = SystemParameters.WorkArea.Right - 220;
-            Top = SystemParameters.WorkArea.Bottom - 200;
+            // Default position: bottom right corner of primary work area
+            Left = SystemParameters.WorkArea.Right - 150;
+            Top = SystemParameters.WorkArea.Bottom - 150;
         }
+
+        // Initialize dedicated BubbleWindow attached to this anchor
+        _bubbleWindow = new BubbleWindow
+        {
+            Owner = this
+        };
+        _bubbleWindow.UpdatePosition(Left, Top, Width, Height);
 
         // Connect PetStateManager to PetCircle
         PetStateManager.Instance.PropertyChanged += StateManager_PropertyChanged;
@@ -47,12 +56,17 @@ public partial class MainWindow : Window
 
         // Start Named Pipe listener for Antigravity hooks
         _pipeServer.Start();
+    }
 
+    private void Window_LocationChanged(object? sender, EventArgs e)
+    {
+        _bubbleWindow?.UpdatePosition(Left, Top, Width, Height);
     }
 
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
         PetConfig.Save(Left, Top);
+        _bubbleWindow?.Close();
         _pipeServer.Dispose();
     }
 
@@ -66,14 +80,6 @@ public partial class MainWindow : Window
 
     private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        // Check if the click came from interactive elements like buttons
-        if (e.OriginalSource is DependencyObject dep)
-        {
-            // Allow clicking buttons without starting window drag
-            var parentBtn = FindParent<System.Windows.Controls.Button>(dep);
-            if (parentBtn != null) return;
-        }
-
         if (e.ButtonState == MouseButtonState.Pressed)
         {
             _isDragging = true;
@@ -87,18 +93,8 @@ public partial class MainWindow : Window
         {
             _isDragging = false;
             PetConfig.Save(Left, Top);
+            _bubbleWindow?.UpdatePosition(Left, Top, Width, Height);
         }
-    }
-
-    private static T? FindParent<T>(DependencyObject child) where T : DependencyObject
-    {
-        DependencyObject? parent = child;
-        while (parent != null)
-        {
-            if (parent is T typed) return typed;
-            parent = System.Windows.Media.VisualTreeHelper.GetParent(parent);
-        }
-        return null;
     }
 
     private void ContextMenu_Opened(object sender, RoutedEventArgs e)
@@ -111,7 +107,7 @@ public partial class MainWindow : Window
 
     private void UpdateMenuLabels(System.Windows.Controls.ContextMenu menu)
     {
-        if (menu.Items.Count > 7 && menu.Items[7] is System.Windows.Controls.MenuItem hookItem)
+        if (menu.Items.Count > 6 && menu.Items[6] is System.Windows.Controls.MenuItem hookItem)
         {
             bool installed = HookInstaller.IsInstalled();
             hookItem.Header = installed ? "Uninstall Global Hooks" : "Install Global Hooks";
@@ -139,9 +135,10 @@ public partial class MainWindow : Window
 
     private void MenuResetPosition_Click(object sender, RoutedEventArgs e)
     {
-        Left = SystemParameters.WorkArea.Right - 220;
-        Top = SystemParameters.WorkArea.Bottom - 200;
+        Left = SystemParameters.WorkArea.Right - 150;
+        Top = SystemParameters.WorkArea.Bottom - 150;
         PetConfig.Save(Left, Top);
+        _bubbleWindow?.UpdatePosition(Left, Top, Width, Height);
     }
 
     private void MenuExit_Click(object sender, RoutedEventArgs e)

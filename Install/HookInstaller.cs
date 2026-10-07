@@ -69,7 +69,7 @@ public static class HookInstaller
 
             string targetExe = Path.Combine(targetDir, "AgyPet.exe");
             string exePath = File.Exists(targetExe) ? targetExe : GetAppExecutablePath();
-            string cmdPrefix = $"\"{exePath}\"";
+            string cmdPrefix = exePath.Contains(' ') ? $"\"{exePath}\"" : exePath;
 
             JsonObject root;
             if (File.Exists(path))
@@ -103,18 +103,6 @@ public static class HookInstaller
                             {
                                 ["command"] = $"{cmdPrefix} hook approve",
                                 ["timeout"] = 600
-                            }
-                        }
-                    },
-                    new JsonObject
-                    {
-                        ["matcher"] = "*",
-                        ["hooks"] = new JsonArray
-                        {
-                            new JsonObject
-                            {
-                                ["command"] = $"{cmdPrefix} hook status",
-                                ["timeout"] = 5
                             }
                         }
                     }

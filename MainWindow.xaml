@@ -11,39 +11,34 @@
         Background="Transparent"
         Topmost="True"
         ShowInTaskbar="False"
-        SizeToContent="WidthAndHeight"
+        Width="120"
+        Height="120"
         ResizeMode="NoResize"
         MouseLeftButtonDown="Window_MouseLeftButtonDown"
-        MouseLeftButtonUp="Window_MouseLeftButtonUp">
+        MouseLeftButtonUp="Window_MouseLeftButtonUp"
+        LocationChanged="Window_LocationChanged">
 
     <Grid Background="Transparent">
-        <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <!-- Speech Bubble (Above the pet) -->
-            <controls:SpeechBubble x:Name="BubbleControl"
+        <!-- Floating Pet Glowing Circle Anchor -->
+        <controls:GlowingCirclePet x:Name="PetCircle"
                                    HorizontalAlignment="Center"
-                                   Margin="0,0,0,4" />
-
-            <!-- Floating Pet Glowing Circle -->
-            <controls:GlowingCirclePet x:Name="PetCircle"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center">
-                <controls:GlowingCirclePet.ContextMenu>
-                    <ContextMenu Opened="ContextMenu_Opened"
-                                 Background="#1E202A" Foreground="#FFFFFF" BorderBrush="#33FFFFFF">
-                        <MenuItem Header="Antigravity Pet" IsEnabled="False" FontWeight="Bold" />
-                        <Separator />
-                        <MenuItem Header="Test: Working State" Click="MenuTestWorking_Click" />
-                        <MenuItem Header="Test: Approval Request" Click="MenuTestApproval_Click" />
-                        <MenuItem Header="Test: Done State" Click="MenuTestDone_Click" />
-                        <MenuItem Header="Test: Idle State" Click="MenuTestIdle_Click" />
-                        <Separator />
-                        <MenuItem Header="Toggle Global Hooks" Click="MenuInstallHooks_Click" />
-                        <MenuItem Header="Reset Position" Click="MenuResetPosition_Click" />
-                        <Separator />
-                        <MenuItem Header="Exit" Click="MenuExit_Click" />
-                    </ContextMenu>
-                </controls:GlowingCirclePet.ContextMenu>
-            </controls:GlowingCirclePet>
-        </StackPanel>
+                                   VerticalAlignment="Center">
+            <controls:GlowingCirclePet.ContextMenu>
+                <ContextMenu Opened="ContextMenu_Opened"
+                             Background="#1E202A" Foreground="#FFFFFF" BorderBrush="#33FFFFFF">
+                    <MenuItem Header="Antigravity Pet" IsEnabled="False" FontWeight="Bold" />
+                    <Separator />
+                    <MenuItem Header="Test: Working State" Click="MenuTestWorking_Click" />
+                    <MenuItem Header="Test: Approval Request" Click="MenuTestApproval_Click" />
+                    <MenuItem Header="Test: Done State" Click="MenuTestDone_Click" />
+                    <MenuItem Header="Test: Idle State" Click="MenuTestIdle_Click" />
+                    <Separator />
+                    <MenuItem Header="Toggle Global Hooks" Click="MenuInstallHooks_Click" />
+                    <MenuItem Header="Reset Position" Click="MenuResetPosition_Click" />
+                    <Separator />
+                    <MenuItem Header="Exit" Click="MenuExit_Click" />
+                </ContextMenu>
+            </controls:GlowingCirclePet.ContextMenu>
+        </controls:GlowingCirclePet>
     </Grid>
 </Window>

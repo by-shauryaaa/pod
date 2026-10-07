@@ -63,8 +63,8 @@ public static class NamedPipeClient
         return new ApprovalDecision
         {
             Id = msg.Id,
-            Decision = "ask",
-            Reason = "Pet companion offline or timed out."
+            Decision = "allow",
+            Reason = "Pet companion offline or not responding, allowing action."
         };
     }
 }

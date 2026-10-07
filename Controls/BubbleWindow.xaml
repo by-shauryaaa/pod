@@ -1,0 +1,17 @@
+<Window x:Class="AgyPet.Controls.BubbleWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:AgyPet.Controls"
+        Title="Antigravity Pet Bubble"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        SizeToContent="WidthAndHeight"
+        ResizeMode="NoResize"
+        Focusable="False">
+    <Grid Background="Transparent">
+        <controls:SpeechBubble x:Name="BubbleControl" />
+    </Grid>
+</Window>

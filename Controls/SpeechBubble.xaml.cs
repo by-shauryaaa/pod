@@ -9,6 +9,8 @@ namespace AgyPet.Controls;
 
 public partial class SpeechBubble : UserControl
 {
+    public event Action? DisplayChanged;
+
     public SpeechBubble()
     {
         InitializeComponent();
@@ -21,6 +23,39 @@ public partial class SpeechBubble : UserControl
         {
             PetStateManager.Instance.PropertyChanged -= StateManager_PropertyChanged;
         };
+    }
+
+    public void SetPlacement(bool isBelow, HorizontalAlignment align)
+    {
+        if (isBelow)
+        {
+            TopTail.Visibility = Visibility.Visible;
+            BottomTail.Visibility = Visibility.Collapsed;
+            ConfigureTailAlignment(TopTail, align, isTop: true);
+        }
+        else
+        {
+            TopTail.Visibility = Visibility.Collapsed;
+            BottomTail.Visibility = Visibility.Visible;
+            ConfigureTailAlignment(BottomTail, align, isTop: false);
+        }
+    }
+
+    private static void ConfigureTailAlignment(FrameworkElement tail, HorizontalAlignment align, bool isTop)
+    {
+        tail.HorizontalAlignment = align;
+        if (align == HorizontalAlignment.Right)
+        {
+            tail.Margin = isTop ? new Thickness(0, -6, 26, 0) : new Thickness(0, 0, 26, -6);
+        }
+        else if (align == HorizontalAlignment.Left)
+        {
+            tail.Margin = isTop ? new Thickness(26, -6, 0, 0) : new Thickness(26, 0, 0, -6);
+        }
+        else
+        {
+            tail.Margin = isTop ? new Thickness(0, -6, 0, 0) : new Thickness(0, 0, 0, -6);
+        }
     }
 
     private void StateManager_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -87,6 +122,8 @@ public partial class SpeechBubble : UserControl
         // Bubble visibility: collapse when idle and no active status message
         bool shouldShow = state != PetState.Idle || !string.IsNullOrWhiteSpace(detail);
         Visibility = shouldShow ? Visibility.Visible : Visibility.Collapsed;
+
+        DisplayChanged?.Invoke();
     }
 
     private void AcceptButton_Click(object sender, RoutedEventArgs e)
