@@ -32,7 +32,7 @@ public static class NamedPipeClient
         }
     }
 
-    public static async Task<ApprovalDecision> RequestApprovalAsync(IpcMessage msg, int connectTimeoutMs = 1500, int waitTimeoutMinutes = 10)
+    public static async Task<ApprovalDecision> RequestApprovalAsync(IpcMessage msg, int connectTimeoutMs = 250, int waitTimeoutMinutes = 10)
     {
         try
         {

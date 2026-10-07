@@ -14,15 +14,8 @@ public partial class SpeechBubble : UserControl
     public SpeechBubble()
     {
         InitializeComponent();
-        Loaded += (s, e) =>
-        {
-            PetStateManager.Instance.PropertyChanged += StateManager_PropertyChanged;
-            UpdateDisplay();
-        };
-        Unloaded += (s, e) =>
-        {
-            PetStateManager.Instance.PropertyChanged -= StateManager_PropertyChanged;
-        };
+        PetStateManager.Instance.PropertyChanged += StateManager_PropertyChanged;
+        UpdateDisplay();
     }
 
     public void SetPlacement(bool isBelow, HorizontalAlignment align)

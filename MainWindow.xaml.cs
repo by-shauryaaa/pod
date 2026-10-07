@@ -1,5 +1,8 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using AgyPet.Config;
@@ -13,6 +16,40 @@ namespace AgyPet;
 
 public partial class MainWindow : Window
 {
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    private struct MONITORINFO
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public int dwFlags;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(POINT pt, int dwFlags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    private const int MONITOR_DEFAULTTONEAREST = 2;
+
     private readonly NamedPipeServer _pipeServer = new();
     private BubbleWindow? _bubbleWindow;
     private bool _isDragging;
@@ -92,9 +129,79 @@ public partial class MainWindow : Window
         if (_isDragging)
         {
             _isDragging = false;
-            PetConfig.Save(Left, Top);
-            _bubbleWindow?.UpdatePosition(Left, Top, Width, Height);
+            ApplyMagneticSnapping();
         }
+    }
+
+    private async void ApplyMagneticSnapping()
+    {
+        var pt = new POINT
+        {
+            X = (int)(Left + Width / 2),
+            Y = (int)(Top + Height / 2)
+        };
+        IntPtr hMon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+        var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        Rect workArea = GetMonitorInfo(hMon, ref mi)
+            ? new Rect(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right - mi.rcWork.Left, mi.rcWork.Bottom - mi.rcWork.Top)
+            : new Rect(SystemParameters.WorkArea.Left, SystemParameters.WorkArea.Top, SystemParameters.WorkArea.Width, SystemParameters.WorkArea.Height);
+
+        const double snapThreshold = 55.0; // Trigger snap if within 55px of screen edge
+        const double margin = 16.0;        // Resting margin from screen border
+
+        double targetLeft = Left;
+        double targetTop = Top;
+
+        // Horizontal snapping
+        double distLeft = Left - workArea.Left;
+        double distRight = workArea.Right - (Left + Width);
+
+        if (distLeft < snapThreshold && distLeft >= -50)
+        {
+            targetLeft = workArea.Left + margin;
+        }
+        else if (distRight < snapThreshold && distRight >= -50)
+        {
+            targetLeft = workArea.Right - Width - margin;
+        }
+
+        // Vertical snapping
+        double distTop = Top - workArea.Top;
+        double distBottom = workArea.Bottom - (Top + Height);
+
+        if (distTop < snapThreshold && distTop >= -50)
+        {
+            targetTop = workArea.Top + margin;
+        }
+        else if (distBottom < snapThreshold && distBottom >= -50)
+        {
+            targetTop = workArea.Bottom - Height - margin;
+        }
+
+        // If target position differs from current, glide smoothly with ease-out cubic
+        if (Math.Abs(targetLeft - Left) > 1 || Math.Abs(targetTop - Top) > 1)
+        {
+            double startLeft = Left;
+            double startTop = Top;
+            var sw = Stopwatch.StartNew();
+            const double durationMs = 180.0;
+
+            while (sw.ElapsedMilliseconds < durationMs)
+            {
+                double progress = sw.ElapsedMilliseconds / durationMs;
+                // Ease-out cubic: 1 - (1 - t)^3
+                double ease = 1.0 - Math.Pow(1.0 - progress, 3);
+                Left = startLeft + (targetLeft - startLeft) * ease;
+                Top = startTop + (targetTop - startTop) * ease;
+                _bubbleWindow?.UpdatePosition(Left, Top, Width, Height);
+                await Task.Delay(10);
+            }
+        }
+
+        Left = targetLeft;
+        Top = targetTop;
+        PetConfig.Save(Left, Top);
+        _bubbleWindow?.UpdatePosition(Left, Top, Width, Height);
     }
 
     private void ContextMenu_Opened(object sender, RoutedEventArgs e)

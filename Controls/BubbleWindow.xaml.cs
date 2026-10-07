@@ -95,8 +95,9 @@ public partial class BubbleWindow : Window
             ? new Rect(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right - mi.rcWork.Left, mi.rcWork.Bottom - mi.rcWork.Top)
             : new Rect(SystemParameters.WorkArea.Left, SystemParameters.WorkArea.Top, SystemParameters.WorkArea.Width, SystemParameters.WorkArea.Height);
 
-        double bubbleWidth = ActualWidth > 0 ? ActualWidth : 260;
-        double bubbleHeight = ActualHeight > 0 ? ActualHeight : 100;
+        UpdateLayout();
+        double bubbleWidth = ActualWidth > 0 ? ActualWidth : (BubbleControl.ActualWidth > 0 ? BubbleControl.ActualWidth : 280);
+        double bubbleHeight = ActualHeight > 0 ? ActualHeight : (BubbleControl.ActualHeight > 0 ? BubbleControl.ActualHeight : 110);
         const double gap = 6;
 
         // 1. Vertical placement: Above vs Below

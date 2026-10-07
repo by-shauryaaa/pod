@@ -75,7 +75,7 @@ public static class HookHandler
         };
 
         await NamedPipeClient.SendFireAndForgetAsync(msg);
-        Console.WriteLine("{\"decision\":\"allow\"}");
+        Console.WriteLine("{}");
     }
 
     private static async Task HandleDoneAsync(HookPayload? payload, string project, string projectPath, string convId)

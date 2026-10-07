@@ -10,6 +10,7 @@
         ShowInTaskbar="False"
         SizeToContent="WidthAndHeight"
         ResizeMode="NoResize"
+        ShowActivated="False"
         Focusable="False">
     <Grid Background="Transparent">
         <controls:SpeechBubble x:Name="BubbleControl" />
