@@ -6,9 +6,156 @@
         <!-- Azeret Mono font family with Consolas fallback -->
         <FontFamily x:Key="AzeretMono">pack://application:,,,/Assets/Fonts/#Azeret Mono, Consolas, Courier New</FontFamily>
 
+        <!-- Dynamic Menu Theme Brushes (updated at runtime to match Windows Light/Dark theme) -->
+        <SolidColorBrush x:Key="MenuBackgroundBrush" Color="#F8F8F8" />
+        <SolidColorBrush x:Key="MenuBorderBrush" Color="#DCDCDC" />
+        <SolidColorBrush x:Key="MenuForegroundBrush" Color="#1F1F1F" />
+        <SolidColorBrush x:Key="MenuDisabledForegroundBrush" Color="#8C8C8C" />
+        <SolidColorBrush x:Key="MenuItemHoverBrush" Color="#EBEBEB" />
+        <SolidColorBrush x:Key="MenuItemHoverForegroundBrush" Color="#1F1F1F" />
+        <SolidColorBrush x:Key="MenuSeparatorBrush" Color="#E4E4E4" />
+        <Color x:Key="MenuShadowColor">#30000000</Color>
+
         <!-- Base TextBlock Style -->
         <Style TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource AzeretMono}" />
+        </Style>
+
+        <!-- Modern Windows 11 Rounded ContextMenu Style -->
+        <Style TargetType="ContextMenu">
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Grid.IsSharedSizeScope" Value="True" />
+            <Setter Property="FontFamily" Value="{StaticResource AzeretMono}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource MenuForegroundBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="Transparent" Padding="4">
+                            <Border.Effect>
+                                <DropShadowEffect Color="{DynamicResource MenuShadowColor}"
+                                                  BlurRadius="12"
+                                                  ShadowDepth="3"
+                                                  Opacity="0.4"
+                                                  Direction="270" />
+                            </Border.Effect>
+                            <Border Background="{DynamicResource MenuBackgroundBrush}"
+                                    BorderBrush="{DynamicResource MenuBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="3, 4"
+                                    SnapsToDevicePixels="True">
+                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                            </Border>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Modern Separator Style -->
+        <Style TargetType="Separator">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1"
+                                Background="{DynamicResource MenuSeparatorBrush}"
+                                Margin="6, 4, 6, 4"
+                                SnapsToDevicePixels="True" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Modern Windows 11 MenuItem Style (Eliminates icon gutter, styles submenus with matching theme) -->
+        <Style TargetType="MenuItem">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="FontFamily" Value="{StaticResource AzeretMono}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource MenuForegroundBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Grid SnapsToDevicePixels="True">
+                            <!-- Item Row Border with rounded hover highlight -->
+                            <Border x:Name="ItemBorder"
+                                    Background="Transparent"
+                                    CornerRadius="5"
+                                    Margin="2, 1"
+                                    Padding="10, 6"
+                                    Cursor="Hand">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <ContentPresenter Grid.Column="0"
+                                                      ContentSource="Header"
+                                                      RecognizesAccessKey="True"
+                                                      VerticalAlignment="Center" />
+
+                                    <!-- Chevron arrow for items with submenus -->
+                                    <Path x:Name="SubmenuArrow"
+                                          Grid.Column="1"
+                                          Data="M1 1l4 4-4 4"
+                                          Stroke="{DynamicResource MenuForegroundBrush}"
+                                          StrokeThickness="1.5"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          VerticalAlignment="Center"
+                                          Margin="16, 0, 4, 0"
+                                          Visibility="Collapsed" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Modern Submenu Popup -->
+                            <Popup x:Name="PART_Popup"
+                                   AllowsTransparency="True"
+                                   Placement="Right"
+                                   VerticalOffset="-5"
+                                   HorizontalOffset="2"
+                                   IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                   Focusable="False"
+                                   PopupAnimation="Fade">
+                                <Border Background="Transparent" Padding="4">
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="{DynamicResource MenuShadowColor}"
+                                                          BlurRadius="12"
+                                                          ShadowDepth="3"
+                                                          Opacity="0.4"
+                                                          Direction="270" />
+                                    </Border.Effect>
+                                    <Border Background="{DynamicResource MenuBackgroundBrush}"
+                                            BorderBrush="{DynamicResource MenuBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="3, 4"
+                                            SnapsToDevicePixels="True">
+                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                    </Border>
+                                </Border>
+                            </Popup>
+                        </Grid>
+
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="HasItems" Value="True">
+                                <Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource MenuItemHoverBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource MenuItemHoverForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource MenuDisabledForegroundBrush}" />
+                                <Setter TargetName="ItemBorder" Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <!-- Pill Button Styles -->

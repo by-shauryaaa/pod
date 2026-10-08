@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:controls="clr-namespace:AgyPet.Controls"
         mc:Ignorable="d"
-        Title="Antigravity Pet"
+        Title="Pod"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="{x:Null}"
@@ -13,7 +13,7 @@
         ShowInTaskbar="False"
         ResizeMode="NoResize"
         Width="460"
-        Height="160">
+        Height="220">
 
     <Grid x:Name="RootGrid" Background="{x:Null}">
         <!-- Top-Docked Pill Container -->
@@ -32,10 +32,10 @@
             <!-- Pill Background: Radial glow to #000000 -->
             <Border.Background>
                 <RadialGradientBrush x:Name="PillGlowBrush"
-                                     Center="0.5, 0.5"
-                                     GradientOrigin="0.5, 0.5"
-                                     RadiusX="0.8"
-                                     RadiusY="0.8">
+                                     Center="0.5, 0"
+                                     GradientOrigin="0.5, 0"
+                                     RadiusX="0.75"
+                                     RadiusY="1">
                     <GradientStop x:Name="GlowStopInner" Color="#FF000000" Offset="0.0" />
                     <GradientStop x:Name="GlowStopOuter" Color="#FF000000" Offset="1.0" />
                 </RadialGradientBrush>
@@ -48,22 +48,21 @@
 
             <!-- Right-click Context Menu for testing states and settings -->
             <Border.ContextMenu>
-                <ContextMenu Opened="ContextMenu_Opened"
-                             Background="#16181D" Foreground="#FFFFFF" BorderBrush="#33FFFFFF">
-                    <MenuItem Header="Antigravity Pet" IsEnabled="False" FontWeight="Bold" />
+                <ContextMenu x:Name="PillContextMenu" Opened="ContextMenu_Opened">
+                    <MenuItem Header="Pod" IsEnabled="False" FontWeight="Bold" />
                     <Separator />
-                    <MenuItem Header="State: Ready" Click="MenuTestReady_Click" />
-                    <MenuItem Header="State: Working (Collapsed)" Click="MenuTestWorkingCollapsed_Click" />
-                    <MenuItem Header="State: Working (Expanded)" Click="MenuTestWorkingExpanded_Click" />
-                    <MenuItem Header="State: Approval (Single)" Click="MenuTestApprovalSingle_Click" />
-                    <MenuItem Header="State: Approval (Queue of 2)" Click="MenuTestApprovalQueue_Click" />
-                    <MenuItem Header="State: Task Finished" Click="MenuTestDone_Click" />
-                    <MenuItem Header="State: Task Failed" Click="MenuTestError_Click" />
-                    <Separator />
-                    <MenuItem Header="Cycle Demo (All States)" Click="MenuCycleDemo_Click" />
-                    <Separator />
-                    <MenuItem Header="Toggle Global Hooks" Click="MenuInstallHooks_Click" />
+                    <MenuItem Header="Demo">
+                        <MenuItem Header="Ready" Click="MenuTestReady_Click" />
+                        <MenuItem Header="Working (Collapsed)" Click="MenuTestWorkingCollapsed_Click" />
+                        <MenuItem Header="Working (Expanded)" Click="MenuTestWorkingExpanded_Click" />
+                        <MenuItem Header="Approval" Click="MenuTestApproval_Click" />
+                        <MenuItem Header="Task Finished" Click="MenuTestDone_Click" />
+                        <MenuItem Header="Task Failed" Click="MenuTestError_Click" />
+                        <Separator />
+                        <MenuItem Header="Cycle Demo (All States)" Click="MenuCycleDemo_Click" />
+                    </MenuItem>
                     <MenuItem Header="Reset to Top-Center" Click="MenuResetPosition_Click" />
+                    <MenuItem x:Name="GlobalHooksMenuItem" Header="Uninstall Global Hooks" Click="MenuInstallHooks_Click" />
                     <Separator />
                     <MenuItem Header="Exit" Click="MenuExit_Click" />
                 </ContextMenu>

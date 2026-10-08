@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using AgyPet.Config;
 using AgyPet.Controls;
@@ -15,6 +16,9 @@ using AgyPet.Install;
 using AgyPet.Ipc;
 using AgyPet.Models;
 using AgyPet.State;
+using AgyPet.Native;
+using AgyPet.Utils;
+using Microsoft.Win32;
 
 namespace AgyPet;
 
@@ -64,6 +68,8 @@ public partial class MainWindow : Window
     private const int WS_EX_TOOLWINDOW = 0x00000080;
 
     private readonly NamedPipeServer _pipeServer = new();
+    private readonly NativeApprovalMonitor _nativeApprovals = new();
+    public Task<bool> AnswerNativeApprovalAsync(NativeApproval approval, bool allow) => _nativeApprovals.RespondAsync(approval, allow);
     private double _currentPillCenterX;
     private bool _isDragging;
     private Point _dragStartMousePos;
@@ -90,6 +96,7 @@ public partial class MainWindow : Window
     // Demo cycling
     private DispatcherTimer? _demoTimer;
     private int _demoStep = 0;
+    private bool _isApplyingDemo;
 
     public MainWindow()
     {
@@ -149,6 +156,12 @@ public partial class MainWindow : Window
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        ThemeHelper.ApplyTheme(Application.Current.Resources);
+        SystemEvents.UserPreferenceChanged += (s, ev) =>
+        {
+            Dispatcher.Invoke(() => ThemeHelper.ApplyTheme(Application.Current.Resources));
+        };
+
         var config = PetConfig.Load();
         var workArea = SystemParameters.WorkArea;
 
@@ -168,6 +181,8 @@ public partial class MainWindow : Window
         _activeLayer.ApplySnapshot(PetStateManager.Instance);
         _activeLayer.Opacity = 1;
         _incomingLayer.Opacity = 0;
+        _activeLayer.IsHitTestVisible = true;
+        _incomingLayer.IsHitTestVisible = false;
 
         // Apply initial specs
         var specs = GetTargetSpecs(PetState.Ready, false);
@@ -185,20 +200,42 @@ public partial class MainWindow : Window
 
         // Start Named Pipe listener for Antigravity hooks
         _pipeServer.Start();
+        _nativeApprovals.Updated += approvals => Dispatcher.BeginInvoke(() =>
+        {
+            // A real prompt always takes precedence over a visual-only demo.
+            if (approvals.Count > 0) _demoTimer?.Stop();
+            PetStateManager.Instance.SyncNativeApprovals(approvals);
+        });
+        _nativeApprovals.Diagnostic += message =>
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AgyPet");
+                System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "native-approvals.log"), $"{DateTime.UtcNow:o} {message}{Environment.NewLine}");
+            }
+            catch { }
+        };
+        _nativeApprovals.Start();
+        HookInstaller.RemoveLegacyApprovalGate();
     }
 
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
         SavePillPosition();
         _demoTimer?.Stop();
+        StopWorkingGlow();
+        PetStateManager.Instance.PropertyChanged -= StateManager_PropertyChanged;
         CompositionTarget.Rendering -= OnRendering;
         _pipeServer.Dispose();
+        _nativeApprovals.Dispose();
     }
 
     private void StateManager_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         Dispatcher.Invoke(() =>
         {
+            if (!_isApplyingDemo) _demoTimer?.Stop();
             var state = PetStateManager.Instance;
             bool stateChanged = state.CurrentState != _lastState || state.IsExpanded != _lastExpanded;
 
@@ -212,6 +249,7 @@ public partial class MainWindow : Window
             {
                 // Just text or queue badge updated within current state
                 _activeLayer.ApplySnapshot(state);
+                if (_isMorphing) _incomingLayer.ApplySnapshot(state);
             }
         });
     }
@@ -220,16 +258,17 @@ public partial class MainWindow : Window
 
     private (double width, double height, double cornerRadius, Color glowColor, Point glowCenter, Point glowOrigin, double radiusX, double radiusY) GetTargetSpecs(PetState state, bool isExpanded)
     {
-        return state switch
+        var size = state switch
         {
-            PetState.Ready => (100, 40, 20, Color.FromRgb(0, 0, 0), new Point(0.5, 0.5), new Point(0.5, 0.5), 0.8, 0.8),
-            PetState.Working when !isExpanded => (250, 53, 26.5, Color.FromRgb(14, 124, 134), new Point(0.5, 0.45), new Point(0.5, 0.45), 0.85, 0.95),
-            PetState.Working when isExpanded => (312, 80, 17, Color.FromRgb(14, 124, 134), new Point(0.5, 0.45), new Point(0.5, 0.45), 0.85, 0.95),
-            PetState.NeedsApproval => (312, 112, 17, Color.FromRgb(138, 122, 0), new Point(0.5, 1.05), new Point(0.5, 1.05), 0.95, 1.15),
-            PetState.Error => (250, 53, 26.5, Color.FromRgb(139, 26, 26), new Point(0.5, 0.45), new Point(0.5, 0.45), 0.85, 0.95),
-            PetState.Done => (250, 53, 26.5, Color.FromRgb(30, 138, 58), new Point(0.5, 0.45), new Point(0.5, 0.45), 0.85, 0.95),
-            _ => (100, 40, 20, Color.FromRgb(0, 0, 0), new Point(0.5, 0.5), new Point(0.5, 0.5), 0.8, 0.8)
+            PetState.Working when !isExpanded => (250.0, 53.0, 26.5),
+            PetState.Working => (312.0, 80.0, 17.0),
+            PetState.NeedsApproval => (360.0, 176.0, 17.0),
+            PetState.Error or PetState.Done => (250.0, 53.0, 26.5),
+            _ => (100.0, 40.0, 20.0)
         };
+        var center = StateGlowStyle.Center(state);
+        return (size.Item1, size.Item2, size.Item3, StateGlowStyle.PeakColor(state), center, center,
+            StateGlowStyle.RadialRadiusX, StateGlowStyle.RadialRadiusY);
     }
 
     private void StartMorphTransition(PetState targetState, bool isExpanded)
@@ -240,6 +279,8 @@ public partial class MainWindow : Window
         _morphStartH = PillBorder.ActualHeight > 0 ? PillBorder.ActualHeight : PillBorder.Height;
         _morphStartR = PillBorder.CornerRadius.TopLeft;
         _morphStartColor = GlowStopInner.Color;
+        StopWorkingGlow();
+        GlowStopInner.Color = _morphStartColor;
         _morphStartCenter = PillGlowBrush.Center;
         _morphStartRadX = PillGlowBrush.RadiusX;
         _morphStartRadY = PillGlowBrush.RadiusY;
@@ -254,6 +295,8 @@ public partial class MainWindow : Window
 
         // Prepare incoming layer with target data
         _incomingLayer.ApplySnapshot(PetStateManager.Instance);
+        _activeLayer.IsHitTestVisible = false;
+        _incomingLayer.IsHitTestVisible = false;
 
         if (!_isMorphing)
         {
@@ -308,10 +351,32 @@ public partial class MainWindow : Window
             // Swap layer pointers
             _incomingLayer.Opacity = 1.0;
             _activeLayer.Opacity = 0.0;
+            _incomingLayer.IsHitTestVisible = true;
+            _activeLayer.IsHitTestVisible = false;
             var temp = _activeLayer;
             _activeLayer = _incomingLayer;
             _incomingLayer = temp;
+            if (PetStateManager.Instance.CurrentState == PetState.Working) StartWorkingGlow();
         }
+    }
+
+    private void StopWorkingGlow()
+    {
+        GlowStopInner.BeginAnimation(GradientStop.ColorProperty, null);
+    }
+
+    private void StartWorkingGlow()
+    {
+        var pulse = new ColorAnimation
+        {
+            From = StateGlowStyle.PeakColor(PetState.Working),
+            To = StateGlowStyle.WorkingDimColor,
+            Duration = TimeSpan.FromSeconds(StateGlowStyle.WorkingGlowHalfCycleSeconds),
+            AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        };
+        Timeline.SetDesiredFrameRate(pulse, StateGlowStyle.WorkingGlowFramesPerSecond);
+        GlowStopInner.BeginAnimation(GradientStop.ColorProperty, pulse, HandoffBehavior.SnapshotAndReplace);
     }
 
     private static Color LerpColor(Color c1, Color c2, double t)
@@ -393,6 +458,11 @@ public partial class MainWindow : Window
 
         if (!_hasMovedBeyondThreshold)
         {
+            if (PetStateManager.Instance.ActiveApproval?.Native is { } native)
+            {
+                AntigravityWindow.Focus(native.WindowProcessId);
+                return;
+            }
             // Counted as a click: toggle expanded on Working, or dismiss Done/Error
             if (PetStateManager.Instance.CurrentState == PetState.Working)
             {
@@ -478,21 +548,21 @@ public partial class MainWindow : Window
 
     private void ContextMenu_Opened(object sender, RoutedEventArgs e)
     {
-        if (sender is ContextMenu menu && menu.Items.Count > 10 && menu.Items[10] is MenuItem hookItem)
-        {
-            hookItem.Header = HookInstaller.IsInstalled() ? "Uninstall Global Hooks" : "Install Global Hooks";
-        }
+        ThemeHelper.ApplyTheme(Application.Current.Resources);
+        GlobalHooksMenuItem.Header = HookInstaller.IsInstalled() ? "Uninstall Global Hooks" : "Install Global Hooks";
     }
 
     private void MenuTestReady_Click(object sender, RoutedEventArgs e)
     {
-        _demoTimer?.Stop();
+        if (PetStateManager.Instance.PendingCount > 0) return;
+        StopDemoUnlessCycling();
         PetStateManager.Instance.ResetToReady();
     }
 
     private void MenuTestWorkingCollapsed_Click(object sender, RoutedEventArgs e)
     {
-        _demoTimer?.Stop();
+        if (PetStateManager.Instance.PendingCount > 0) return;
+        StopDemoUnlessCycling();
         PetStateManager.Instance.OnStatusMessage(new IpcMessage
         {
             Type = "status",
@@ -507,7 +577,8 @@ public partial class MainWindow : Window
 
     private void MenuTestWorkingExpanded_Click(object sender, RoutedEventArgs e)
     {
-        _demoTimer?.Stop();
+        if (PetStateManager.Instance.PendingCount > 0) return;
+        StopDemoUnlessCycling();
         PetStateManager.Instance.OnStatusMessage(new IpcMessage
         {
             Type = "status",
@@ -520,58 +591,10 @@ public partial class MainWindow : Window
         PetStateManager.Instance.IsExpanded = true;
     }
 
-    private void MenuTestApprovalSingle_Click(object sender, RoutedEventArgs e)
-    {
-        _demoTimer?.Stop();
-        PetStateManager.Instance.PendingApprovals.Clear();
-        PetStateManager.Instance.ActiveApproval = null;
-
-        var item = new ApprovalItem
-        {
-            Id = Guid.NewGuid().ToString(),
-            ConversationId = Guid.NewGuid().ToString(),
-            Project = "pod",
-            ProjectPath = @"c:\Users\Shaurya\Code\pod",
-            Title = "Run command?",
-            Tool = "run_command",
-            Detail = "git push origin main --force"
-        };
-        PetStateManager.Instance.EnqueueApproval(item);
-    }
-
-    private void MenuTestApprovalQueue_Click(object sender, RoutedEventArgs e)
-    {
-        _demoTimer?.Stop();
-        PetStateManager.Instance.PendingApprovals.Clear();
-        PetStateManager.Instance.ActiveApproval = null;
-
-        var item1 = new ApprovalItem
-        {
-            Id = Guid.NewGuid().ToString(),
-            ConversationId = Guid.NewGuid().ToString(),
-            Project = "pod",
-            ProjectPath = @"c:\Users\Shaurya\Code\pod",
-            Title = "Run command?",
-            Tool = "run_command",
-            Detail = "git push origin main --force"
-        };
-        var item2 = new ApprovalItem
-        {
-            Id = Guid.NewGuid().ToString(),
-            ConversationId = Guid.NewGuid().ToString(),
-            Project = "pod",
-            ProjectPath = @"c:\Users\Shaurya\Code\pod",
-            Title = "Edit file?",
-            Tool = "replace_file_content",
-            Detail = "src/server/config.ts"
-        };
-        PetStateManager.Instance.EnqueueApproval(item1);
-        PetStateManager.Instance.EnqueueApproval(item2);
-    }
-
     private void MenuTestDone_Click(object sender, RoutedEventArgs e)
     {
-        _demoTimer?.Stop();
+        if (PetStateManager.Instance.PendingCount > 0) return;
+        StopDemoUnlessCycling();
         PetStateManager.Instance.EditCount = 4;
         PetStateManager.Instance.OnDoneMessage(new IpcMessage
         {
@@ -585,7 +608,8 @@ public partial class MainWindow : Window
 
     private void MenuTestError_Click(object sender, RoutedEventArgs e)
     {
-        _demoTimer?.Stop();
+        if (PetStateManager.Instance.PendingCount > 0) return;
+        StopDemoUnlessCycling();
         PetStateManager.Instance.OnDoneMessage(new IpcMessage
         {
             Type = "done",
@@ -600,51 +624,66 @@ public partial class MainWindow : Window
         StartDemoCycle();
     }
 
+    private void StopDemoUnlessCycling() { if (!_isApplyingDemo) _demoTimer?.Stop(); }
+    private void MenuTestApproval_Click(object sender, RoutedEventArgs e)
+    {
+        StopDemoUnlessCycling();
+        PetStateManager.Instance.ShowApprovalDemo();
+    }
+
     public void StartDemoCycle()
     {
+        if (PetStateManager.Instance.PendingCount > 0) return;
         _demoStep = 0;
         _demoTimer?.Stop();
-        _demoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+        _demoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5.8) };
         _demoTimer.Tick += (s, e) =>
         {
             _demoStep = (_demoStep + 1) % 6;
-            switch (_demoStep)
+            _isApplyingDemo = true;
+            try
             {
-                case 0:
-                    PetStateManager.Instance.ResetToReady();
-                    break;
-                case 1:
-                    MenuTestWorkingCollapsed_Click(this, new RoutedEventArgs());
-                    break;
-                case 2:
-                    MenuTestWorkingExpanded_Click(this, new RoutedEventArgs());
-                    break;
-                case 3:
-                    MenuTestApprovalQueue_Click(this, new RoutedEventArgs());
-                    break;
-                case 4:
-                    MenuTestDone_Click(this, new RoutedEventArgs());
-                    break;
-                case 5:
-                    MenuTestError_Click(this, new RoutedEventArgs());
-                    break;
+                switch (_demoStep)
+                {
+                    case 0:
+                        PetStateManager.Instance.ResetToReady();
+                        break;
+                    case 1:
+                        MenuTestWorkingCollapsed_Click(this, new RoutedEventArgs());
+                        break;
+                    case 2:
+                        MenuTestWorkingExpanded_Click(this, new RoutedEventArgs());
+                        break;
+                    case 3:
+                        MenuTestApproval_Click(this, new RoutedEventArgs());
+                        break;
+                    case 4:
+                        MenuTestDone_Click(this, new RoutedEventArgs());
+                        break;
+                    case 5:
+                        MenuTestError_Click(this, new RoutedEventArgs());
+                        break;
+                }
             }
+            finally { _isApplyingDemo = false; }
         };
-        _demoTimer.Start();
         PetStateManager.Instance.ResetToReady();
+        _demoTimer.Start();
     }
 
     private void MenuInstallHooks_Click(object sender, RoutedEventArgs e)
     {
         if (HookInstaller.IsInstalled())
         {
+            if (MessageBox.Show(this, "Uninstall global hooks? Pod will stop receiving hook-based task updates. Native approval monitoring will remain available.",
+                "Pod", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             var (ok, msg) = HookInstaller.Uninstall();
-            MessageBox.Show(msg, "Antigravity Pet", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            MessageBox.Show(this, msg, "Pod", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
         else
         {
             var (ok, msg) = HookInstaller.Install();
-            MessageBox.Show(msg, "Antigravity Pet", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            MessageBox.Show(this, msg, "Pod", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
     }
 
