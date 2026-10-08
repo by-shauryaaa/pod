@@ -17,8 +17,7 @@ public static class NamedPipeClient
         {
             using var cts = new CancellationTokenSource(timeoutMs);
             await using var client = new NamedPipeClientStream(".", NamedPipeConfig.PipeName, PipeDirection.Out, PipeOptions.Asynchronous);
-            await client.ConnectAsync(cts.Token);
-
+            await client.ConnectAsync(timeoutMs, cts.Token);
             await using var writer = new StreamWriter(client, Encoding.UTF8, leaveOpen: true);
             var json = JsonSerializer.Serialize(msg);
             await writer.WriteLineAsync(json);
@@ -38,7 +37,7 @@ public static class NamedPipeClient
         {
             using var connectCts = new CancellationTokenSource(connectTimeoutMs);
             await using var client = new NamedPipeClientStream(".", NamedPipeConfig.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-            await client.ConnectAsync(connectCts.Token);
+            await client.ConnectAsync(connectTimeoutMs, connectCts.Token);
 
             await using var writer = new StreamWriter(client, Encoding.UTF8, leaveOpen: true);
             var json = JsonSerializer.Serialize(msg);
@@ -63,8 +62,8 @@ public static class NamedPipeClient
         return new ApprovalDecision
         {
             Id = msg.Id,
-            Decision = "allow",
-            Reason = "Pet companion offline or not responding, allowing action."
+            Decision = "ask",
+            Reason = "Pet companion offline or not responding, falling back to IDE prompt."
         };
     }
 }

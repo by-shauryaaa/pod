@@ -88,7 +88,7 @@ public static class HookInstaller
                 {
                     new JsonObject
                     {
-                        ["command"] = $"{cmdPrefix} hook status",
+                        ["command"] = $"{cmdPrefix} hook pre-invocation",
                         ["timeout"] = 5
                     }
                 },
@@ -105,6 +105,18 @@ public static class HookInstaller
                                 ["timeout"] = 600
                             }
                         }
+                    },
+                    new JsonObject
+                    {
+                        ["matcher"] = "view_file|search_web|read_url_content|manage_task|schedule|invoke_subagent",
+                        ["hooks"] = new JsonArray
+                        {
+                            new JsonObject
+                            {
+                                ["command"] = $"{cmdPrefix} hook pre-status",
+                                ["timeout"] = 5
+                            }
+                        }
                     }
                 },
                 ["PostToolUse"] = new JsonArray
@@ -116,7 +128,7 @@ public static class HookInstaller
                         {
                             new JsonObject
                             {
-                                ["command"] = $"{cmdPrefix} hook status",
+                                ["command"] = $"{cmdPrefix} hook post-status",
                                 ["timeout"] = 5
                             }
                         }

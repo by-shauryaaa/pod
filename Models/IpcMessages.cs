@@ -6,7 +6,7 @@ namespace AgyPet.Models;
 
 public enum PetState
 {
-    Idle,
+    Ready,
     Working,
     NeedsApproval,
     Done,
@@ -31,7 +31,7 @@ public class IpcMessage
     public string ProjectPath { get; set; } = string.Empty;
 
     [JsonPropertyName("state")]
-    public PetState State { get; set; } = PetState.Idle;
+    public PetState State { get; set; } = PetState.Ready;
 
     [JsonPropertyName("title")]
     public string Title { get; set; } = string.Empty;
@@ -44,6 +44,9 @@ public class IpcMessage
 
     [JsonPropertyName("detail")]
     public string Detail { get; set; } = string.Empty;
+
+    [JsonPropertyName("editCount")]
+    public int EditCount { get; set; }
 }
 
 public class ApprovalDecision
@@ -101,4 +104,7 @@ public class HookPayload
 
     [JsonPropertyName("fullyIdle")]
     public bool? FullyIdle { get; set; }
+
+    [JsonPropertyName("toolResponse")]
+    public JsonElement? ToolResponse { get; set; }
 }

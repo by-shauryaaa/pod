@@ -13,22 +13,71 @@ public class PetStateManager : INotifyPropertyChanged
     private static readonly Lazy<PetStateManager> _instance = new(() => new PetStateManager());
     public static PetStateManager Instance => _instance.Value;
 
-    private PetState _currentState = PetState.Idle;
-    private string _currentTitle = "Antigravity Pet";
+    private PetState _currentState = PetState.Ready;
+    private bool _isExpanded = false;
+    private string _currentTitle = "Ready";
     private string _currentProject = "";
     private string _currentProjectPath = "";
     private string _currentDetail = "";
+    private string _currentExtraText = "";
+    private int _editCount = 0;
     private ApprovalItem? _activeApproval;
     private readonly DispatcherTimer _autoResetTimer;
-    private readonly DispatcherTimer _statusFadeTimer;
 
     public ObservableCollection<ApprovalItem> PendingApprovals { get; } = new();
 
     public PetState CurrentState
     {
         get => _currentState;
-        set => SetField(ref _currentState, value);
+        set
+        {
+            if (SetField(ref _currentState, value))
+            {
+                OnPropertyChanged(nameof(IsWorkingCollapsed));
+                OnPropertyChanged(nameof(IsWorkingExpanded));
+                OnPropertyChanged(nameof(IsApproval));
+                OnPropertyChanged(nameof(IsDone));
+                OnPropertyChanged(nameof(IsError));
+                OnPropertyChanged(nameof(IsReady));
+                OnPropertyChanged(nameof(VisibilityReady));
+                OnPropertyChanged(nameof(VisibilityWorkingCollapsed));
+                OnPropertyChanged(nameof(VisibilityWorkingExpanded));
+                OnPropertyChanged(nameof(VisibilityApproval));
+                OnPropertyChanged(nameof(VisibilityError));
+                OnPropertyChanged(nameof(VisibilityDone));
+            }
+        }
     }
+
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (SetField(ref _isExpanded, value))
+            {
+                OnPropertyChanged(nameof(IsWorkingCollapsed));
+                OnPropertyChanged(nameof(IsWorkingExpanded));
+                OnPropertyChanged(nameof(VisibilityWorkingCollapsed));
+                OnPropertyChanged(nameof(VisibilityWorkingExpanded));
+            }
+        }
+    }
+
+    public bool IsReady => CurrentState == PetState.Ready;
+    public bool IsWorkingCollapsed => CurrentState == PetState.Working && !IsExpanded;
+    public bool IsWorkingExpanded => CurrentState == PetState.Working && IsExpanded;
+    public bool IsApproval => CurrentState == PetState.NeedsApproval;
+    public bool IsDone => CurrentState == PetState.Done;
+    public bool IsError => CurrentState == PetState.Error;
+
+    public Visibility VisibilityReady => IsReady ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility VisibilityWorkingCollapsed => IsWorkingCollapsed ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility VisibilityWorkingExpanded => IsWorkingExpanded ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility VisibilityApproval => IsApproval ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility VisibilityError => IsError ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility VisibilityDone => IsDone ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility VisibilityQueueBadge => HasQueueBadge ? Visibility.Visible : Visibility.Collapsed;
 
     public string CurrentTitle
     {
@@ -54,6 +103,18 @@ public class PetStateManager : INotifyPropertyChanged
         set => SetField(ref _currentDetail, value);
     }
 
+    public string CurrentExtraText
+    {
+        get => _currentExtraText;
+        set => SetField(ref _currentExtraText, value);
+    }
+
+    public int EditCount
+    {
+        get => _editCount;
+        set => SetField(ref _editCount, value);
+    }
+
     public ApprovalItem? ActiveApproval
     {
         get => _activeApproval;
@@ -61,6 +122,9 @@ public class PetStateManager : INotifyPropertyChanged
     }
 
     public int PendingCount => PendingApprovals.Count;
+
+    public string QueueBadgeText => PendingApprovals.Count > 1 ? $"1/{PendingApprovals.Count}" : "";
+    public bool HasQueueBadge => PendingApprovals.Count > 1;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -73,26 +137,71 @@ public class PetStateManager : INotifyPropertyChanged
         _autoResetTimer.Tick += (s, e) =>
         {
             _autoResetTimer.Stop();
-            if (PendingApprovals.Count == 0)
+            if (PendingApprovals.Count == 0 && (CurrentState == PetState.Done || CurrentState == PetState.Error))
             {
-                CurrentState = PetState.Idle;
-                CurrentTitle = "Ready";
-                CurrentDetail = "";
+                ResetToReady();
             }
         };
+    }
 
-        _statusFadeTimer = new DispatcherTimer
+    public void ToggleExpanded()
+    {
+        RunOnUi(() =>
         {
-            Interval = TimeSpan.FromSeconds(8)
-        };
-        _statusFadeTimer.Tick += (s, e) =>
-        {
-            _statusFadeTimer.Stop();
-            if (CurrentState == PetState.Working && PendingApprovals.Count == 0)
+            if (CurrentState == PetState.Working)
             {
-                CurrentDetail = "";
+                IsExpanded = !IsExpanded;
             }
-        };
+        });
+    }
+
+    public void ResetToReady()
+    {
+        RunOnUi(() =>
+        {
+            _autoResetTimer.Stop();
+            CurrentState = PetState.Ready;
+            CurrentTitle = "Ready";
+            CurrentDetail = "";
+            CurrentExtraText = "";
+            IsExpanded = false;
+        });
+    }
+
+    private string _lastFailedStep = "";
+
+    public void OnPreInvocation(IpcMessage msg)
+    {
+        RunOnUi(() =>
+        {
+            EditCount = 0;
+            _lastFailedStep = "";
+            if (!string.IsNullOrWhiteSpace(msg.Project))
+            {
+                CurrentProject = msg.Project;
+                CurrentProjectPath = msg.ProjectPath;
+            }
+        });
+    }
+
+    public void OnPostTool(IpcMessage msg)
+    {
+        RunOnUi(() =>
+        {
+            if (!string.IsNullOrWhiteSpace(msg.Text))
+            {
+                // Error occurred during tool execution
+                _lastFailedStep = !string.IsNullOrWhiteSpace(msg.Detail) ? $"{msg.Detail} failed" : (!string.IsNullOrWhiteSpace(msg.Tool) ? $"{msg.Tool} failed" : msg.Text);
+            }
+            else if (!string.IsNullOrWhiteSpace(msg.Tool))
+            {
+                string tool = msg.Tool.ToLowerInvariant();
+                if (tool.Contains("write_to_file") || tool.Contains("replace_file_content"))
+                {
+                    EditCount++;
+                }
+            }
+        });
     }
 
     public void OnStatusMessage(IpcMessage msg)
@@ -107,21 +216,20 @@ public class PetStateManager : INotifyPropertyChanged
                 CurrentProjectPath = msg.ProjectPath;
             }
 
+            if (msg.EditCount >= 0)
+            {
+                EditCount = msg.EditCount;
+            }
+
             // Do not override active approval UI with a background status update
             if (PendingApprovals.Count > 0)
             {
                 return;
             }
 
-            CurrentState = msg.State;
+            CurrentState = PetState.Working;
             CurrentTitle = string.IsNullOrWhiteSpace(msg.Title) ? "Working..." : msg.Title;
-            CurrentDetail = msg.Text;
-
-            _statusFadeTimer.Stop();
-            if (!string.IsNullOrWhiteSpace(CurrentDetail))
-            {
-                _statusFadeTimer.Start();
-            }
+            CurrentDetail = msg.Detail ?? msg.Text ?? "";
         });
     }
 
@@ -140,9 +248,33 @@ public class PetStateManager : INotifyPropertyChanged
                 return;
             }
 
-            CurrentState = msg.State == PetState.Error ? PetState.Error : PetState.Done;
-            CurrentTitle = msg.State == PetState.Error ? "Task Error" : "Task Finished!";
-            CurrentDetail = string.IsNullOrWhiteSpace(msg.Text) ? "" : msg.Text;
+            if (msg.State == PetState.Error)
+            {
+                CurrentState = PetState.Error;
+                CurrentTitle = "Task failed";
+                CurrentDetail = !string.IsNullOrWhiteSpace(_lastFailedStep)
+                    ? _lastFailedStep
+                    : (string.IsNullOrWhiteSpace(msg.Detail) ? (msg.Text ?? "Error") : msg.Detail);
+            }
+            else if (msg.State == PetState.Done)
+            {
+                CurrentState = PetState.Done;
+                CurrentTitle = "Task finished";
+                if (EditCount > 0)
+                {
+                    CurrentDetail = $"Edited {EditCount} file{(EditCount == 1 ? "" : "s")}";
+                }
+                else
+                {
+                    CurrentDetail = string.IsNullOrWhiteSpace(msg.Detail) || msg.Detail == "Completed" ? "" : msg.Detail;
+                }
+            }
+            else
+            {
+                // Cancellation or other -> return to Ready
+                ResetToReady();
+                return;
+            }
 
             _autoResetTimer.Stop();
             _autoResetTimer.Start();
@@ -154,10 +286,11 @@ public class PetStateManager : INotifyPropertyChanged
         RunOnUi(() =>
         {
             _autoResetTimer.Stop();
-            _statusFadeTimer.Stop();
 
             PendingApprovals.Add(item);
             OnPropertyChanged(nameof(PendingCount));
+            OnPropertyChanged(nameof(QueueBadgeText));
+            OnPropertyChanged(nameof(HasQueueBadge));
 
             if (ActiveApproval == null)
             {
@@ -197,6 +330,8 @@ public class PetStateManager : INotifyPropertyChanged
             }
 
             OnPropertyChanged(nameof(PendingCount));
+            OnPropertyChanged(nameof(QueueBadgeText));
+            OnPropertyChanged(nameof(HasQueueBadge));
 
             if (PendingApprovals.Count > 0)
             {
@@ -215,7 +350,6 @@ public class PetStateManager : INotifyPropertyChanged
                 CurrentTitle = "Continuing task...";
                 CurrentDetail = "";
                 _autoResetTimer.Stop();
-                _statusFadeTimer.Start();
             }
         });
     }

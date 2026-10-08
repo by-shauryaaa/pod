@@ -8,37 +8,72 @@
         Title="Antigravity Pet"
         WindowStyle="None"
         AllowsTransparency="True"
-        Background="Transparent"
+        Background="{x:Null}"
         Topmost="True"
         ShowInTaskbar="False"
-        Width="120"
-        Height="120"
         ResizeMode="NoResize"
-        MouseLeftButtonDown="Window_MouseLeftButtonDown"
-        MouseLeftButtonUp="Window_MouseLeftButtonUp"
-        LocationChanged="Window_LocationChanged">
+        Width="460"
+        Height="160">
 
-    <Grid Background="Transparent">
-        <!-- Floating Pet Glowing Circle Anchor -->
-        <controls:GlowingCirclePet x:Name="PetCircle"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center">
-            <controls:GlowingCirclePet.ContextMenu>
+    <Grid x:Name="RootGrid" Background="{x:Null}">
+        <!-- Top-Docked Pill Container -->
+        <Border x:Name="PillBorder"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0, 8, 0, 0"
+                Width="100"
+                Height="40"
+                CornerRadius="20"
+                Cursor="Hand"
+                MouseLeftButtonDown="Pill_MouseLeftButtonDown"
+                MouseLeftButtonUp="Pill_MouseLeftButtonUp"
+                MouseMove="Pill_MouseMove">
+
+            <!-- Pill Background: Radial glow to #000000 -->
+            <Border.Background>
+                <RadialGradientBrush x:Name="PillGlowBrush"
+                                     Center="0.5, 0.5"
+                                     GradientOrigin="0.5, 0.5"
+                                     RadiusX="0.8"
+                                     RadiusY="0.8">
+                    <GradientStop x:Name="GlowStopInner" Color="#FF000000" Offset="0.0" />
+                    <GradientStop x:Name="GlowStopOuter" Color="#FF000000" Offset="1.0" />
+                </RadialGradientBrush>
+            </Border.Background>
+
+            <!-- Drop shadow for contrast on light wallpapers -->
+            <Border.Effect>
+                <DropShadowEffect Color="#000000" BlurRadius="12" ShadowDepth="3" Opacity="0.5" Direction="270" />
+            </Border.Effect>
+
+            <!-- Right-click Context Menu for testing states and settings -->
+            <Border.ContextMenu>
                 <ContextMenu Opened="ContextMenu_Opened"
-                             Background="#1E202A" Foreground="#FFFFFF" BorderBrush="#33FFFFFF">
+                             Background="#16181D" Foreground="#FFFFFF" BorderBrush="#33FFFFFF">
                     <MenuItem Header="Antigravity Pet" IsEnabled="False" FontWeight="Bold" />
                     <Separator />
-                    <MenuItem Header="Test: Working State" Click="MenuTestWorking_Click" />
-                    <MenuItem Header="Test: Approval Request" Click="MenuTestApproval_Click" />
-                    <MenuItem Header="Test: Done State" Click="MenuTestDone_Click" />
-                    <MenuItem Header="Test: Idle State" Click="MenuTestIdle_Click" />
+                    <MenuItem Header="State: Ready" Click="MenuTestReady_Click" />
+                    <MenuItem Header="State: Working (Collapsed)" Click="MenuTestWorkingCollapsed_Click" />
+                    <MenuItem Header="State: Working (Expanded)" Click="MenuTestWorkingExpanded_Click" />
+                    <MenuItem Header="State: Approval (Single)" Click="MenuTestApprovalSingle_Click" />
+                    <MenuItem Header="State: Approval (Queue of 2)" Click="MenuTestApprovalQueue_Click" />
+                    <MenuItem Header="State: Task Finished" Click="MenuTestDone_Click" />
+                    <MenuItem Header="State: Task Failed" Click="MenuTestError_Click" />
+                    <Separator />
+                    <MenuItem Header="Cycle Demo (All States)" Click="MenuCycleDemo_Click" />
                     <Separator />
                     <MenuItem Header="Toggle Global Hooks" Click="MenuInstallHooks_Click" />
-                    <MenuItem Header="Reset Position" Click="MenuResetPosition_Click" />
+                    <MenuItem Header="Reset to Top-Center" Click="MenuResetPosition_Click" />
                     <Separator />
                     <MenuItem Header="Exit" Click="MenuExit_Click" />
                 </ContextMenu>
-            </controls:GlowingCirclePet.ContextMenu>
-        </controls:GlowingCirclePet>
+            </Border.ContextMenu>
+
+            <!-- Inner content layer host with cross-fading support -->
+            <Grid x:Name="ContentHost" ClipToBounds="True">
+                <controls:PillContentView x:Name="LayerA" Opacity="1" />
+                <controls:PillContentView x:Name="LayerB" Opacity="0" />
+            </Grid>
+        </Border>
     </Grid>
 </Window>

@@ -36,7 +36,7 @@ $hooksJson = @"
   "pet": {
     "PreInvocation": [
       {
-        "command": "$installDir\AgyPet.exe hook status",
+        "command": "$installDir\AgyPet.exe hook pre-invocation",
         "timeout": 5
       }
     ],
@@ -51,10 +51,10 @@ $hooksJson = @"
         ]
       },
       {
-        "matcher": "*",
+        "matcher": "view_file|search_web|read_url_content|manage_task|schedule|invoke_subagent",
         "hooks": [
           {
-            "command": "$installDir\AgyPet.exe hook status",
+            "command": "$installDir\AgyPet.exe hook pre-status",
             "timeout": 5
           }
         ]
@@ -65,7 +65,7 @@ $hooksJson = @"
         "matcher": "*",
         "hooks": [
           {
-            "command": "$installDir\AgyPet.exe hook status",
+            "command": "$installDir\AgyPet.exe hook post-status",
             "timeout": 5
           }
         ]

@@ -1,28 +1,28 @@
 # Antigravity Pet (Desktop Companion)
 
-A lightweight, native Windows desktop companion app for **Google Antigravity**, inspired by the "Pets" feature in OpenAI's Codex app.
+A lightweight, native Windows desktop companion app for **Google Antigravity**, featuring a top-center docked pill widget with smooth state morphing and internal radial glows.
 
-The companion floats unobtrusively on top of your screen as a transparent, draggable widget with a lively glowing orb (ready to be swapped with pixel-art sprites). It mirrors Antigravity's real-time state and lets you approve or deny tool executions directly from the overlay without switching back to the IDE.
+The companion docks to the top edge of your screen, mirroring Antigravity's real-time state with typography set in **Azeret Mono**, and lets you approve or deny tool executions directly from the overlay without switching back to the IDE.
 
 ---
 
 ## ✨ Features
 
-- **Floating & Transparent**: Borderless, per-pixel alpha transparency, always-on-top, and draggable anywhere on screen.
-- **Dynamic State Visuals**:
-  - 💤 **Idle**: Calm, breathing cyan/lavender glow.
-  - ⚡ **Working**: Energetic electric-blue pulse with a continuous orbital satellite particle spinning around the orb.
-  - ⚠️ **Needs Approval**: Attention-demanding warm amber/golden pulse with the speech bubble expanded.
-  - ✅ **Task Finished**: Emerald-green celebration bloom, auto-fading back to idle after a few seconds.
-  - ❌ **Task Error**: Crimson alert pulse indicating an issue.
-- **Speech Bubble with Project Subtitle**:
-  - Displays the task name (e.g. `Run Command?` or `Writing File`).
-  - Displays the **current workspace/project name** as a subtitle (e.g. `📁 pod`) with full path tooltip.
-  - Monospace code/path preview box for exact commands or edited files.
+- **Top-Center Docked Pill**: Borderless, per-pixel alpha transparency, always-on-top, horizontal-only drag locked to the top screen edge with magnetic center snapping.
+- **Internal Radial Glow**: Hardware-accelerated `RadialGradientBrush` smoothly radiating from accent colors into solid `#000000`.
+- **Azeret Mono Typography**: Bundled static Google Font (Regular, Medium, Bold, SemiBold) with fallback to `Consolas`.
+- **6 Dynamic Morphed States**:
+  - 💤 **Ready**: Pure black compact pill (`100×40`), centered "Ready".
+  - ⚡ **Working (Collapsed)**: Teal glow (`250×53`), Antigravity `toolSummary` / derived title, folder icon + bold project + truncated detail. Click toggles expanded.
+  - 🔍 **Working (Expanded)**: Rounded rectangle (`312×80`), full multi-line detail + project line.
+  - ⚠️ **Approval**: Bottom-anchored amber/olive glow (`312×112`), derived title ("Run command?"), literal command detail, project line, `Deny` and `Allow` pill buttons, and `1/N` queue badge.
+  - ✅ **Task Finished**: Emerald-green glow (`250×53`), `"Task finished"`, folder icon + project + `Edited N files`.
+  - ❌ **Task Failed**: Crimson glow (`250×53`), `"Task failed"`, folder icon + project + failed step detail.
+- **60 FPS Morph Engine**: Eased interpolation (`CubicEaseOut`) animating width, height, corner radius, glow color, and cross-fading content layers without flicker.
 - **Direct 1-Click Approval**:
-  - **`✓ Accept`** grants approval immediately to the Antigravity agent.
-  - **`✕ Deny`** cancels the action.
-  - Safe fallback: If the pet app is closed or times out, requests automatically fall back to the native Antigravity IDE prompt.
+  - **`Allow`**: Grants approval immediately to the Antigravity agent.
+  - **`Deny`**: Rejects the tool call.
+  - **Safe Offline Fallback**: If the pet app is closed, requests automatically fall back to the native Antigravity IDE prompt (`ask`).
 - **Global Integration**: Configured globally in `~/.gemini/config/hooks.json` so it works automatically across all your projects and workspaces.
 
 ---
@@ -34,9 +34,9 @@ Run the executable directly:
 ```powershell
 & "$env:LOCALAPPDATA\AgyPet\AgyPet.exe"
 ```
-Or from the project build folder:
+Or start in continuous demo cycling mode:
 ```powershell
-dotnet run
+& "$env:LOCALAPPDATA\AgyPet\AgyPet.exe" --demo
 ```
 
 ### 2. Installing Global Hooks
@@ -44,7 +44,7 @@ You can install the global Antigravity hooks in one command:
 ```powershell
 & "$env:LOCALAPPDATA\AgyPet\AgyPet.exe" install
 ```
-*(You can also right-click on the pet orb anytime to toggle Install/Uninstall!)*
+*(You can also right-click on the pill anytime to toggle Install/Uninstall!)*
 
 ### 3. Uninstalling Global Hooks
 ```powershell
@@ -55,33 +55,18 @@ You can install the global Antigravity hooks in one command:
 
 ## 🖱️ Controls & Gestures
 
-- **Reposition**: Left-click and drag the pet orb anywhere on your screen. The app automatically remembers your custom position across restarts (stored in `%APPDATA%\AgyPet\config.json`).
-- **Interactive Menu**: Right-click the pet orb to open the context menu:
-  - **Test: Working State** (simulate an agent task)
-  - **Test: Approval Request** (test Accept/Deny buttons)
-  - **Test: Done State** (simulate completion bloom)
-  - **Test: Idle State**
-  - **Install / Uninstall Global Hooks**
-  - **Reset Position** (snaps to bottom-right corner)
+- **Reposition**: Left-click and drag the pill horizontally along the top edge of your monitor. The pill smoothly snaps to monitor center when near the middle, and stays clamped to screen edges.
+- **Toggle Expand**: Click on the collapsed Working pill to toggle between single-line and expanded multi-line views.
+- **Reset Position**: Double-click the pill or select "Reset to Top-Center" from the right-click menu.
+- **Interactive Menu**: Right-click the pill to preview any state or start the demo cycle:
+  - **State: Ready**
+  - **State: Working (Collapsed)**
+  - **State: Working (Expanded)**
+  - **State: Approval (Single)**
+  - **State: Approval (Queue of 2)**
+  - **State: Task Finished**
+  - **State: Task Failed**
+  - **Cycle Demo (All States)**
+  - **Toggle Global Hooks**
+  - **Reset to Top-Center**
   - **Exit**
-
----
-
-## 🏗️ Architecture
-
-```
-Antigravity Agent (IDE / CLI)
-       │ (JSON via stdin)
-       ▼
-`AgyPet.exe hook <status|approve|done>`
-       │ (Newline-delimited JSON over Windows Named Pipe `\\.\pipe\agy-pet`)
-       ▼
-`AgyPet.exe` (WPF Overlay Daemon)
-       │
-       ├─► State Manager (`PetStateManager`)
-       ├─► Pet Renderer (`GlowingCirclePet` -> swappable with Pixel Art)
-       └─► Interactive Speech Bubble (`SpeechBubble`)
-```
-
-### Future Sprite / Pixel-Art Replacement
-The sprite rendering is encapsulated inside `Controls/GlowingCirclePet.xaml` / `.xaml.cs`. Replacing the circle with animated pixel-art sprites or multiple selectable pets in the future only requires loading sprite-sheet frames into this control!

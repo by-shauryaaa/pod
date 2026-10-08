@@ -6,6 +6,9 @@ namespace AgyPet.Config;
 
 public class AppConfigData
 {
+    public double UiScale { get; set; } = 0.6;
+    public double XFraction { get; set; } = 0.5; // 0.5 = center of monitor
+    public int MonitorIndex { get; set; } = 0;
     public double Left { get; set; } = -1;
     public double Top { get; set; } = -1;
 }
@@ -39,6 +42,11 @@ public static class PetConfig
 
     public static void Save(double left, double top)
     {
+        Save(0.5, 0, left, top, 0.6);
+    }
+
+    public static void Save(double xFraction, int monitorIndex, double left, double top, double uiScale = 0.6)
+    {
         try
         {
             string path = GetConfigPath();
@@ -48,7 +56,14 @@ public static class PetConfig
                 Directory.CreateDirectory(dir);
             }
 
-            var data = new AppConfigData { Left = left, Top = top };
+            var data = new AppConfigData
+            {
+                UiScale = uiScale,
+                XFraction = xFraction,
+                MonitorIndex = monitorIndex,
+                Left = left,
+                Top = top
+            };
             string json = JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(path, json);
         }

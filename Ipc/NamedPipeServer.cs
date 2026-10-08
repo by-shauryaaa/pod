@@ -61,9 +61,17 @@ public class NamedPipeServer : IDisposable
                 var msg = JsonSerializer.Deserialize<IpcMessage>(line);
                 if (msg == null) return;
 
-                if (msg.Type == "status")
+                if (msg.Type == "pre-invocation")
+                {
+                    PetStateManager.Instance.OnPreInvocation(msg);
+                }
+                else if (msg.Type == "status")
                 {
                     PetStateManager.Instance.OnStatusMessage(msg);
+                }
+                else if (msg.Type == "post-tool")
+                {
+                    PetStateManager.Instance.OnPostTool(msg);
                 }
                 else if (msg.Type == "done")
                 {

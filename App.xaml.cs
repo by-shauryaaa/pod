@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -9,14 +10,10 @@ namespace AgyPet;
 
 public partial class App : Application
 {
-    [DllImport("kernel32.dll")]
-    private static extern IntPtr GetConsoleWindow();
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool AttachConsole(int dwProcessId);
 
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-
-    private const int SW_HIDE = 0;
+    private const int ATTACH_PARENT_PROCESS = -1;
     private static Mutex? _singleInstanceMutex;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -26,13 +23,15 @@ public partial class App : Application
         var args = e.Args;
 
         // Check for CLI Subcommands
-        if (args.Length > 0)
+        if (args.Length > 0 && args[0].ToLowerInvariant() != "--demo")
         {
+            AttachConsole(ATTACH_PARENT_PROCESS);
+
             string command = args[0].ToLowerInvariant();
             if (command == "hook")
             {
                 int exitCode = await HookHandler.RunAsync(args);
-                Shutdown(exitCode);
+                Environment.Exit(exitCode);
                 return;
             }
 
@@ -40,7 +39,7 @@ public partial class App : Application
             {
                 var (ok, msg) = HookInstaller.Install();
                 Console.WriteLine(msg);
-                Shutdown(ok ? 0 : 1);
+                Environment.Exit(ok ? 0 : 1);
                 return;
             }
 
@@ -48,7 +47,7 @@ public partial class App : Application
             {
                 var (ok, msg) = HookInstaller.Uninstall();
                 Console.WriteLine(msg);
-                Shutdown(ok ? 0 : 1);
+                Environment.Exit(ok ? 0 : 1);
                 return;
             }
 
@@ -60,36 +59,77 @@ public partial class App : Application
                 Console.WriteLine("  AgyPet.exe install          Register global Antigravity hooks");
                 Console.WriteLine("  AgyPet.exe uninstall        Unregister global Antigravity hooks");
                 Console.WriteLine("  AgyPet.exe hook <kind>      Execute hook handler (status|approve|done)");
-                Shutdown(0);
+                Environment.Exit(0);
                 return;
             }
         }
 
-        // GUI Mode: Hide the console window so only the floating pet overlay appears
-        IntPtr consoleHwnd = GetConsoleWindow();
-        if (consoleHwnd != IntPtr.Zero)
+        AppDomain.CurrentDomain.UnhandledException += (s, ev) =>
         {
-            ShowWindow(consoleHwnd, SW_HIDE);
-        }
+            try
+            {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AgyPet");
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir, "crash.log"), ev.ExceptionObject?.ToString() ?? "Unknown exception");
+            }
+            catch { }
+        };
+
+        DispatcherUnhandledException += (s, ev) =>
+        {
+            try
+            {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AgyPet");
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir, "dispatcher_crash.log"), ev.Exception.ToString());
+            }
+            catch { }
+        };
 
         // GUI Mode: Ensure single instance
         const string mutexName = @"Local\AgyPet_SingleInstance_Mutex";
-        _singleInstanceMutex = new Mutex(true, mutexName, out bool createdNew);
-        if (!createdNew)
+        try
         {
-            // Another instance of AgyPet is already running
-            Shutdown(0);
-            return;
+            _singleInstanceMutex = new Mutex(true, mutexName, out bool createdNew);
+            _ownsMutex = createdNew;
+            if (!createdNew)
+            {
+                _singleInstanceMutex.Dispose();
+                _singleInstanceMutex = null;
+                Environment.Exit(0);
+                return;
+            }
         }
+        catch
+        {
+            // Mutex error fallback
+        }
+
+        bool isDemo = args.Length > 0 && args[0].ToLowerInvariant() == "--demo";
 
         var mainWindow = new MainWindow();
         mainWindow.Show();
+
+        if (isDemo)
+        {
+            mainWindow.StartDemoCycle();
+        }
     }
+
+    private static bool _ownsMutex = false;
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _singleInstanceMutex?.ReleaseMutex();
-        _singleInstanceMutex?.Dispose();
+        if (_ownsMutex && _singleInstanceMutex != null)
+        {
+            try
+            {
+                _singleInstanceMutex.ReleaseMutex();
+            }
+            catch { }
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
+        }
         base.OnExit(e);
     }
 }
