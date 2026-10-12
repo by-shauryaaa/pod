@@ -3,7 +3,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:AgyPet">
     <Application.Resources>
-        <!-- Azeret Mono font family with Consolas fallback -->
+        <!-- Geist font family as primary application font -->
+        <FontFamily x:Key="Geist">pack://application:,,,/Assets/Fonts/Geist/static/#Geist, Segoe UI, sans-serif</FontFamily>
+
+        <!-- Geist Mono font family strictly for code/commands -->
+        <FontFamily x:Key="GeistMono">pack://application:,,,/Assets/Fonts/Geist_Mono/static/#Geist Mono, Consolas, Courier New</FontFamily>
+
+        <!-- General Sans font family as fallback/legacy -->
+        <FontFamily x:Key="GeneralSans">pack://application:,,,/Assets/Fonts/#General Sans, Segoe UI, sans-serif</FontFamily>
+
+        <!-- Azeret Mono font family as fallback/legacy -->
         <FontFamily x:Key="AzeretMono">pack://application:,,,/Assets/Fonts/#Azeret Mono, Consolas, Courier New</FontFamily>
 
         <!-- Dynamic Menu Theme Brushes (updated at runtime to match Windows Light/Dark theme) -->
@@ -16,18 +25,29 @@
         <SolidColorBrush x:Key="MenuSeparatorBrush" Color="#E4E4E4" />
         <Color x:Key="MenuShadowColor">#30000000</Color>
 
-        <!-- Base TextBlock Style -->
+        <!-- Base TextBlock Style: Geist Medium default, black text -->
         <Style TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{StaticResource AzeretMono}" />
+            <Setter Property="FontFamily" Value="{StaticResource Geist}" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="#000000" />
         </Style>
 
         <!-- Modern Windows 11 Rounded ContextMenu Style -->
         <Style TargetType="ContextMenu">
+            <Style.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{DynamicResource MenuForegroundBrush}" />
+                    <Setter Property="FontFamily" Value="{StaticResource GeneralSans}" />
+                    <Setter Property="FontSize" Value="12" />
+                    <Setter Property="FontWeight" Value="Medium" />
+                </Style>
+            </Style.Resources>
             <Setter Property="SnapsToDevicePixels" Value="True" />
             <Setter Property="OverridesDefaultStyle" Value="True" />
             <Setter Property="Grid.IsSharedSizeScope" Value="True" />
-            <Setter Property="FontFamily" Value="{StaticResource AzeretMono}" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontFamily" Value="{StaticResource GeneralSans}" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{DynamicResource MenuForegroundBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -71,9 +91,18 @@
 
         <!-- Modern Windows 11 MenuItem Style (Eliminates icon gutter, styles submenus with matching theme) -->
         <Style TargetType="MenuItem">
+            <Style.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{Binding Path=Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
+                    <Setter Property="FontFamily" Value="{StaticResource GeneralSans}" />
+                    <Setter Property="FontSize" Value="12" />
+                    <Setter Property="FontWeight" Value="{Binding Path=FontWeight, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
+                </Style>
+            </Style.Resources>
             <Setter Property="OverridesDefaultStyle" Value="True" />
-            <Setter Property="FontFamily" Value="{StaticResource AzeretMono}" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontFamily" Value="{StaticResource GeneralSans}" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{DynamicResource MenuForegroundBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -85,6 +114,7 @@
                                     CornerRadius="5"
                                     Margin="2, 1"
                                     Padding="10, 6"
+                                    TextElement.Foreground="{TemplateBinding Foreground}"
                                     Cursor="Hand">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -95,7 +125,8 @@
                                     <ContentPresenter Grid.Column="0"
                                                       ContentSource="Header"
                                                       RecognizesAccessKey="True"
-                                                      VerticalAlignment="Center" />
+                                                      VerticalAlignment="Center"
+                                                      TextBlock.Foreground="{Binding Path=Foreground, RelativeSource={RelativeSource TemplatedParent}}" />
 
                                     <!-- Chevron arrow for items with submenus -->
                                     <Path x:Name="SubmenuArrow"
@@ -158,14 +189,23 @@
             </Setter>
         </Style>
 
-        <!-- Pill Button Styles -->
+        <!-- Pill Button Styles matching Figma: Height 21, CornerRadius 12, Geist SemiBold 10pt -->
         <Style x:Key="AllowButtonStyle" TargetType="Button">
-            <Setter Property="FontFamily" Value="{StaticResource AzeretMono}" />
-            <Setter Property="FontSize" Value="10.5" />
+            <Style.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="#FFFFFF" />
+                    <Setter Property="FontFamily" Value="{StaticResource Geist}" />
+                    <Setter Property="FontSize" Value="10" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </Style>
+            </Style.Resources>
+            <Setter Property="FontFamily" Value="{StaticResource Geist}" />
+            <Setter Property="FontSize" Value="10" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#000000" />
-            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="Background" Value="#000000" />
             <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Height" Value="21" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
@@ -173,16 +213,19 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="border"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="10"
-                                Padding="10, 3">
+                                CornerRadius="12"
+                                Padding="10, 4">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#E2E2E2" />
+                                <Setter TargetName="border" Property="Background" Value="#2A2A2A" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#C8C8C8" />
+                                <Setter TargetName="border" Property="Background" Value="#444444" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -191,12 +234,13 @@
         </Style>
 
         <Style x:Key="DenyButtonStyle" TargetType="Button">
-            <Setter Property="FontFamily" Value="{StaticResource AzeretMono}" />
-            <Setter Property="FontSize" Value="10.5" />
-            <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="Foreground" Value="#CCCCCC" />
-            <Setter Property="Background" Value="#2A2A2A" />
+            <Setter Property="FontFamily" Value="{StaticResource Geist}" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#000000" />
+            <Setter Property="Background" Value="#FFFFFF" />
             <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Height" Value="21" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
@@ -204,22 +248,27 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="border"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="10"
-                                Padding="10, 3">
+                                CornerRadius="12"
+                                Padding="10, 4">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#3D3D3D" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="border" Property="Background" Value="#EAEAEA" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#1C1C1C" />
+                                <Setter TargetName="border" Property="Background" Value="#D6D6D6" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="SecondaryPillButtonStyle" TargetType="Button" BasedOn="{StaticResource DenyButtonStyle}" />
     </Application.Resources>
 </Application>
+

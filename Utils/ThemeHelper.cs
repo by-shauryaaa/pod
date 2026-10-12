@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Media;
 using Microsoft.Win32;
+using AgyPet.Config;
 
 namespace AgyPet.Utils;
 
@@ -9,6 +10,14 @@ public static class ThemeHelper
 {
     public static bool IsDarkTheme()
     {
+        try
+        {
+            var pref = SettingsService.Instance.Theme;
+            if (string.Equals(pref, "Dark", StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(pref, "Light", StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        catch { }
+
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
@@ -29,12 +38,12 @@ public static class ThemeHelper
         if (isDark)
         {
             resources["MenuBackgroundBrush"] = new SolidColorBrush(Color.FromRgb(0x24, 0x24, 0x26));
-            resources["MenuBorderBrush"] = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));
-            resources["MenuForegroundBrush"] = new SolidColorBrush(Color.FromRgb(0xF5, 0xF5, 0xF5));
-            resources["MenuDisabledForegroundBrush"] = new SolidColorBrush(Color.FromRgb(0x80, 0x80, 0x80));
-            resources["MenuItemHoverBrush"] = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
+            resources["MenuBorderBrush"] = new SolidColorBrush(Color.FromRgb(0x40, 0x40, 0x42));
+            resources["MenuForegroundBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
+            resources["MenuDisabledForegroundBrush"] = new SolidColorBrush(Color.FromRgb(0x75, 0x75, 0x75));
+            resources["MenuItemHoverBrush"] = new SolidColorBrush(Color.FromRgb(0x38, 0x38, 0x3A));
             resources["MenuItemHoverForegroundBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
-            resources["MenuSeparatorBrush"] = new SolidColorBrush(Color.FromArgb(0x25, 0xFF, 0xFF, 0xFF));
+            resources["MenuSeparatorBrush"] = new SolidColorBrush(Color.FromRgb(0x3C, 0x3C, 0x3E));
             resources["MenuShadowColor"] = Color.FromArgb(0x80, 0x00, 0x00, 0x00);
         }
         else

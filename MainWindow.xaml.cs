@@ -62,10 +62,22 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    private const int SW_RESTORE = 9;
     private const int MONITOR_DEFAULTTONEAREST = 2;
     private const int GWL_EXSTYLE = -20;
     private const int WS_EX_NOACTIVATE = 0x08000000;
     private const int WS_EX_TOOLWINDOW = 0x00000080;
+
+    public static MainWindow? Instance { get; private set; }
 
     private readonly NamedPipeServer _pipeServer = new();
     private readonly NativeApprovalMonitor _nativeApprovals = new();
@@ -75,6 +87,7 @@ public partial class MainWindow : Window
     private Point _dragStartMousePos;
     private double _dragStartPillCenterX;
     private bool _hasMovedBeyondThreshold;
+    private UserPreferenceChangedEventHandler? _userPreferenceChangedHandler;
 
     // Morph engine state
     private PillContentView _activeLayer = null!;
@@ -82,13 +95,12 @@ public partial class MainWindow : Window
     private bool _isMorphing;
     private Stopwatch _morphStopwatch = new();
     private double _morphDurationMs = 300.0;
-    private double _morphStartW, _morphTargetW;
-    private double _morphStartH, _morphTargetH;
-    private double _morphStartR, _morphTargetR;
-    private Color _morphStartColor, _morphTargetColor;
-    private Point _morphStartCenter, _morphTargetCenter;
-    private double _morphStartRadX, _morphTargetRadX;
-    private double _morphStartRadY, _morphTargetRadY;
+    private double _morphStartShellW, _morphTargetShellW;
+    private double _morphStartCardW, _morphTargetCardW;
+    private double _morphStartCardH, _morphTargetCardH;
+    private double _morphStartCardR_Top, _morphTargetCardR_Top;
+    private double _morphStartCardR_Bottom, _morphTargetCardR_Bottom;
+    private Color _morphStartCardColor, _morphTargetCardColor;
 
     private PetState _lastState = PetState.Ready;
     private bool _lastExpanded = false;
@@ -98,12 +110,83 @@ public partial class MainWindow : Window
     private int _demoStep = 0;
     private bool _isApplyingDemo;
 
+    public bool IsDemoCycling => _demoTimer?.IsEnabled == true;
+    public void StopDemoCycle()
+    {
+        _demoTimer?.Stop();
+        _isApplyingDemo = false;
+    }
+
+    private Views.SettingsWindow? _settingsWindow;
+    private TrayIconManager? _trayIconManager;
+
+    public void OpenSettingsWindow(string? targetPage = null)
+    {
+        if (_settingsWindow == null)
+        {
+            _settingsWindow = new Views.SettingsWindow();
+            _settingsWindow.Closed += (s, e) => _settingsWindow = null;
+            if (!string.IsNullOrEmpty(targetPage)) _settingsWindow.NavigateTo(targetPage);
+            _settingsWindow.Show();
+        }
+        else
+        {
+            if (!string.IsNullOrEmpty(targetPage)) _settingsWindow.NavigateTo(targetPage);
+            if (_settingsWindow.WindowState == WindowState.Minimized)
+                _settingsWindow.WindowState = WindowState.Normal;
+        }
+
+        try
+        {
+            _settingsWindow.Topmost = true;
+            _settingsWindow.Topmost = false;
+            _settingsWindow.Activate();
+            _settingsWindow.Focus();
+
+            IntPtr hwnd = new WindowInteropHelper(_settingsWindow).EnsureHandle();
+            if (hwnd != IntPtr.Zero)
+            {
+                ShowWindow(hwnd, SW_RESTORE);
+                BringWindowToTop(hwnd);
+                SetForegroundWindow(hwnd);
+            }
+        }
+        catch { }
+    }
+
+    // Hover expansion timers: 180ms open delay, 300ms close delay
+    private bool _isHovering;
+    private readonly DispatcherTimer _hoverExpandTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
+    private readonly DispatcherTimer _hoverCollapseTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
+
     public MainWindow()
     {
+        Instance = this;
+        if (Application.Current != null) Application.Current.MainWindow = this;
         InitializeComponent();
 
         _activeLayer = LayerA;
         _incomingLayer = LayerB;
+
+        _hoverExpandTimer.Tick += (s, e) =>
+        {
+            _hoverExpandTimer.Stop();
+            if (PetStateManager.Instance.IsApproval) return; // Approval pills stay expanded
+            if (PetStateManager.Instance.CurrentState == PetState.Ready && !PetStateManager.Instance.HasPreviousTask) return;
+            if (_demoTimer?.IsEnabled != true && !PetStateManager.Instance.IsExpanded)
+            {
+                PetStateManager.Instance.IsExpanded = true;
+            }
+        };
+        _hoverCollapseTimer.Tick += (s, e) =>
+        {
+            _hoverCollapseTimer.Stop();
+            if (PetStateManager.Instance.IsApproval) return; // Approval pills stay expanded
+            if (!_isHovering && _demoTimer?.IsEnabled != true && PetStateManager.Instance.IsExpanded && !_isDragging)
+            {
+                PetStateManager.Instance.IsExpanded = false;
+            }
+        };
 
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
@@ -134,12 +217,17 @@ public partial class MainWindow : Window
             int screenY = unchecked((short)((long)lParam >> 16));
             Point clientPt = PointFromScreen(new Point(screenX, screenY));
 
-            if (PillBorder.IsLoaded)
+            if (ShellBorder.IsLoaded && CardBorder.IsLoaded)
             {
-                Point pillPos = PillBorder.TranslatePoint(new Point(0, 0), this);
-                Rect pillRect = new Rect(pillPos.X, pillPos.Y, PillBorder.ActualWidth, PillBorder.ActualHeight);
+                Point shellPos = ShellBorder.TranslatePoint(new Point(0, 0), this);
+                Rect shellRect = new Rect(shellPos.X, shellPos.Y, ShellBorder.ActualWidth, ShellBorder.ActualHeight);
+                bool inShell = IsPointInsideRoundedRect(clientPt, shellRect, ShellBorder.CornerRadius);
 
-                if (!pillRect.Contains(clientPt))
+                Point cardPos = CardBorder.TranslatePoint(new Point(0, 0), this);
+                Rect cardRect = new Rect(cardPos.X, cardPos.Y, CardBorder.ActualWidth, CardBorder.ActualHeight);
+                bool inCard = IsPointInsideRoundedRect(clientPt, cardRect, CardBorder.CornerRadius);
+
+                if (!inShell && !inCard)
                 {
                     handled = true;
                     return (IntPtr)HTTRANSPARENT; // Let clicks pass through empty window space
@@ -154,13 +242,53 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
+    private static bool IsPointInsideRoundedRect(Point pt, Rect rect, CornerRadius cr)
+    {
+        if (!rect.Contains(pt)) return false;
+
+        // Check top-left corner
+        if (pt.X < rect.Left + cr.TopLeft && pt.Y < rect.Top + cr.TopLeft)
+        {
+            double dx = pt.X - (rect.Left + cr.TopLeft);
+            double dy = pt.Y - (rect.Top + cr.TopLeft);
+            return (dx * dx + dy * dy) <= (cr.TopLeft * cr.TopLeft);
+        }
+
+        // Check top-right corner
+        if (pt.X > rect.Right - cr.TopRight && pt.Y < rect.Top + cr.TopRight)
+        {
+            double dx = pt.X - (rect.Right - cr.TopRight);
+            double dy = pt.Y - (rect.Top + cr.TopRight);
+            return (dx * dx + dy * dy) <= (cr.TopRight * cr.TopRight);
+        }
+
+        // Check bottom-left corner
+        if (pt.X < rect.Left + cr.BottomLeft && pt.Y > rect.Bottom - cr.BottomLeft)
+        {
+            double dx = pt.X - (rect.Left + cr.BottomLeft);
+            double dy = pt.Y - (rect.Bottom - cr.BottomLeft);
+            return (dx * dx + dy * dy) <= (cr.BottomLeft * cr.BottomLeft);
+        }
+
+        // Check bottom-right corner
+        if (pt.X > rect.Right - cr.BottomRight && pt.Y > rect.Bottom - cr.BottomRight)
+        {
+            double dx = pt.X - (rect.Right - cr.BottomRight);
+            double dy = pt.Y - (rect.Bottom - cr.BottomRight);
+            return (dx * dx + dy * dy) <= (cr.BottomRight * cr.BottomRight);
+        }
+
+        return true;
+    }
+
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         ThemeHelper.ApplyTheme(Application.Current.Resources);
-        SystemEvents.UserPreferenceChanged += (s, ev) =>
+        _userPreferenceChangedHandler = (s, ev) =>
         {
             Dispatcher.Invoke(() => ThemeHelper.ApplyTheme(Application.Current.Resources));
         };
+        SystemEvents.UserPreferenceChanged += _userPreferenceChangedHandler;
 
         var config = PetConfig.Load();
         var workArea = SystemParameters.WorkArea;
@@ -185,15 +313,14 @@ public partial class MainWindow : Window
         _incomingLayer.IsHitTestVisible = false;
 
         // Apply initial specs
-        var specs = GetTargetSpecs(PetState.Ready, false);
-        PillBorder.Width = specs.width;
-        PillBorder.Height = specs.height;
-        PillBorder.CornerRadius = new CornerRadius(specs.cornerRadius);
-        GlowStopInner.Color = specs.glowColor;
-        PillGlowBrush.Center = specs.glowCenter;
-        PillGlowBrush.GradientOrigin = specs.glowOrigin;
-        PillGlowBrush.RadiusX = specs.radiusX;
-        PillGlowBrush.RadiusY = specs.radiusY;
+        var specs = GetTargetSpecs(PetState.Ready, false, _activeLayer);
+        ShellBorder.Width = specs.shellWidth;
+        ShellBorder.Height = PodVisualSpec.ShellHeight;
+        ShellBorder.CornerRadius = new CornerRadius(PodVisualSpec.ShellCornerRadius);
+        CardBorder.Width = specs.cardWidth;
+        CardBorder.Height = specs.cardHeight;
+        CardBorder.CornerRadius = specs.cardCornerRadius;
+        CardBorder.Background = new SolidColorBrush(specs.cardColor);
 
         // Subscribe to state changes
         PetStateManager.Instance.PropertyChanged += StateManager_PropertyChanged;
@@ -218,13 +345,65 @@ public partial class MainWindow : Window
         };
         _nativeApprovals.Start();
         HookInstaller.RemoveLegacyApprovalGate();
+
+        this.Opacity = config.Opacity;
+        _trayIconManager = new TrayIconManager(this, () => OpenSettingsWindow(), () => Close());
+        _trayIconManager.Initialize();
+        _trayIconManager.SetVisible(config.ShowTrayIcon);
+
+        SettingsService.Instance.ConfigChanged += (s, cfg) => Dispatcher.Invoke(() => ApplySettings(cfg));
+    }
+
+    private void ApplySettings(AppConfigData cfg)
+    {
+        ThemeHelper.ApplyTheme(Application.Current.Resources);
+        this.Opacity = cfg.Opacity;
+        _trayIconManager?.SetVisible(cfg.ShowTrayIcon);
+        if (cfg.PositionPreset is "Top centre" or "Top left" or "Top right")
+        {
+            SnapToPreset(cfg.PositionPreset);
+        }
+    }
+
+    public void SnapToPreset(string preset)
+    {
+        var pt = new POINT { X = (int)Left, Y = (int)Top };
+        IntPtr hMon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+        var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        Rect workArea = GetMonitorInfo(hMon, ref mi)
+            ? new Rect(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right - mi.rcWork.Left, mi.rcWork.Bottom - mi.rcWork.Top)
+            : SystemParameters.WorkArea;
+
+        double pillHalfWidth = (ShellBorder.ActualWidth > 0 ? ShellBorder.ActualWidth : PodVisualSpec.ShellWidthDefault) / 2.0;
+        if (preset == "Top centre")
+        {
+            _currentPillCenterX = workArea.Left + workArea.Width / 2.0;
+        }
+        else if (preset == "Top left")
+        {
+            _currentPillCenterX = workArea.Left + 16.0 + pillHalfWidth;
+        }
+        else if (preset == "Top right")
+        {
+            _currentPillCenterX = workArea.Right - 16.0 - pillHalfWidth;
+        }
+
+        ClampPillPosition(workArea);
+        PositionHostWindow(workArea.Top);
+        SavePillPosition();
     }
 
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
         SavePillPosition();
         _demoTimer?.Stop();
-        StopWorkingGlow();
+        if (_userPreferenceChangedHandler != null)
+        {
+            SystemEvents.UserPreferenceChanged -= _userPreferenceChangedHandler;
+            _userPreferenceChangedHandler = null;
+        }
+        _trayIconManager?.Dispose();
+        _settingsWindow?.Close();
         PetStateManager.Instance.PropertyChanged -= StateManager_PropertyChanged;
         CompositionTarget.Rendering -= OnRendering;
         _pipeServer.Dispose();
@@ -235,7 +414,6 @@ public partial class MainWindow : Window
     {
         Dispatcher.Invoke(() =>
         {
-            if (!_isApplyingDemo) _demoTimer?.Stop();
             var state = PetStateManager.Instance;
             bool stateChanged = state.CurrentState != _lastState || state.IsExpanded != _lastExpanded;
 
@@ -250,51 +428,87 @@ public partial class MainWindow : Window
                 // Just text or queue badge updated within current state
                 _activeLayer.ApplySnapshot(state);
                 if (_isMorphing) _incomingLayer.ApplySnapshot(state);
+
+                // If in an expandable/dynamic height state, check if content height changed
+                if (state.CurrentState == PetState.NeedsApproval || state.IsExpanded)
+                {
+                    _activeLayer.UpdateLayout();
+                    var specs = GetTargetSpecs(state.CurrentState, state.IsExpanded, _activeLayer);
+                    if (Math.Abs(CardBorder.Height - specs.cardHeight) > 1.0)
+                    {
+                        if (!_isMorphing)
+                        {
+                            StartMorphTransition(state.CurrentState, state.IsExpanded);
+                        }
+                        else
+                        {
+                            _morphTargetCardH = specs.cardHeight;
+                            _morphTargetCardW = specs.cardWidth;
+                            _morphTargetShellW = specs.shellWidth;
+                        }
+                    }
+                }
             }
         });
     }
 
     #region Morph Engine
 
-    private (double width, double height, double cornerRadius, Color glowColor, Point glowCenter, Point glowOrigin, double radiusX, double radiusY) GetTargetSpecs(PetState state, bool isExpanded)
+    private (double shellWidth, double cardWidth, double cardHeight, CornerRadius cardCornerRadius, Color cardColor) GetTargetSpecs(PetState state, bool isExpanded, PillContentView? layer = null)
     {
-        var size = state switch
+        double shellWidth = PodVisualSpec.GetShellWidth(state, isExpanded);
+        double cardWidth = PodVisualSpec.GetCardWidth(state, isExpanded);
+        CornerRadius cornerRadius = PodVisualSpec.GetCardCornerRadius(state, isExpanded);
+        Color color = PodVisualSpec.GetCardColor(state);
+
+        bool isTruncated = layer?.ViewModel.VisibilityTruncationBadge == Visibility.Visible;
+        double baseHeight = PodVisualSpec.GetCardBaseHeight(state, isExpanded, isTruncated);
+
+        double height;
+        if (state == PetState.NeedsApproval || isExpanded)
         {
-            PetState.Working when !isExpanded => (250.0, 53.0, 26.5),
-            PetState.Working => (312.0, 80.0, 17.0),
-            PetState.NeedsApproval => (360.0, 176.0, 17.0),
-            PetState.Error or PetState.Done => (250.0, 53.0, 26.5),
-            _ => (100.0, 40.0, 20.0)
-        };
-        var center = StateGlowStyle.Center(state);
-        return (size.Item1, size.Item2, size.Item3, StateGlowStyle.PeakColor(state), center, center,
-            StateGlowStyle.RadialRadiusX, StateGlowStyle.RadialRadiusY);
+            if (layer != null)
+            {
+                layer.UpdateLayout();
+                layer.Measure(new Size(cardWidth, double.PositiveInfinity));
+                double measured = Math.Ceiling(layer.DesiredSize.Height);
+                height = Math.Max(baseHeight, measured);
+            }
+            else
+            {
+                height = baseHeight;
+            }
+        }
+        else
+        {
+            height = PodVisualSpec.CardHeightCollapsed;
+        }
+
+        return (shellWidth, cardWidth, height, cornerRadius, color);
     }
 
     private void StartMorphTransition(PetState targetState, bool isExpanded)
     {
-        var specs = GetTargetSpecs(targetState, isExpanded);
-
-        _morphStartW = PillBorder.ActualWidth > 0 ? PillBorder.ActualWidth : PillBorder.Width;
-        _morphStartH = PillBorder.ActualHeight > 0 ? PillBorder.ActualHeight : PillBorder.Height;
-        _morphStartR = PillBorder.CornerRadius.TopLeft;
-        _morphStartColor = GlowStopInner.Color;
-        StopWorkingGlow();
-        GlowStopInner.Color = _morphStartColor;
-        _morphStartCenter = PillGlowBrush.Center;
-        _morphStartRadX = PillGlowBrush.RadiusX;
-        _morphStartRadY = PillGlowBrush.RadiusY;
-
-        _morphTargetW = specs.width;
-        _morphTargetH = specs.height;
-        _morphTargetR = specs.cornerRadius;
-        _morphTargetColor = specs.glowColor;
-        _morphTargetCenter = specs.glowCenter;
-        _morphTargetRadX = specs.radiusX;
-        _morphTargetRadY = specs.radiusY;
-
-        // Prepare incoming layer with target data
+        // Prepare incoming layer with target data before measuring
         _incomingLayer.ApplySnapshot(PetStateManager.Instance);
+        _incomingLayer.UpdateLayout();
+
+        var specs = GetTargetSpecs(targetState, isExpanded, _incomingLayer);
+
+        _morphStartShellW = ShellBorder.ActualWidth > 0 ? ShellBorder.ActualWidth : ShellBorder.Width;
+        _morphStartCardW = CardBorder.ActualWidth > 0 ? CardBorder.ActualWidth : CardBorder.Width;
+        _morphStartCardH = CardBorder.ActualHeight > 0 ? CardBorder.ActualHeight : CardBorder.Height;
+        _morphStartCardR_Top = CardBorder.CornerRadius.TopLeft;
+        _morphStartCardR_Bottom = CardBorder.CornerRadius.BottomLeft;
+        _morphStartCardColor = (CardBorder.Background as SolidColorBrush)?.Color ?? PodVisualSpec.GetCardColor(_lastState);
+
+        _morphTargetShellW = specs.shellWidth;
+        _morphTargetCardW = specs.cardWidth;
+        _morphTargetCardH = specs.cardHeight;
+        _morphTargetCardR_Top = specs.cardCornerRadius.TopLeft;
+        _morphTargetCardR_Bottom = specs.cardCornerRadius.BottomLeft;
+        _morphTargetCardColor = specs.cardColor;
+
         _activeLayer.IsHitTestVisible = false;
         _incomingLayer.IsHitTestVisible = false;
 
@@ -315,17 +529,20 @@ public partial class MainWindow : Window
         // Ease-out cubic: 1 - (1 - t)^3
         double ease = 1.0 - Math.Pow(1.0 - progress, 3);
 
-        PillBorder.Width = _morphStartW + (_morphTargetW - _morphStartW) * ease;
-        PillBorder.Height = _morphStartH + (_morphTargetH - _morphStartH) * ease;
-        PillBorder.CornerRadius = new CornerRadius(_morphStartR + (_morphTargetR - _morphStartR) * ease);
+        ShellBorder.Width = _morphStartShellW + (_morphTargetShellW - _morphStartShellW) * ease;
+        ShellBorder.Height = PodVisualSpec.ShellHeight;
 
-        GlowStopInner.Color = LerpColor(_morphStartColor, _morphTargetColor, ease);
-        PillGlowBrush.Center = LerpPoint(_morphStartCenter, _morphTargetCenter, ease);
-        PillGlowBrush.GradientOrigin = PillGlowBrush.Center;
-        PillGlowBrush.RadiusX = _morphStartRadX + (_morphTargetRadX - _morphStartRadX) * ease;
-        PillGlowBrush.RadiusY = _morphStartRadY + (_morphTargetRadY - _morphStartRadY) * ease;
+        CardBorder.Width = _morphStartCardW + (_morphTargetCardW - _morphStartCardW) * ease;
+        CardBorder.Height = _morphStartCardH + (_morphTargetCardH - _morphStartCardH) * ease;
 
-        // Cross fade layers: Active layer fades out fast (0..0.4), incoming fades in (0.3..1.0)
+        double rTop = _morphStartCardR_Top + (_morphTargetCardR_Top - _morphStartCardR_Top) * ease;
+        double rBottom = _morphStartCardR_Bottom + (_morphTargetCardR_Bottom - _morphStartCardR_Bottom) * ease;
+        CardBorder.CornerRadius = new CornerRadius(rTop, rTop, rBottom, rBottom);
+
+        Color currentColor = LerpColor(_morphStartCardColor, _morphTargetCardColor, ease);
+        CardBorder.Background = new SolidColorBrush(currentColor);
+
+        // Cross fade layers: Active layer fades out fast (0..0.4), incoming fades in (0.25..1.0)
         double fadeOutProgress = Math.Clamp(progress / 0.4, 0.0, 1.0);
         _activeLayer.Opacity = 1.0 - fadeOutProgress;
 
@@ -339,14 +556,12 @@ public partial class MainWindow : Window
             _morphStopwatch.Stop();
 
             // Settle target values explicitly
-            PillBorder.Width = _morphTargetW;
-            PillBorder.Height = _morphTargetH;
-            PillBorder.CornerRadius = new CornerRadius(_morphTargetR);
-            GlowStopInner.Color = _morphTargetColor;
-            PillGlowBrush.Center = _morphTargetCenter;
-            PillGlowBrush.GradientOrigin = _morphTargetCenter;
-            PillGlowBrush.RadiusX = _morphTargetRadX;
-            PillGlowBrush.RadiusY = _morphTargetRadY;
+            ShellBorder.Width = _morphTargetShellW;
+            ShellBorder.Height = PodVisualSpec.ShellHeight;
+            CardBorder.Width = _morphTargetCardW;
+            CardBorder.Height = _morphTargetCardH;
+            CardBorder.CornerRadius = new CornerRadius(_morphTargetCardR_Top, _morphTargetCardR_Top, _morphTargetCardR_Bottom, _morphTargetCardR_Bottom);
+            CardBorder.Background = new SolidColorBrush(_morphTargetCardColor);
 
             // Swap layer pointers
             _incomingLayer.Opacity = 1.0;
@@ -356,27 +571,7 @@ public partial class MainWindow : Window
             var temp = _activeLayer;
             _activeLayer = _incomingLayer;
             _incomingLayer = temp;
-            if (PetStateManager.Instance.CurrentState == PetState.Working) StartWorkingGlow();
         }
-    }
-
-    private void StopWorkingGlow()
-    {
-        GlowStopInner.BeginAnimation(GradientStop.ColorProperty, null);
-    }
-
-    private void StartWorkingGlow()
-    {
-        var pulse = new ColorAnimation
-        {
-            From = StateGlowStyle.PeakColor(PetState.Working),
-            To = StateGlowStyle.WorkingDimColor,
-            Duration = TimeSpan.FromSeconds(StateGlowStyle.WorkingGlowHalfCycleSeconds),
-            AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
-            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
-        };
-        Timeline.SetDesiredFrameRate(pulse, StateGlowStyle.WorkingGlowFramesPerSecond);
-        GlowStopInner.BeginAnimation(GradientStop.ColorProperty, pulse, HandoffBehavior.SnapshotAndReplace);
     }
 
     private static Color LerpColor(Color c1, Color c2, double t)
@@ -386,11 +581,6 @@ public partial class MainWindow : Window
         byte g = (byte)(c1.G + (c2.G - c1.G) * t);
         byte b = (byte)(c1.B + (c2.B - c1.B) * t);
         return Color.FromArgb(a, r, g, b);
-    }
-
-    private static Point LerpPoint(Point p1, Point p2, double t)
-    {
-        return new Point(p1.X + (p2.X - p1.X) * t, p1.Y + (p2.Y - p1.Y) * t);
     }
 
     #endregion
@@ -409,17 +599,19 @@ public partial class MainWindow : Window
         _dragStartMousePos = PointToScreen(e.GetPosition(this));
         _dragStartPillCenterX = _currentPillCenterX;
         _hasMovedBeyondThreshold = false;
-        PillBorder.CaptureMouse();
+        PodHost.CaptureMouse();
     }
 
     private void Pill_MouseMove(object sender, MouseEventArgs e)
     {
         if (!_isDragging) return;
+        if (!SettingsService.Instance.AllowDragging) return;
 
         Point currentMouse = PointToScreen(e.GetPosition(this));
         double deltaX = currentMouse.X - _dragStartMousePos.X;
+        double deltaY = currentMouse.Y - _dragStartMousePos.Y;
 
-        if (Math.Abs(deltaX) > 4)
+        if (Math.Abs(deltaX) > 4 || Math.Abs(deltaY) > 4)
         {
             _hasMovedBeyondThreshold = true;
         }
@@ -442,7 +634,7 @@ public partial class MainWindow : Window
         }
 
         // Clamp pill so it stays on screen with 8px margin
-        double pillHalfWidth = PillBorder.ActualWidth / 2.0;
+        double pillHalfWidth = (ShellBorder.ActualWidth > 0 ? ShellBorder.ActualWidth : PodVisualSpec.ShellWidthDefault) / 2.0;
         targetCenterX = Math.Clamp(targetCenterX, workArea.Left + 8.0 + pillHalfWidth, workArea.Right - 8.0 - pillHalfWidth);
 
         _currentPillCenterX = targetCenterX;
@@ -454,21 +646,18 @@ public partial class MainWindow : Window
         if (!_isDragging) return;
 
         _isDragging = false;
-        PillBorder.ReleaseMouseCapture();
+        PodHost.ReleaseMouseCapture();
 
         if (!_hasMovedBeyondThreshold)
         {
-            if (PetStateManager.Instance.ActiveApproval?.Native is { } native)
-            {
-                AntigravityWindow.Focus(native.WindowProcessId);
-                return;
-            }
-            // Counted as a click: toggle expanded on Working, or dismiss Done/Error
-            if (PetStateManager.Instance.CurrentState == PetState.Working)
-            {
-                PetStateManager.Instance.ToggleExpanded();
-            }
-            else if (PetStateManager.Instance.CurrentState == PetState.Done || PetStateManager.Instance.CurrentState == PetState.Error)
+            string project = PetStateManager.Instance.CurrentProject;
+            string projectPath = PetStateManager.Instance.CurrentProjectPath;
+            int preferredPid = PetStateManager.Instance.ActiveApproval?.Native?.WindowProcessId ?? 0;
+            AntigravityWindow.FocusProjectOrRecent(project, projectPath, preferredPid);
+
+            if (PetStateManager.Instance.CurrentState == PetState.Done ||
+                PetStateManager.Instance.CurrentState == PetState.Error ||
+                PetStateManager.Instance.CurrentState == PetState.QuotaReached)
             {
                 PetStateManager.Instance.ResetToReady();
             }
@@ -476,6 +665,39 @@ public partial class MainWindow : Window
         else
         {
             SavePillPosition();
+            var workArea = SystemParameters.WorkArea;
+            double center = workArea.Left + workArea.Width / 2.0;
+            if (Math.Abs(_currentPillCenterX - center) < 24.0)
+                SettingsService.Instance.PositionPreset = "Top centre";
+            else if (_currentPillCenterX <= workArea.Left + 80.0)
+                SettingsService.Instance.PositionPreset = "Top left";
+            else if (_currentPillCenterX >= workArea.Right - 80.0)
+                SettingsService.Instance.PositionPreset = "Top right";
+            else
+                SettingsService.Instance.PositionPreset = "Custom";
+        }
+    }
+
+    private void Pill_MouseEnter(object sender, MouseEventArgs e)
+    {
+        _isHovering = true;
+        _hoverCollapseTimer.Stop();
+        if (PetStateManager.Instance.IsApproval) return; // Approval pills stay expanded
+        if (PetStateManager.Instance.CurrentState == PetState.Ready && !PetStateManager.Instance.HasPreviousTask) return;
+        if (_demoTimer?.IsEnabled != true && !PetStateManager.Instance.IsExpanded)
+        {
+            _hoverExpandTimer.Start();
+        }
+    }
+
+    private void Pill_MouseLeave(object sender, MouseEventArgs e)
+    {
+        _isHovering = false;
+        _hoverExpandTimer.Stop();
+        if (PetStateManager.Instance.IsApproval) return; // Approval pills stay expanded while an approval is pending, regardless of hover.
+        if (_demoTimer?.IsEnabled != true && PetStateManager.Instance.IsExpanded && !_isDragging)
+        {
+            _hoverCollapseTimer.Start();
         }
     }
 
@@ -511,7 +733,7 @@ public partial class MainWindow : Window
 
     private void ClampPillPosition(Rect workArea)
     {
-        double pillHalfWidth = PillBorder.ActualWidth > 0 ? PillBorder.ActualWidth / 2.0 : 50.0;
+        double pillHalfWidth = (ShellBorder.ActualWidth > 0 ? ShellBorder.ActualWidth : PodVisualSpec.ShellWidthDefault) / 2.0;
         _currentPillCenterX = Math.Clamp(_currentPillCenterX, workArea.Left + 8.0 + pillHalfWidth, workArea.Right - 8.0 - pillHalfWidth);
     }
 
@@ -556,67 +778,56 @@ public partial class MainWindow : Window
     {
         if (PetStateManager.Instance.PendingCount > 0) return;
         StopDemoUnlessCycling();
-        PetStateManager.Instance.ResetToReady();
+        PetStateManager.Instance.ShowReadyDemo();
+    }
+
+    private void MenuTestReadyExpanded_Click(object sender, RoutedEventArgs e)
+    {
+        if (PetStateManager.Instance.PendingCount > 0) return;
+        StopDemoUnlessCycling();
+        PetStateManager.Instance.ShowReadyDemo(true);
     }
 
     private void MenuTestWorkingCollapsed_Click(object sender, RoutedEventArgs e)
     {
         if (PetStateManager.Instance.PendingCount > 0) return;
         StopDemoUnlessCycling();
-        PetStateManager.Instance.OnStatusMessage(new IpcMessage
-        {
-            Type = "status",
-            State = PetState.Working,
-            Title = "Compiling project",
-            Project = "pod",
-            ProjectPath = @"c:\Users\Shaurya\Code\pod",
-            Detail = "Running: dotnet build --configuration Release"
-        });
-        PetStateManager.Instance.IsExpanded = false;
+        PetStateManager.Instance.ShowWorkingCollapsedDemo();
     }
 
     private void MenuTestWorkingExpanded_Click(object sender, RoutedEventArgs e)
     {
         if (PetStateManager.Instance.PendingCount > 0) return;
         StopDemoUnlessCycling();
-        PetStateManager.Instance.OnStatusMessage(new IpcMessage
-        {
-            Type = "status",
-            State = PetState.Working,
-            Title = "Compiling project",
-            Project = "pod",
-            ProjectPath = @"c:\Users\Shaurya\Code\pod",
-            Detail = "Running: dotnet build --configuration Release"
-        });
-        PetStateManager.Instance.IsExpanded = true;
+        PetStateManager.Instance.ShowWorkingExpandedDemo();
     }
 
     private void MenuTestDone_Click(object sender, RoutedEventArgs e)
     {
         if (PetStateManager.Instance.PendingCount > 0) return;
         StopDemoUnlessCycling();
-        PetStateManager.Instance.EditCount = 4;
-        PetStateManager.Instance.OnDoneMessage(new IpcMessage
-        {
-            Type = "done",
-            State = PetState.Done,
-            Project = "pod",
-            EditCount = 4,
-            Detail = "Edited 4 files"
-        });
+        PetStateManager.Instance.ShowDoneDemo();
+    }
+
+    private void MenuTestDoneExpanded_Click(object sender, RoutedEventArgs e)
+    {
+        if (PetStateManager.Instance.PendingCount > 0) return;
+        StopDemoUnlessCycling();
+        PetStateManager.Instance.ShowDoneDemo(true);
     }
 
     private void MenuTestError_Click(object sender, RoutedEventArgs e)
     {
         if (PetStateManager.Instance.PendingCount > 0) return;
         StopDemoUnlessCycling();
-        PetStateManager.Instance.OnDoneMessage(new IpcMessage
-        {
-            Type = "done",
-            State = PetState.Error,
-            Project = "pod",
-            Detail = "dotnet build exited with code 1"
-        });
+        PetStateManager.Instance.ShowErrorDemo();
+    }
+
+    private void MenuTestErrorExpanded_Click(object sender, RoutedEventArgs e)
+    {
+        if (PetStateManager.Instance.PendingCount > 0) return;
+        StopDemoUnlessCycling();
+        PetStateManager.Instance.ShowErrorDemo(true);
     }
 
     private void MenuCycleDemo_Click(object sender, RoutedEventArgs e)
@@ -631,15 +842,35 @@ public partial class MainWindow : Window
         PetStateManager.Instance.ShowApprovalDemo();
     }
 
+    private void MenuTestApprovalTruncated_Click(object sender, RoutedEventArgs e)
+    {
+        StopDemoUnlessCycling();
+        PetStateManager.Instance.ShowApprovalTruncatedDemo();
+    }
+
+    private void MenuTestQuota_Click(object sender, RoutedEventArgs e)
+    {
+        StopDemoUnlessCycling();
+        PetStateManager.Instance.ShowQuotaReachedDemo();
+    }
+
+    private void MenuTestQuotaExpanded_Click(object sender, RoutedEventArgs e)
+    {
+        if (PetStateManager.Instance.PendingCount > 0) return;
+        StopDemoUnlessCycling();
+        PetStateManager.Instance.ShowQuotaReachedDemo(true);
+    }
+
     public void StartDemoCycle()
     {
         if (PetStateManager.Instance.PendingCount > 0) return;
+        PetStateManager.Instance.IsDemoMode = true;
         _demoStep = 0;
         _demoTimer?.Stop();
         _demoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5.8) };
         _demoTimer.Tick += (s, e) =>
         {
-            _demoStep = (_demoStep + 1) % 6;
+            _demoStep = (_demoStep + 1) % 8;
             _isApplyingDemo = true;
             try
             {
@@ -658,9 +889,15 @@ public partial class MainWindow : Window
                         MenuTestApproval_Click(this, new RoutedEventArgs());
                         break;
                     case 4:
-                        MenuTestDone_Click(this, new RoutedEventArgs());
+                        MenuTestApprovalTruncated_Click(this, new RoutedEventArgs());
                         break;
                     case 5:
+                        MenuTestQuota_Click(this, new RoutedEventArgs());
+                        break;
+                    case 6:
+                        MenuTestDone_Click(this, new RoutedEventArgs());
+                        break;
+                    case 7:
                         MenuTestError_Click(this, new RoutedEventArgs());
                         break;
                 }
@@ -687,12 +924,15 @@ public partial class MainWindow : Window
         }
     }
 
+    private void MenuSettings_Click(object sender, RoutedEventArgs e)
+    {
+        OpenSettingsWindow();
+    }
+
     private void MenuResetPosition_Click(object sender, RoutedEventArgs e)
     {
-        var workArea = GetCurrentWorkArea();
-        _currentPillCenterX = workArea.Left + workArea.Width / 2.0;
-        PositionHostWindow(workArea.Top);
-        SavePillPosition();
+        SnapToPreset("Top centre");
+        SettingsService.Instance.PositionPreset = "Top centre";
     }
 
     private void MenuExit_Click(object sender, RoutedEventArgs e)

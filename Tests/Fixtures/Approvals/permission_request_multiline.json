@@ -1,0 +1,24 @@
+{
+  "stepIndex": 1008,
+  "status": "CORTEX_STEP_STATUS_WAITING",
+  "type": "CORTEX_STEP_TYPE_RUN_COMMAND",
+  "metadata": {
+    "createdAt": "2026-10-08T05:45:00.000000000Z",
+    "source": "CORTEX_STEP_SOURCE_MODEL",
+    "sourceTrajectoryStepInfo": {
+      "cascadeId": "c713d35b-68dd-49c5-980e-d6ae11fee1e2",
+      "trajectoryId": "575c1873-0b30-4041-9653-6e010e9917c8",
+      "stepIndex": 1008
+    }
+  },
+  "requestedInteraction": {
+    "permission": {
+      "actionDescription": "Deploying build artifacts",
+      "shellName": "powershell",
+      "resource": {
+        "action": "command",
+        "target": "$dist = 'C:\\Users\\Shaurya\\Code\\pod\\dist'\nGet-ChildItem $dist | ForEach-Object {\n    Write-Host \"Deploying $($_.Name)...\"\n    Copy-Item $_.FullName \"$env:LOCALAPPDATA\\AgyPet\\$($_.Name)\" -Force\n    Write-Host \"Done with $($_.Name)\"\n}\nWrite-Host 'Deployment complete successfully'"
+      }
+    }
+  }
+}

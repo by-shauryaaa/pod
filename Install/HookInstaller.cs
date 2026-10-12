@@ -8,6 +8,21 @@ namespace AgyPet.Install;
 
 public static class HookInstaller
 {
+    public static void RemoveLegacyApprovalGate()
+    {
+        try
+        {
+            string path = GetHooksJsonPath();
+            if (!File.Exists(path)) return;
+            var root = JsonNode.Parse(File.ReadAllText(path))?.AsObject();
+            if (root?["pet"] is not JsonObject pet || !pet.ContainsKey("PreToolUse")) return;
+            if (!File.Exists(path + ".before-native-approval.bak"))
+                File.Copy(path, path + ".before-native-approval.bak", overwrite: false);
+            pet.Remove("PreToolUse");
+            File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch { /* Registration can also be refreshed explicitly with install. */ }
+    }
     public static string GetHooksJsonPath()
     {
         string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -19,6 +34,8 @@ public static class HookInstaller
         string? exe = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(exe))
         {
+            string newExe = Path.Combine(AppContext.BaseDirectory, "agPod.exe");
+            if (File.Exists(newExe)) return newExe;
             exe = Path.Combine(AppContext.BaseDirectory, "AgyPet.exe");
         }
         return exe;
@@ -53,7 +70,7 @@ public static class HookInstaller
             }
 
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string targetDir = Path.Combine(localAppData, "AgyPet");
+            string targetDir = Path.Combine(localAppData, "agPod");
             if (!Directory.Exists(targetDir))
             {
                 Directory.CreateDirectory(targetDir);
@@ -67,7 +84,12 @@ public static class HookInstaller
                 try { File.Copy(file, dest, overwrite: true); } catch { }
             }
 
-            string targetExe = Path.Combine(targetDir, "AgyPet.exe");
+            string targetExe = Path.Combine(targetDir, "agPod.exe");
+            if (!File.Exists(targetExe))
+            {
+                string legacyExe = Path.Combine(targetDir, "AgyPet.exe");
+                if (File.Exists(legacyExe)) targetExe = legacyExe;
+            }
             string exePath = File.Exists(targetExe) ? targetExe : GetAppExecutablePath();
             string cmdPrefix = exePath.Contains(' ') ? $"\"{exePath}\"" : exePath;
 
@@ -90,33 +112,6 @@ public static class HookInstaller
                     {
                         ["command"] = $"{cmdPrefix} hook pre-invocation",
                         ["timeout"] = 5
-                    }
-                },
-                ["PreToolUse"] = new JsonArray
-                {
-                    new JsonObject
-                    {
-                        ["matcher"] = "run_command|write_to_file|replace_file_content",
-                        ["hooks"] = new JsonArray
-                        {
-                            new JsonObject
-                            {
-                                ["command"] = $"{cmdPrefix} hook approve",
-                                ["timeout"] = 600
-                            }
-                        }
-                    },
-                    new JsonObject
-                    {
-                        ["matcher"] = "view_file|search_web|read_url_content|manage_task|schedule|invoke_subagent",
-                        ["hooks"] = new JsonArray
-                        {
-                            new JsonObject
-                            {
-                                ["command"] = $"{cmdPrefix} hook pre-status",
-                                ["timeout"] = 5
-                            }
-                        }
                     }
                 },
                 ["PostToolUse"] = new JsonArray
@@ -145,6 +140,8 @@ public static class HookInstaller
             };
 
             root["pet"] = petHook;
+            // Observe lifecycle only. PreToolUse runs before native permission evaluation
+            // and must never become an independent approval gate or permission override.
 
             var options = new JsonSerializerOptions 
             { 
@@ -186,6 +183,50 @@ public static class HookInstaller
         catch (Exception ex)
         {
             return (false, $"Error uninstalling hooks: {ex.Message}");
+        }
+    }
+
+    public static (string statusText, bool isOk) GetDetailedStatus(DateTime? lastEventTime)
+    {
+        string path = GetHooksJsonPath();
+        if (!File.Exists(path))
+        {
+            return ("Not installed", false);
+        }
+
+        try
+        {
+            string existingContent = File.ReadAllText(path);
+            var root = JsonNode.Parse(existingContent)?.AsObject();
+            if (root == null || !root.ContainsKey("pet") || root["pet"] is not JsonObject pet)
+            {
+                return ("Not installed", false);
+            }
+
+            bool hasPre = pet.ContainsKey("PreInvocation");
+            bool hasPost = pet.ContainsKey("PostToolUse");
+            bool hasStop = pet.ContainsKey("Stop");
+
+            if (!hasPre || !hasPost || !hasStop)
+            {
+                return ("hooks.json modified or conflicting", false);
+            }
+
+            if (lastEventTime.HasValue)
+            {
+                var span = DateTime.UtcNow - lastEventTime.Value;
+                if (span.TotalHours < 1)
+                {
+                    string ago = span.TotalMinutes < 1 ? "just now" : $"{(int)span.TotalMinutes}m ago";
+                    return ($"Installed and receiving events (last received {ago})", true);
+                }
+            }
+
+            return ("Installed but no recent events", true);
+        }
+        catch
+        {
+            return ("hooks.json modified or conflicting", false);
         }
     }
 }

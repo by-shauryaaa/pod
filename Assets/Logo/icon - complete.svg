@@ -1,0 +1,15 @@
+<svg width="720" height="720" viewBox="0 0 720 720" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="720" height="720" rx="200" fill="black"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M457.281 86C494.95 86 529.758 106.101 548.592 138.731L645.874 307.269C664.709 339.899 664.709 380.101 645.874 412.731L548.592 581.269C529.758 613.899 494.95 634 457.281 634H262.719C225.05 634 190.242 613.899 171.408 581.269L74.1258 412.731C55.2914 380.101 55.2914 339.899 74.1258 307.269L171.408 138.731C190.242 106.101 225.05 86 262.719 86H457.281ZM228.204 228.172C155.415 228.172 96.4076 287.193 96.4076 360C96.4076 432.807 155.415 491.828 228.204 491.828H491.796C564.585 491.828 623.592 432.807 623.592 360C623.592 287.193 564.585 228.172 491.796 228.172H228.204Z" fill="url(#paint0_radial_35_157)"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M333.641 360C333.641 301.755 286.435 254.537 228.204 254.537C169.973 254.537 122.767 301.755 122.767 360C122.767 418.245 169.973 465.463 228.204 465.463C286.435 465.463 333.641 418.245 333.641 360Z" fill="url(#paint1_radial_35_157)"/>
+<defs>
+<radialGradient id="paint0_radial_35_157" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(59.5046 360) scale(600.991 658.34)">
+<stop offset="0.475962" stop-color="#C4C4C4"/>
+<stop offset="0.644231" stop-color="white"/>
+</radialGradient>
+<radialGradient id="paint1_radial_35_157" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(59.5046 360) scale(600.991 658.34)">
+<stop offset="0.475962" stop-color="#C4C4C4"/>
+<stop offset="0.644231" stop-color="white"/>
+</radialGradient>
+</defs>
+</svg>

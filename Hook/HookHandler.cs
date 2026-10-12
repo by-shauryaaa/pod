@@ -11,6 +11,11 @@ public static class HookHandler
 {
     public static async Task<int> RunAsync(string[] args)
     {
+        if (!AgyPet.Config.PetConfig.Load().EnableAntigravity)
+        {
+            return 0;
+        }
+
         string subCommand = args.Length > 1 ? args[1].ToLowerInvariant() : "status";
 
         string stdinContent = "";
@@ -27,9 +32,7 @@ public static class HookHandler
             }
         }
 
-        // 1. Log raw hook payload to %APPDATA%\AgyPet\payloads.jsonl
-        LogPayload(subCommand, stdinContent);
-
+        // Minimal decision log (no raw full arguments, secrets or transcript bodies)
         HookPayload? payload = null;
         if (!string.IsNullOrWhiteSpace(stdinContent))
         {
@@ -46,72 +49,84 @@ public static class HookHandler
         string project = ExtractProjectName(payload?.WorkspacePaths);
         string projectPath = payload?.WorkspacePaths != null && payload.WorkspacePaths.Length > 0 ? payload.WorkspacePaths[0] : "";
         string convId = payload?.ConversationId ?? Guid.NewGuid().ToString();
+        string output = "{}";
+        LogMinimalDecision(subCommand, payload, output, "invoked");
 
         switch (subCommand)
         {
             case "pre-invocation":
                 await HandlePreInvocationAsync(payload, project, projectPath, convId);
-                Console.WriteLine("{}");
                 break;
 
             case "pre-status":
                 await HandlePreStatusAsync(payload, project, projectPath, convId);
-                // PreToolUse MUST return {"decision":"allow"}
-                Console.WriteLine("{\"decision\":\"allow\"}");
                 break;
 
             case "post-status":
                 await HandlePostStatusAsync(payload, project, projectPath, convId);
-                // PostToolUse MUST return strictly {}
-                Console.WriteLine("{}");
                 break;
 
             case "approve":
-                await HandleApproveAsync(payload, project, projectPath, convId);
+                await HandlePreStatusAsync(payload, project, projectPath, convId);
                 break;
 
             case "done":
                 await HandleDoneAsync(payload, project, projectPath, convId);
-                // Stop hook returns {}
-                Console.WriteLine("{}");
                 break;
 
             default:
-                // Legacy status fallback (safe for both PostToolUse and PreInvocation)
                 await HandlePreStatusAsync(payload, project, projectPath, convId);
-                Console.WriteLine("{}");
                 break;
         }
 
+        LogMinimalDecision(subCommand, payload, output, "completed");
+        Console.WriteLine(output);
         return 0;
     }
 
-    private static void LogPayload(string subCommand, string rawJson)
+    private static void LogMinimalDecision(string subCommand, HookPayload? payload, string output, string phase)
     {
         try
         {
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string dir = Path.Combine(appData, "AgyPet");
-            if (!Directory.Exists(dir))
+            var config = AgyPet.Config.PetConfig.Load();
+            if (!config.EnableDecisionLogging) return;
+
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AgyPet");
+            Directory.CreateDirectory(dir);
+
+            string commandHash = "";
+            string rawTarget = ExtractLiteralDetail(payload?.ToolCall);
+            if (!string.IsNullOrEmpty(rawTarget))
             {
-                Directory.CreateDirectory(dir);
+                commandHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rawTarget)))[..16];
             }
 
-            string logFile = Path.Combine(dir, "payloads.jsonl");
+            using var result = JsonDocument.Parse(output);
             var entry = new
             {
                 timestamp = DateTime.UtcNow.ToString("o"),
                 subcommand = subCommand,
-                raw = string.IsNullOrWhiteSpace(rawJson) ? null : rawJson
+                phase,
+                conversationId = payload?.ConversationId,
+                stepIdx = payload?.StepIdx,
+                tool = payload?.ToolCall?.Name,
+                commandHash,
+                decision = result.RootElement.TryGetProperty("decision", out var decision) ? decision.GetString() : "none"
             };
 
-            string line = JsonSerializer.Serialize(entry) + Environment.NewLine;
-            File.AppendAllText(logFile, line);
+            using var mutex = new System.Threading.Mutex(false, @"Local\AgyPet_HookDecisionLog");
+            bool acquired;
+            try { acquired = mutex.WaitOne(TimeSpan.FromSeconds(1)); }
+            catch (System.Threading.AbandonedMutexException) { acquired = true; }
+            if (!acquired) return;
+            try 
+            { 
+                string logPath = Path.Combine(dir, "hooks.jsonl");
+                File.AppendAllText(logPath, JsonSerializer.Serialize(entry) + Environment.NewLine); 
+            }
+            finally { mutex.ReleaseMutex(); }
         }
-        catch
-        {
-            // Logging is non-blocking
-        }
+        catch { /* Diagnostics must not change hook decisions or stdout. */ }
     }
 
     private static async Task HandlePreInvocationAsync(HookPayload? payload, string project, string projectPath, string convId)
@@ -171,39 +186,6 @@ public static class HookHandler
         };
 
         await NamedPipeClient.SendFireAndForgetAsync(msg);
-    }
-
-    private static async Task HandleApproveAsync(HookPayload? payload, string project, string projectPath, string convId)
-    {
-        // Approval Title: strictly derived from tool name, never toolSummary (security rule)
-        string title = ExtractApprovalTitle(payload?.ToolCall);
-        // Approval Detail: strictly literal args
-        string detail = ExtractLiteralDetail(payload?.ToolCall);
-        string approvalId = $"{convId}:{payload?.StepIdx ?? 0}";
-
-        var msg = new IpcMessage
-        {
-            Type = "approval",
-            Id = approvalId,
-            ConversationId = convId,
-            Project = project,
-            ProjectPath = projectPath,
-            State = PetState.NeedsApproval,
-            Title = title,
-            Tool = payload?.ToolCall?.Name ?? "unknown",
-            Detail = detail
-        };
-
-        // If offline, NamedPipeClient will return {"decision":"ask"}
-        var decision = await NamedPipeClient.RequestApprovalAsync(msg);
-
-        var outputObj = new
-        {
-            decision = string.IsNullOrWhiteSpace(decision.Decision) ? "ask" : decision.Decision,
-            reason = decision.Reason ?? "Response from Pet overlay companion."
-        };
-
-        Console.WriteLine(JsonSerializer.Serialize(outputObj));
     }
 
     private static async Task HandleDoneAsync(HookPayload? payload, string project, string projectPath, string convId)
@@ -310,37 +292,6 @@ public static class HookHandler
 
         // 2. Fallback to derived title
         return DeriveToolTitle(toolCall.Name);
-    }
-
-    /// <summary>
-    /// Approval title: strictly derived from tool name, NEVER using toolSummary (security requirement).
-    /// </summary>
-    private static string ExtractApprovalTitle(ToolCallPayload? toolCall)
-    {
-        if (toolCall == null || string.IsNullOrWhiteSpace(toolCall.Name))
-        {
-            return "Allow this action?";
-        }
-
-        string name = toolCall.Name.ToLowerInvariant();
-        if (name.Contains("run_command"))
-        {
-            return "Run command?";
-        }
-        if (name.Contains("write_to_file"))
-        {
-            return "Create file?";
-        }
-        if (name.Contains("replace_file_content"))
-        {
-            return "Edit file?";
-        }
-        if (name.Contains("delete") || name.Contains("remove"))
-        {
-            return "Delete file?";
-        }
-
-        return "Allow this action?";
     }
 
     private static string DeriveToolTitle(string toolName)

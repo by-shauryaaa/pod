@@ -31,7 +31,7 @@ public class NamedPipeServer : IDisposable
                     PipeDirection.InOut,
                     NamedPipeServerStream.MaxAllowedServerInstances,
                     PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous);
+                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
                 await pipeServer.WaitForConnectionAsync(_cts.Token);
                 _ = Task.Run(() => HandleClientAsync(pipeServer, _cts.Token));
@@ -48,6 +48,8 @@ public class NamedPipeServer : IDisposable
         }
     }
 
+    private const int MaxMessageSizeBytes = 65536; // 64 KB limit
+
     private async Task HandleClientAsync(NamedPipeServerStream stream, CancellationToken ct)
     {
         await using (stream)
@@ -56,7 +58,7 @@ public class NamedPipeServer : IDisposable
             {
                 using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
                 var line = await reader.ReadLineAsync(ct);
-                if (string.IsNullOrWhiteSpace(line)) return;
+                if (string.IsNullOrWhiteSpace(line) || line.Length > MaxMessageSizeBytes) return;
 
                 var msg = JsonSerializer.Deserialize<IpcMessage>(line);
                 if (msg == null) return;
@@ -77,41 +79,20 @@ public class NamedPipeServer : IDisposable
                 {
                     PetStateManager.Instance.OnDoneMessage(msg);
                 }
+                else if (msg.Type == "open-settings" || msg.Type == "settings")
+                {
+                    System.Windows.Application.Current?.Dispatcher?.BeginInvoke(() =>
+                    {
+                        var mw = MainWindow.Instance ?? System.Windows.Application.Current.Windows.OfType<MainWindow>().FirstOrDefault();
+                        mw?.OpenSettingsWindow();
+                    });
+                }
                 else if (msg.Type == "approval")
                 {
-                    var approvalItem = new ApprovalItem
-                    {
-                        Id = msg.Id,
-                        ConversationId = msg.ConversationId,
-                        Project = msg.Project,
-                        ProjectPath = msg.ProjectPath,
-                        Title = string.IsNullOrWhiteSpace(msg.Title) ? "Approval Required" : msg.Title,
-                        Tool = msg.Tool,
-                        Detail = msg.Detail
-                    };
-
-                    PetStateManager.Instance.EnqueueApproval(approvalItem);
-
-                    // Await user decision with timeout
-                    using var timeoutCts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-                    using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
-
-                    ApprovalDecision decision;
-                    try
-                    {
-                        decision = await approvalItem.CompletionSource.Task.WaitAsync(linkedCts.Token);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        // Fallback to "ask" so standard IDE dialog handles it
-                        decision = new ApprovalDecision
-                        {
-                            Id = msg.Id,
-                            Decision = "ask",
-                            Reason = "Timeout waiting for Pet confirmation."
-                        };
-                        PetStateManager.Instance.ResolveApproval(msg.Id, "ask");
-                    }
+                    // Legacy hook clients must not create overlay approvals. Native
+                    // interactions are the sole source of pending approval UI.
+                    var decision = new ApprovalDecision { Id = msg.Id, Decision = "ask",
+                        Reason = "Approval is handled by Antigravity's native permission system." };
 
                     await using var writer = new StreamWriter(stream, Encoding.UTF8, leaveOpen: true);
                     var respJson = JsonSerializer.Serialize(decision);

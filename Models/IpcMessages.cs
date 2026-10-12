@@ -10,7 +10,8 @@ public enum PetState
     Working,
     NeedsApproval,
     Done,
-    Error
+    Error,
+    QuotaReached
 }
 
 public class IpcMessage
@@ -47,6 +48,9 @@ public class IpcMessage
 
     [JsonPropertyName("editCount")]
     public int EditCount { get; set; }
+
+    [JsonPropertyName("chatName")]
+    public string ChatName { get; set; } = string.Empty;
 }
 
 public class ApprovalDecision

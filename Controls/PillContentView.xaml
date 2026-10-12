@@ -7,250 +7,443 @@
              mc:Ignorable="d" 
              d:DataContext="{d:DesignInstance controls:PillViewState}">
 
+    <UserControl.Resources>
+        <!-- Shared 22x22 Antigravity App Mark Vector -->
+        <Geometry x:Key="AppMarkGeometry">M89.754 92.75c4.667 3.5 11.667 1.167 5.25-5.25-19.25-18.667-15.167-70-39.083-70-23.917 0-19.834 51.333-39.084 70-7 7 .584 8.75 5.25 5.25C40.171 80.5 39.004 58.917 55.921 58.917c16.916 0 15.75 21.583 33.833 33.833Z</Geometry>
+    </UserControl.Resources>
+
     <Grid Background="Transparent">
-        <!-- Ready State -->
-        <Grid Visibility="{Binding VisibilityReady}">
-            <TextBlock Text="Ready"
-                       FontSize="13.5"
-                       FontWeight="Normal"
-                       Foreground="#FFFFFF"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center" />
+        <!-- 1. Ready Collapsed State (40x40 card: 22x22 App Mark centered) -->
+        <Grid Visibility="{Binding VisibilityReadyCollapsed}">
+            <Path Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Data="{StaticResource AppMarkGeometry}" />
         </Grid>
 
-        <!-- Working Collapsed State -->
-        <Grid Visibility="{Binding VisibilityWorkingCollapsed}">
+        <!-- 2. Ready Expanded State (240x40 card: App Mark + project + summary) -->
+        <Grid Visibility="{Binding VisibilityReadyExpanded}" Margin="8, 5, 8, 5">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="22" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                  VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                <TextBlock Text="{Binding ProjectOrFallback}"
+                           FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
+                           Foreground="#000000" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding ReadySummary}"
+                           FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                           Foreground="#000000" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Grid>
+
+        <!-- 3. Working Collapsed State (240x40 card) -->
+        <Grid Visibility="{Binding VisibilityWorkingCollapsed}" Margin="8, 5, 8, 5">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="22" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                  VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding ProjectOrFallback}"
+                               FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
+                               Foreground="#000000" />
+                    <TextBlock Text=" " FontFamily="{StaticResource Geist}" FontSize="10"
+                               Visibility="{Binding VisibilityChatName}" />
+                    <TextBlock Text="{Binding ChatName}"
+                               FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                               Foreground="#000000" TextTrimming="CharacterEllipsis" MaxWidth="157" />
+                </StackPanel>
+                <TextBlock Text="{Binding Title}"
+                           FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                           Foreground="#000000" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Grid>
+
+        <!-- 4. Working Expanded State (240x105 card) -->
+        <Grid Visibility="{Binding VisibilityWorkingExpanded}" Margin="8, 5, 8, 8">
             <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
-                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <TextBlock Grid.Row="0"
-                       Text="{Binding Title}"
-                       FontSize="13"
-                       FontWeight="Normal"
-                       Foreground="#FFFFFF"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Bottom"
-                       Margin="10, 0, 10, 1"
-                       TextTrimming="CharacterEllipsis"
-                       MaxWidth="230" />
-            <StackPanel Grid.Row="1"
-                        Orientation="Horizontal"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Top"
-                        Margin="10, 1, 10, 0">
-                <Path Width="11" Height="11" Stretch="Uniform"
-                      Stroke="#8E8E8E" StrokeThickness="1.2"
-                      Margin="0, 1, 5, 0" VerticalAlignment="Center"
-                      Data="M1.5 2.5A1 1 0 0 1 2.5 1.5h2.5a1 1 0 0 1 .7.3l1 1A.5.5 0 0 0 7 3h3.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-7.5z" />
-                <TextBlock Text="{Binding Project}"
-                           FontWeight="Bold"
+
+            <!-- Header: App Mark + Project / Chat -->
+            <Grid Grid.Row="0" Margin="0, 0, 0, 4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22" />
+                    <ColumnDefinition Width="6" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                      VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ProjectOrFallback}"
+                               FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
+                               Foreground="#000000" />
+                    <TextBlock Text="{Binding ChatName}"
+                               FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                               Foreground="#000000" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Title -->
+            <TextBlock Grid.Row="1" Text="{Binding Title}"
+                       FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                       Foreground="#000000" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                       MaxHeight="32" Margin="0, 0, 0, 4" />
+
+            <!-- Activity Feed Rows -->
+            <Grid Grid.Row="2">
+                <ItemsControl ItemsSource="{Binding RecentSteps}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Title}"
+                                       FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                                       Foreground="#000000" TextTrimming="CharacterEllipsis"
+                                       Height="14" VerticalAlignment="Center" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </Grid>
+
+        <!-- 5. Model Quota Collapsed State -->
+        <Grid Visibility="{Binding VisibilityQuotaCollapsed}" Margin="8, 5, 8, 5">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="22" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                  VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                <TextBlock Text="Click to open Antigravity"
+                           FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                           Foreground="#000000" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Title}"
+                           FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                           Foreground="#000000" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Grid>
+
+        <!-- 6. Model Quota Expanded State -->
+        <Grid Visibility="{Binding VisibilityQuotaExpanded}" Margin="8, 5, 8, 8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" Margin="0, 0, 0, 4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22" />
+                    <ColumnDefinition Width="6" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                      VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
+                <TextBlock Grid.Column="2" Text="Click to open Antigravity"
+                           FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                           Foreground="#000000" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Grid.Row="1" Text="{Binding Title}"
+                       FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                       Foreground="#000000" Margin="0, 0, 0, 4" />
+            <TextBlock Grid.Row="2" Text="{Binding QuotaRefreshText}"
+                       FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                       Foreground="#000000" />
+        </Grid>
+
+        <!-- 7. Error Collapsed State -->
+        <Grid Visibility="{Binding VisibilityErrorCollapsed}" Margin="8, 5, 8, 5">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="22" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                  VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding ProjectOrFallback}"
+                               FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
+                               Foreground="#000000" />
+                    <TextBlock Text=" " FontFamily="{StaticResource Geist}" FontSize="10"
+                               Visibility="{Binding VisibilityChatName}" />
+                    <TextBlock Text="{Binding ChatName}"
+                               FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                               Foreground="#000000" TextTrimming="CharacterEllipsis" MaxWidth="157" />
+                </StackPanel>
+                <TextBlock Text="{Binding Title}"
+                           FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                           Foreground="#000000" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Grid>
+
+        <!-- 8. Error Expanded State -->
+        <Grid Visibility="{Binding VisibilityErrorExpanded}" Margin="8, 5, 8, 8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" Margin="0, 0, 0, 4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22" />
+                    <ColumnDefinition Width="6" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                      VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ProjectOrFallback}"
+                               FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
+                               Foreground="#000000" />
+                    <TextBlock Text="{Binding ChatName}"
+                               FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                               Foreground="#000000" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+            <TextBlock Grid.Row="1" Text="{Binding Title}"
+                       FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                       Foreground="#000000" Margin="0, 0, 0, 4" />
+            <TextBlock Grid.Row="2" Text="{Binding ErrorCommandInfo}"
+                       FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                       Foreground="#000000" TextTrimming="CharacterEllipsis" Margin="0, 0, 0, 4" />
+            <TextBlock Grid.Row="3" Text="{Binding ErrorMessageLines}"
+                       FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                       Foreground="#000000" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                       MaxHeight="42" />
+        </Grid>
+
+        <!-- 9. Success (Done) Collapsed State -->
+        <Grid Visibility="{Binding VisibilityDoneCollapsed}" Margin="8, 5, 8, 5">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="22" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                  VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding ProjectOrFallback}"
+                               FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
+                               Foreground="#000000" />
+                    <TextBlock Text=" " FontFamily="{StaticResource Geist}" FontSize="10"
+                               Visibility="{Binding VisibilityChatName}" />
+                    <TextBlock Text="{Binding ChatName}"
+                               FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                               Foreground="#000000" TextTrimming="CharacterEllipsis" MaxWidth="157" />
+                </StackPanel>
+                <TextBlock Text="{Binding DoneSummary}"
+                           FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                           Foreground="#000000" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Grid>
+
+        <!-- 10. Success (Done) Expanded State -->
+        <Grid Visibility="{Binding VisibilityDoneExpanded}" Margin="8, 5, 8, 8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" Margin="0, 0, 0, 4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22" />
+                    <ColumnDefinition Width="6" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                      VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ProjectOrFallback}"
+                               FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
+                               Foreground="#000000" />
+                    <TextBlock Text="{Binding ChatName}"
+                               FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                               Foreground="#000000" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+            <TextBlock Grid.Row="1" Text="Task finished"
+                       FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                       Foreground="#000000" Margin="0, 0, 0, 4" />
+            <TextBlock Grid.Row="2" Text="{Binding DoneSummary}"
+                       FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                       Foreground="#000000" Margin="0, 0, 0, 3" />
+            <StackPanel Grid.Row="3">
+                <ItemsControl ItemsSource="{Binding ChangedFiles}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Height="14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding FileName}"
+                                           FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                                           Foreground="#000000" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding DiffStats}"
+                                           FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                                           Foreground="#000000" Margin="4, 0, 0, 0" VerticalAlignment="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding DoneMoreFilesText}"
+                           FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                           Foreground="#000000" Visibility="{Binding VisibilityDoneMoreFiles}" Margin="0, 2, 0, 0" />
+            </StackPanel>
+        </Grid>
+
+        <!-- 11. Approval State (Always Expanded, 240 width) -->
+        <Grid Visibility="{Binding VisibilityApproval}" Margin="8, 5, 8, 8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Header: App Mark + Project / Chat -->
+            <Grid Grid.Row="0" Margin="0, 0, 0, 4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22" />
+                    <ColumnDefinition Width="6" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                      VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ProjectOrFallback}"
+                               FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
+                               Foreground="#000000" />
+                    <TextBlock Text="{Binding ChatName}"
+                               FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                               Foreground="#000000" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Title -->
+            <TextBlock Grid.Row="1" Text="{Binding Title}"
+                       FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                       Foreground="#000000" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                       MaxHeight="32" Margin="0, 0, 0, 4" />
+
+            <!-- Command Well: 50% white background, radius 8, padding 4 -->
+            <Border Grid.Row="2"
+                    Background="#80FFFFFF"
+                    CornerRadius="8"
+                    Padding="4"
+                    Margin="0, 0, 0, 4">
+                <StackPanel>
+                    <TextBlock Text="{Binding DisplayDetail}"
+                               FontFamily="{StaticResource GeistMono}"
+                               FontSize="8"
+                               LineHeight="10"
+                               Foreground="#000000"
+                               TextWrapping="Wrap" />
+
+                    <!-- Warning Chip if dangerous commands are found -->
+                    <Border CornerRadius="4"
+                            Background="#593200"
+                            Padding="3, 1"
+                            Margin="0, 2, 0, 0"
+                            HorizontalAlignment="Left"
+                            Visibility="{Binding VisibilityWarningChip}">
+                        <TextBlock Text="{Binding WarningChipText}"
+                                   FontFamily="{StaticResource Geist}"
+                                   FontSize="8"
+                                   Foreground="#FFB86C"
+                                   FontWeight="Medium" />
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Action Buttons: Height 21 -->
+            <Grid Grid.Row="3" Height="21">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left side: More... button if truncated, or Queue badge -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BtnShowFull"
+                            Width="72"
+                            Style="{StaticResource SecondaryPillButtonStyle}"
+                            Click="BtnShowFull_Click"
+                            Margin="0, 0, 4, 0"
+                            Visibility="{Binding VisibilityTruncationBadge}">
+                        <TextBlock Text="More..."
+                                   FontFamily="{StaticResource Geist}"
+                                   FontWeight="SemiBold"
+                                   FontSize="10"
+                                   Foreground="#000000" />
+                    </Button>
+
+                    <Border CornerRadius="6"
+                            Background="#80FFFFFF"
+                            Padding="4, 1"
+                            Visibility="{Binding VisibilityQueueBadge}">
+                        <TextBlock Text="{Binding QueueBadgeText}"
+                                   FontFamily="{StaticResource Geist}"
+                                   FontSize="10"
+                                   FontWeight="Medium"
+                                   Foreground="#000000" />
+                    </Border>
+                </StackPanel>
+
+                <TextBlock Grid.Column="2"
+                           Text="{Binding ApprovalNoticeText}"
+                           FontFamily="{StaticResource Geist}"
                            FontSize="10"
-                           Foreground="#FFFFFF"
-                           VerticalAlignment="Center" />
-                <TextBlock Text=" " Margin="3, 0" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding Detail}"
-                           FontSize="10"
-                           Foreground="#8E8E8E"
+                           Foreground="#000000"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"
-                           MaxWidth="150"
-                           VerticalAlignment="Center" />
-            </StackPanel>
-        </Grid>
+                           MaxWidth="148"
+                           ToolTip="{Binding ApprovalNoticeText}"
+                           Visibility="{Binding VisibilityApprovalNotice}" />
 
-        <!-- Working Expanded State -->
-        <Grid Visibility="{Binding VisibilityWorkingExpanded}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <TextBlock Grid.Row="0"
-                       Text="{Binding Title}"
-                       FontSize="13"
-                       FontWeight="Normal"
-                       Foreground="#FFFFFF"
-                       HorizontalAlignment="Center"
-                       Margin="14, 8, 14, 2"
-                       TextTrimming="CharacterEllipsis"
-                       MaxWidth="280" />
-            <TextBlock Grid.Row="1"
-                       Text="{Binding Detail}"
-                       FontSize="10"
-                       Foreground="#C0C0C0"
-                       Margin="14, 2, 14, 2"
-                       TextWrapping="Wrap"
-                       MaxHeight="36"
-                       VerticalAlignment="Center" />
-            <StackPanel Grid.Row="2"
-                        Orientation="Horizontal"
-                        HorizontalAlignment="Left"
-                        Margin="14, 1, 14, 8">
-                <Path Width="11" Height="11" Stretch="Uniform"
-                      Stroke="#8E8E8E" StrokeThickness="1.2"
-                      Margin="0, 1, 5, 0" VerticalAlignment="Center"
-                      Data="M1.5 2.5A1 1 0 0 1 2.5 1.5h2.5a1 1 0 0 1 .7.3l1 1A.5.5 0 0 0 7 3h3.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-7.5z" />
-                <TextBlock Text="{Binding Project}"
-                           FontWeight="Bold"
-                           FontSize="10"
-                           Foreground="#FFFFFF"
-                           VerticalAlignment="Center" />
-            </StackPanel>
-        </Grid>
-
-        <!-- Approval State -->
-        <Grid Visibility="{Binding VisibilityApproval}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <TextBlock Grid.Row="0"
-                       Text="{Binding Title}"
-                       FontSize="13"
-                       FontWeight="Normal"
-                       Foreground="#FFFFFF"
-                       HorizontalAlignment="Center"
-                       Margin="14, 7, 14, 1"
-                       TextTrimming="CharacterEllipsis"
-                       MaxWidth="280" />
-            <TextBlock Grid.Row="1"
-                       Text="{Binding Detail}"
-                       FontSize="10"
-                       Foreground="#E2E2E2"
-                       Margin="14, 2, 14, 2"
-                       TextWrapping="Wrap"
-                       MaxHeight="34"
-                       VerticalAlignment="Center" />
-            <StackPanel Grid.Row="2"
-                        Orientation="Horizontal"
-                        HorizontalAlignment="Left"
-                        Margin="14, 1, 14, 4">
-                <Path Width="11" Height="11" Stretch="Uniform"
-                      Stroke="#8E8E8E" StrokeThickness="1.2"
-                      Margin="0, 1, 5, 0" VerticalAlignment="Center"
-                      Data="M1.5 2.5A1 1 0 0 1 2.5 1.5h2.5a1 1 0 0 1 .7.3l1 1A.5.5 0 0 0 7 3h3.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-7.5z" />
-                <TextBlock Text="{Binding Project}"
-                           FontWeight="Bold"
-                           FontSize="10"
-                           Foreground="#FFFFFF"
-                           VerticalAlignment="Center" />
-            </StackPanel>
-            <Grid Grid.Row="3" Margin="14, 2, 14, 8">
-                <!-- Bottom-left Queue Badge -->
-                <Border HorizontalAlignment="Left"
-                        VerticalAlignment="Center"
-                        CornerRadius="8"
-                        Background="#2BFFFFFF"
-                        Padding="6, 2"
-                        Visibility="{Binding VisibilityQueueBadge}">
-                    <TextBlock Text="{Binding QueueBadgeText}"
-                               FontSize="9"
-                               FontWeight="Medium"
-                               Foreground="#D0D0D0" />
-                </Border>
-                <!-- Bottom-right Buttons -->
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Content="Deny"
+                <StackPanel Grid.Column="2"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Right"
+                            Visibility="{Binding VisibilityApprovalButtons}"
+                            IsEnabled="{Binding CanAnswerApproval}">
+                    <Button x:Name="DenyButton"
+                            Width="72"
                             Style="{StaticResource DenyButtonStyle}"
                             Click="BtnDeny_Click"
-                            Margin="0, 0, 6, 0" />
-                    <Button Style="{StaticResource AllowButtonStyle}"
+                            Margin="0, 0, 4, 0">
+                        <TextBlock Text="Deny"
+                                   FontFamily="{StaticResource Geist}"
+                                   FontWeight="SemiBold"
+                                   FontSize="10"
+                                   Foreground="#000000" />
+                    </Button>
+                    <Button x:Name="AllowButton"
+                            Width="72"
+                            Style="{StaticResource AllowButtonStyle}"
                             Click="BtnAllow_Click">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Path Data="M1.5 5.5l2.5 2.5 5.5-6"
-                                  Stroke="#000000"
-                                  StrokeThickness="1.8"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  Margin="0, 1, 4, 0"
-                                  VerticalAlignment="Center" />
-                            <TextBlock Text="Allow" VerticalAlignment="Center" />
-                        </StackPanel>
+                        <TextBlock Text="Allow"
+                                   FontFamily="{StaticResource Geist}"
+                                   FontWeight="SemiBold"
+                                   FontSize="10"
+                                   Foreground="#FFFFFF" />
                     </Button>
                 </StackPanel>
             </Grid>
         </Grid>
-
-        <!-- Error State -->
-        <Grid Visibility="{Binding VisibilityError}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <TextBlock Grid.Row="0"
-                       Text="{Binding Title}"
-                       FontSize="13"
-                       FontWeight="Normal"
-                       Foreground="#FFFFFF"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Bottom"
-                       Margin="10, 0, 10, 1"
-                       TextTrimming="CharacterEllipsis"
-                       MaxWidth="230" />
-            <StackPanel Grid.Row="1"
-                        Orientation="Horizontal"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Top"
-                        Margin="10, 1, 10, 0">
-                <Path Width="11" Height="11" Stretch="Uniform"
-                      Stroke="#8E8E8E" StrokeThickness="1.2"
-                      Margin="0, 1, 5, 0" VerticalAlignment="Center"
-                      Data="M1.5 2.5A1 1 0 0 1 2.5 1.5h2.5a1 1 0 0 1 .7.3l1 1A.5.5 0 0 0 7 3h3.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-7.5z" />
-                <TextBlock Text="{Binding Project}"
-                           FontWeight="Bold"
-                           FontSize="10"
-                           Foreground="#FFFFFF"
-                           VerticalAlignment="Center" />
-                <TextBlock Text=" " Margin="3, 0" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding Detail}"
-                           FontSize="10"
-                           Foreground="#FF9999"
-                           TextTrimming="CharacterEllipsis"
-                           MaxWidth="150"
-                           VerticalAlignment="Center" />
-            </StackPanel>
-        </Grid>
-
-        <!-- Done / Finished State -->
-        <Grid Visibility="{Binding VisibilityDone}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <TextBlock Grid.Row="0"
-                       Text="{Binding Title}"
-                       FontSize="13"
-                       FontWeight="Normal"
-                       Foreground="#FFFFFF"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Bottom"
-                       Margin="10, 0, 10, 1"
-                       TextTrimming="CharacterEllipsis"
-                       MaxWidth="230" />
-            <StackPanel Grid.Row="1"
-                        Orientation="Horizontal"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Top"
-                        Margin="10, 1, 10, 0">
-                <Path Width="11" Height="11" Stretch="Uniform"
-                      Stroke="#8E8E8E" StrokeThickness="1.2"
-                      Margin="0, 1, 5, 0" VerticalAlignment="Center"
-                      Data="M1.5 2.5A1 1 0 0 1 2.5 1.5h2.5a1 1 0 0 1 .7.3l1 1A.5.5 0 0 0 7 3h3.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-7.5z" />
-                <TextBlock Text="{Binding Project}"
-                           FontWeight="Bold"
-                           FontSize="10"
-                           Foreground="#FFFFFF"
-                           VerticalAlignment="Center" />
-                <TextBlock Text=" " Margin="3, 0" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding Detail}"
-                           FontSize="10"
-                           Foreground="#8EECA0"
-                           TextTrimming="CharacterEllipsis"
-                           MaxWidth="150"
-                           VerticalAlignment="Center" />
-            </StackPanel>
-        </Grid>
     </Grid>
 </UserControl>
+

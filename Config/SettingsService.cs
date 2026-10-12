@@ -1,0 +1,194 @@
+using System;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+
+namespace AgyPet.Config;
+
+public class SettingsService : INotifyPropertyChanged
+{
+    private static readonly Lazy<SettingsService> _instance = new(() => new SettingsService());
+    public static SettingsService Instance => _instance.Value;
+
+    private AppConfigData _currentConfig;
+
+    public AppConfigData CurrentConfig
+    {
+        get => _currentConfig;
+        private set
+        {
+            if (_currentConfig != value)
+            {
+                _currentConfig = value;
+                OnPropertyChanged();
+                ConfigChanged?.Invoke(this, _currentConfig);
+            }
+        }
+    }
+
+    public event EventHandler<AppConfigData>? ConfigChanged;
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public SettingsService()
+    {
+        _currentConfig = PetConfig.Load();
+    }
+
+    public void Reload()
+    {
+        CurrentConfig = PetConfig.Load();
+        NotifyAllProperties();
+    }
+
+    public void Save()
+    {
+        PetConfig.Save(_currentConfig);
+        ConfigChanged?.Invoke(this, _currentConfig);
+    }
+
+    public void Update(Action<AppConfigData> mutateAction)
+    {
+        mutateAction(_currentConfig);
+        Save();
+        NotifyAllProperties();
+    }
+
+    // Properties for easy data-binding in future settings window
+    public double UiScale
+    {
+        get => _currentConfig.UiScale;
+        set { if (Math.Abs(_currentConfig.UiScale - value) > 0.001) { _currentConfig.UiScale = value; SaveAndNotify(); } }
+    }
+
+    public bool EnableNativeApprovals
+    {
+        get => _currentConfig.EnableNativeApprovals;
+        set { if (_currentConfig.EnableNativeApprovals != value) { _currentConfig.EnableNativeApprovals = value; SaveAndNotify(); } }
+    }
+
+    public int MaxVisibleFeedSteps
+    {
+        get => _currentConfig.MaxVisibleFeedSteps;
+        set { if (_currentConfig.MaxVisibleFeedSteps != value) { _currentConfig.MaxVisibleFeedSteps = value; SaveAndNotify(); } }
+    }
+
+    public int LongTaskToastThresholdSeconds
+    {
+        get => _currentConfig.LongTaskToastThresholdSeconds;
+        set { if (_currentConfig.LongTaskToastThresholdSeconds != value) { _currentConfig.LongTaskToastThresholdSeconds = value; SaveAndNotify(); } }
+    }
+
+    public int InactiveConversationRetentionMinutes
+    {
+        get => _currentConfig.InactiveConversationRetentionMinutes;
+        set { if (_currentConfig.InactiveConversationRetentionMinutes != value) { _currentConfig.InactiveConversationRetentionMinutes = value; SaveAndNotify(); } }
+    }
+
+    public int DecisionLogRetentionDays
+    {
+        get => _currentConfig.DecisionLogRetentionDays;
+        set { if (_currentConfig.DecisionLogRetentionDays != value) { _currentConfig.DecisionLogRetentionDays = value; SaveAndNotify(); } }
+    }
+
+    public bool EnableDecisionLogging
+    {
+        get => _currentConfig.EnableDecisionLogging;
+        set { if (_currentConfig.EnableDecisionLogging != value) { _currentConfig.EnableDecisionLogging = value; SaveAndNotify(); } }
+    }
+
+    public bool EnableToasts
+    {
+        get => _currentConfig.EnableToasts;
+        set { if (_currentConfig.EnableToasts != value) { _currentConfig.EnableToasts = value; SaveAndNotify(); } }
+    }
+
+    public bool ToastDoNotDisturb
+    {
+        get => _currentConfig.ToastDoNotDisturb;
+        set { if (_currentConfig.ToastDoNotDisturb != value) { _currentConfig.ToastDoNotDisturb = value; SaveAndNotify(); } }
+    }
+
+    public bool EnableDangerousCommandWarnings
+    {
+        get => _currentConfig.EnableDangerousCommandWarnings;
+        set { if (_currentConfig.EnableDangerousCommandWarnings != value) { _currentConfig.EnableDangerousCommandWarnings = value; SaveAndNotify(); } }
+    }
+
+    public bool ShowTrayIcon
+    {
+        get => _currentConfig.ShowTrayIcon;
+        set { if (_currentConfig.ShowTrayIcon != value) { _currentConfig.ShowTrayIcon = value; SaveAndNotify(); } }
+    }
+
+    public double Opacity
+    {
+        get => _currentConfig.Opacity;
+        set { if (Math.Abs(_currentConfig.Opacity - value) > 0.001) { _currentConfig.Opacity = Math.Clamp(value, 0.5, 1.0); SaveAndNotify(); } }
+    }
+
+    public string PositionPreset
+    {
+        get => _currentConfig.PositionPreset;
+        set { if (_currentConfig.PositionPreset != value) { _currentConfig.PositionPreset = value; SaveAndNotify(); } }
+    }
+
+    public bool AllowDragging
+    {
+        get => _currentConfig.AllowDragging;
+        set { if (_currentConfig.AllowDragging != value) { _currentConfig.AllowDragging = value; SaveAndNotify(); } }
+    }
+
+    public bool EnableAntigravity
+    {
+        get => _currentConfig.EnableAntigravity;
+        set { if (_currentConfig.EnableAntigravity != value) { _currentConfig.EnableAntigravity = value; SaveAndNotify(); } }
+    }
+
+    public string Theme
+    {
+        get => _currentConfig.Theme;
+        set { if (_currentConfig.Theme != value) { _currentConfig.Theme = value; SaveAndNotify(); } }
+    }
+
+    public void ResetToDefaults()
+    {
+        var fresh = new AppConfigData();
+        // Preserve position coordinates if available
+        fresh.Left = _currentConfig.Left;
+        fresh.Top = _currentConfig.Top;
+        CurrentConfig = fresh;
+        Save();
+        NotifyAllProperties();
+    }
+
+    private void SaveAndNotify([CallerMemberName] string? propertyName = null)
+    {
+        Save();
+        OnPropertyChanged(propertyName);
+    }
+
+    private void NotifyAllProperties()
+    {
+        OnPropertyChanged(nameof(CurrentConfig));
+        OnPropertyChanged(nameof(UiScale));
+        OnPropertyChanged(nameof(EnableNativeApprovals));
+        OnPropertyChanged(nameof(MaxVisibleFeedSteps));
+        OnPropertyChanged(nameof(LongTaskToastThresholdSeconds));
+        OnPropertyChanged(nameof(InactiveConversationRetentionMinutes));
+        OnPropertyChanged(nameof(DecisionLogRetentionDays));
+        OnPropertyChanged(nameof(EnableDecisionLogging));
+        OnPropertyChanged(nameof(EnableToasts));
+        OnPropertyChanged(nameof(ToastDoNotDisturb));
+        OnPropertyChanged(nameof(EnableDangerousCommandWarnings));
+        OnPropertyChanged(nameof(ShowTrayIcon));
+        OnPropertyChanged(nameof(Opacity));
+        OnPropertyChanged(nameof(PositionPreset));
+        OnPropertyChanged(nameof(AllowDragging));
+        OnPropertyChanged(nameof(EnableAntigravity));
+        OnPropertyChanged(nameof(Theme));
+    }
+
+    protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+}

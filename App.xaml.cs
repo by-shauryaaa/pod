@@ -5,6 +5,8 @@ using System.Threading;
 using System.Windows;
 using AgyPet.Hook;
 using AgyPet.Install;
+using AgyPet.Ipc;
+using AgyPet.Models;
 
 namespace AgyPet;
 
@@ -53,12 +55,12 @@ public partial class App : Application
 
             if (command == "help" || command == "--help" || command == "-h")
             {
-                Console.WriteLine("Antigravity Pet - Desktop Companion for Google Antigravity");
+                Console.WriteLine("agPod - Desktop Companion for Google Antigravity");
                 Console.WriteLine("Usage:");
-                Console.WriteLine("  AgyPet.exe                  Launch the floating pet overlay");
-                Console.WriteLine("  AgyPet.exe install          Register global Antigravity hooks");
-                Console.WriteLine("  AgyPet.exe uninstall        Unregister global Antigravity hooks");
-                Console.WriteLine("  AgyPet.exe hook <kind>      Execute hook handler (status|approve|done)");
+                Console.WriteLine("  agPod.exe                  Launch the floating pod overlay");
+                Console.WriteLine("  agPod.exe install          Register global Antigravity hooks");
+                Console.WriteLine("  agPod.exe uninstall        Unregister global Antigravity hooks");
+                Console.WriteLine("  agPod.exe hook <kind>      Execute hook handler (status|approve|done)");
                 Environment.Exit(0);
                 return;
             }
@@ -68,7 +70,7 @@ public partial class App : Application
         {
             try
             {
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AgyPet");
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "agPod");
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "crash.log"), ev.ExceptionObject?.ToString() ?? "Unknown exception");
             }
@@ -79,7 +81,7 @@ public partial class App : Application
         {
             try
             {
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AgyPet");
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "agPod");
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "dispatcher_crash.log"), ev.Exception.ToString());
             }
@@ -87,7 +89,7 @@ public partial class App : Application
         };
 
         // GUI Mode: Ensure single instance
-        const string mutexName = @"Local\AgyPet_SingleInstance_Mutex";
+        const string mutexName = @"Local\agPod_SingleInstance_Mutex";
         try
         {
             _singleInstanceMutex = new Mutex(true, mutexName, out bool createdNew);
@@ -96,6 +98,11 @@ public partial class App : Application
             {
                 _singleInstanceMutex.Dispose();
                 _singleInstanceMutex = null;
+                try
+                {
+                    NamedPipeClient.SendFireAndForgetAsync(new IpcMessage { Type = "open-settings" }, 300).GetAwaiter().GetResult();
+                }
+                catch { }
                 Environment.Exit(0);
                 return;
             }

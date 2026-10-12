@@ -2,23 +2,65 @@ using System;
 using System.IO;
 using System.Text.Json;
 
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+
 namespace AgyPet.Config;
 
 public class AppConfigData
 {
+    // Placement & scaling
     public double UiScale { get; set; } = 0.6;
     public double XFraction { get; set; } = 0.5; // 0.5 = center of monitor
     public int MonitorIndex { get; set; } = 0;
     public double Left { get; set; } = -1;
     public double Top { get; set; } = -1;
+
+    // Feature settings
+    public bool EnableNativeApprovals { get; set; } = true;
+    public int MaxVisibleFeedSteps { get; set; } = 6;
+    public int LongTaskToastThresholdSeconds { get; set; } = 120; // 2 minutes
+    public int InactiveConversationRetentionMinutes { get; set; } = 10;
+    public int DecisionLogRetentionDays { get; set; } = 7;
+    public bool EnableDecisionLogging { get; set; } = true;
+    public bool EnableToasts { get; set; } = true;
+    public bool ToastDoNotDisturb { get; set; } = false;
+    public bool EnableDangerousCommandWarnings { get; set; } = true;
+
+    // Settings window additions
+    public bool ShowTrayIcon { get; set; } = true;
+    public double Opacity { get; set; } = 1.0;
+    public string PositionPreset { get; set; } = "Top centre";
+    public bool AllowDragging { get; set; } = true;
+    public bool EnableAntigravity { get; set; } = true;
+    public string Theme { get; set; } = "System"; // System, Light, Dark
+
+    // Preserve unknown keys from older or newer versions
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
 public static class PetConfig
 {
-    private static string GetConfigPath()
+    public static string GetConfigPath()
     {
         string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        return Path.Combine(appData, "AgyPet", "config.json");
+        string newPath = Path.Combine(appData, "agPod", "config.json");
+        if (File.Exists(newPath)) return newPath;
+        string legacyPath = Path.Combine(appData, "AgyPet", "config.json");
+        if (File.Exists(legacyPath))
+        {
+            // Migrate legacy file to new path
+            try
+            {
+                string dir = Path.GetDirectoryName(newPath)!;
+                if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                File.Copy(legacyPath, newPath, overwrite: false);
+                return newPath;
+            }
+            catch { return legacyPath; }
+        }
+        return newPath;
     }
 
     public static AppConfigData Load()
@@ -35,17 +77,12 @@ public static class PetConfig
         }
         catch
         {
-            // fallback
+            // fallback to defaults on corrupt/inaccessible file
         }
         return new AppConfigData();
     }
 
-    public static void Save(double left, double top)
-    {
-        Save(0.5, 0, left, top, 0.6);
-    }
-
-    public static void Save(double xFraction, int monitorIndex, double left, double top, double uiScale = 0.6)
+    public static void Save(AppConfigData data)
     {
         try
         {
@@ -56,20 +93,36 @@ public static class PetConfig
                 Directory.CreateDirectory(dir);
             }
 
-            var data = new AppConfigData
-            {
-                UiScale = uiScale,
-                XFraction = xFraction,
-                MonitorIndex = monitorIndex,
-                Left = left,
-                Top = top
-            };
+            string tempFile = Path.Combine(dir, $"{Guid.NewGuid():N}.tmp");
             string json = JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(path, json);
+            File.WriteAllText(tempFile, json);
+            File.Move(tempFile, path, overwrite: true);
         }
         catch
         {
             // fallback
         }
+    }
+
+    public static void SavePosition(double xFraction, int monitorIndex, double left, double top, double uiScale = 0.6)
+    {
+        // Preserve all existing settings rather than overwriting with defaults
+        var data = Load();
+        data.XFraction = xFraction;
+        data.MonitorIndex = monitorIndex;
+        data.Left = left;
+        data.Top = top;
+        data.UiScale = uiScale;
+        Save(data);
+    }
+
+    public static void Save(double left, double top)
+    {
+        SavePosition(0.5, 0, left, top, 0.6);
+    }
+
+    public static void Save(double xFraction, int monitorIndex, double left, double top, double uiScale = 0.6)
+    {
+        SavePosition(xFraction, monitorIndex, left, top, uiScale);
     }
 }
