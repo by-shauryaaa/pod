@@ -29,26 +29,39 @@ The companion docks to the top edge of your screen, mirroring Antigravity's real
 
 ## 🚀 Getting Started
 
+### Current Windows installer
+
+`installer.iss` is the canonical Inno Setup definition. Use `dist/agPod-Setup.exe`; its default install directory is `%LOCALAPPDATA%\agPod`. The standalone `installer.ps1` remains a legacy helper for `%LOCALAPPDATA%\AgyPet` and is not the release installer.
+
+To rebuild the installer from the current source, publish first, then compile with Inno Setup:
+
+```powershell
+dotnet publish AgyPet.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
+ISCC installer.iss
+```
+
+If `ISCC` is not on your PATH, invoke `ISCC.exe` from your Inno Setup installation directory. Keep the script's existing `AppId` stable so future installers upgrade the same application.
+
 ### 1. Launching the Pet Companion
 Run the executable directly:
 ```powershell
-& "$env:LOCALAPPDATA\AgyPet\AgyPet.exe"
+& "$env:LOCALAPPDATA\agPod\AgyPet.exe"
 ```
 Or start in continuous demo cycling mode:
 ```powershell
-& "$env:LOCALAPPDATA\AgyPet\AgyPet.exe" --demo
+& "$env:LOCALAPPDATA\agPod\AgyPet.exe" --demo
 ```
 
 ### 2. Installing Global Hooks
 You can install the global Antigravity hooks in one command:
 ```powershell
-& "$env:LOCALAPPDATA\AgyPet\AgyPet.exe" install
+& "$env:LOCALAPPDATA\agPod\AgyPet.exe" install
 ```
 *(You can also right-click on the pill anytime to toggle Install/Uninstall!)*
 
 ### 3. Uninstalling Global Hooks
 ```powershell
-& "$env:LOCALAPPDATA\AgyPet\AgyPet.exe" uninstall
+& "$env:LOCALAPPDATA\agPod\AgyPet.exe" uninstall
 ```
 
 ---

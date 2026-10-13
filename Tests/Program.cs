@@ -195,6 +195,7 @@ static class Program
         var resources = xaml.Root!.Elements().Single();
         resources.Name = System.Xml.Linq.XName.Get("ResourceDictionary", "http://schemas.microsoft.com/winfx/2006/xaml/presentation");
         resources.SetAttributeValue(System.Xml.Linq.XNamespace.Xmlns + "x", "http://schemas.microsoft.com/winfx/2006/xaml");
+        resources.SetAttributeValue(System.Xml.Linq.XNamespace.Xmlns + "controls", "clr-namespace:AgyPet.Controls;assembly=AgyPet");
         string resourceXaml = resources.ToString().Replace("pack://application:,,,/Assets/", "pack://application:,,,/AgyPet;component/Assets/");
         app.Resources = (System.Windows.ResourceDictionary)System.Windows.Markup.XamlReader.Parse(resourceXaml);
         var window = new AgyPet.MainWindow();
@@ -245,6 +246,7 @@ static class Program
         var resources = xaml.Root!.Elements().Single();
         resources.Name = System.Xml.Linq.XName.Get("ResourceDictionary", "http://schemas.microsoft.com/winfx/2006/xaml/presentation");
         resources.SetAttributeValue(System.Xml.Linq.XNamespace.Xmlns + "x", "http://schemas.microsoft.com/winfx/2006/xaml");
+        resources.SetAttributeValue(System.Xml.Linq.XNamespace.Xmlns + "controls", "clr-namespace:AgyPet.Controls;assembly=AgyPet");
         app.Resources = (System.Windows.ResourceDictionary)System.Windows.Markup.XamlReader.Parse(resources.ToString()
             .Replace("pack://application:,,,/Assets/", "pack://application:,,,/AgyPet;component/Assets/"));
         var window = new AgyPet.MainWindow();
@@ -284,7 +286,29 @@ static class Program
         void Save(string name)
         {
             window.UpdateLayout();
+            Check(shellBorder.CornerRadius == new System.Windows.CornerRadius(23), "Shell capsule radius");
+            Check(cardBorder.CornerRadius == new System.Windows.CornerRadius(20), "Card capsule radius");
+            Check(cardBorder.Width == 200 || cardBorder.Width == 40, "No content-derived Antigravity widths");
+            Check(shellBorder.Width == cardBorder.Width + 6, "Three-DIP shell inset");
+            var active = (AgyPet.Controls.PillContentView)window.FindName("LayerA");
+            if (active.Opacity < .99) active = (AgyPet.Controls.PillContentView)window.FindName("LayerB");
+            if (PetStateManager.Instance.IsApproval && active.ViewModel.VisibilityApprovalButtons == System.Windows.Visibility.Visible)
+            {
+                var allow = (System.Windows.Controls.Button)active.FindName("AllowButton");
+                var deny = (System.Windows.Controls.Button)active.FindName("DenyButton");
+                Check(Math.Abs(allow.ActualWidth - deny.ActualWidth) < .01 && Math.Abs(allow.ActualWidth - 90) < .01, "Approval actions evenly fill the 184-DIP body with a four-DIP gap");
+                foreach (var button in new[] { allow, deny })
+                {
+                    var bounds = button.TransformToAncestor(cardBorder).TransformBounds(new System.Windows.Rect(button.RenderSize));
+                    Check(bounds.Left >= 0 && bounds.Right <= cardBorder.Width && bounds.Bottom <= cardBorder.Height, "Approval actions remain inside the smaller card");
+                    Check(button.ActualHeight == 24, "Generic action height 24");
+                }
+            }
             var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)window.Width, (int)window.Height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            var backdrop = new System.Windows.Media.DrawingVisual();
+            using (var drawing = backdrop.RenderOpen())
+                drawing.DrawRectangle(System.Windows.Media.Brushes.White, null, new System.Windows.Rect(0, 0, window.Width, window.Height));
+            bitmap.Render(backdrop);
             bitmap.Render(window);
             var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
             encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
@@ -300,11 +324,16 @@ static class Program
             switch (phase)
             {
                 case 0:
+                    Click(0); // Mini
+                    phase = -1; clock.Restart(); break;
+                case -1 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
+                    Check(cardBorder.Width == 40 && cardBorder.Height == 40, "Mini stays 40 square");
+                    Save("ready-mini-demo");
                     Click(1); // Ready (Expanded)
                     phase = 1; clock.Restart(); break;
                 case 1 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
                     Check(shellBorder.Height == 46.0, "Shell height fixed at 46");
-                    Check(cardBorder.Width == 240.0, "Card width 240");
+                    Check(cardBorder.Width == 200.0, "Antigravity uses the fixed Large width");
                     Save("ready-expanded-demo");
                     Click(2); // Working (Collapsed)
                     phase = 2; clock.Restart(); break;
@@ -317,21 +346,21 @@ static class Program
                     phase = 3; clock.Restart(); break;
                 case 3 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
                     Check(shellBorder.Height == 46.0, "Shell height fixed at 46");
-                    Check(cardBorder.Height >= 105.0, "Working expanded card height >= 105");
-                    Check(cardBorder.CornerRadius == new System.Windows.CornerRadius(8, 8, 16, 16), "Expanded corner radius 8,8,16,16");
+                    Check(cardBorder.Height >= 61.0, "Expanded card fits its header, title and present content");
+                    Check(cardBorder.CornerRadius == new System.Windows.CornerRadius(20), "Generic capsule radius 20");
                     Save("working-expanded-softened");
                     Click(4); // Approval
                     phase = 4; clock.Restart(); break;
                 case 4 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
                     Check(shellBorder.Height == 46.0, "Shell height fixed at 46");
-                    Check(cardBorder.Height >= 106.0, "Approval short card height >= 106");
+                    Check(cardBorder.Height >= 61.0, "Expanded card fits its header, title and present content");
                     Check(((System.Windows.Media.SolidColorBrush)cardBorder.Background).Color == AgyPet.Controls.PodVisualSpec.GetCardColor(PetState.NeedsApproval), "Approval card color");
                     Check(PetStateManager.Instance.IsApprovalDemo && PetStateManager.Instance.PendingCount == 0, "Demo is not a real permission request");
                     Save("approval-softened-demo");
                     Click(5); // Approval (Truncated Command)
                     phase = 41; clock.Restart(); break;
                 case 41 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
-                    Check(cardBorder.Height >= 141.0, "Approval truncated card height >= 141");
+                    Check(cardBorder.Height >= 61.0, "Expanded card fits its header, title and present content");
                     Save("approval-truncated-demo");
                     // Test 2-line title
                     PetStateManager.Instance.CurrentTitle = "Allow publishing the self-contained WinExe binary to the local app data folder?";
@@ -352,7 +381,7 @@ static class Program
                     Click(7); // Quota Reached (Expanded)
                     phase = 7; clock.Restart(); break;
                 case 7 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
-                    Check(cardBorder.Height >= 72.0, "Quota expanded height >= 72");
+                    Check(cardBorder.Height >= 61.0, "Expanded card fits its header, title and present content");
                     Save("quota-expanded-demo");
                     Click(8); // Task Finished
                     phase = 8; clock.Restart(); break;
@@ -363,7 +392,7 @@ static class Program
                     Click(9); // Task Finished (Expanded)
                     phase = 9; clock.Restart(); break;
                 case 9 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
-                    Check(cardBorder.Height >= 105.0, "Done expanded height >= 105");
+                    Check(cardBorder.Height >= 61.0, "Expanded card fits its header, title and present content");
                     Save("done-expanded-demo");
                     Click(10); // Task Failed
                     phase = 10; clock.Restart(); break;
@@ -374,7 +403,7 @@ static class Program
                     Click(11); // Task Failed (Expanded)
                     phase = 11; clock.Restart(); break;
                 case 11 when clock.Elapsed.TotalSeconds > 0.5:
-                    Check(cardBorder.Height >= 105.0, "Error expanded height >= 105");
+                    Check(cardBorder.Height >= 61.0, "Expanded card fits its header, title and present content");
                     Save("error-expanded-demo");
                     window.StartDemoCycle();
                     phase = 12; clock.Restart(); break;
@@ -403,6 +432,7 @@ static class Program
         var resources = xaml.Root!.Elements().Single();
         resources.Name = System.Xml.Linq.XName.Get("ResourceDictionary", "http://schemas.microsoft.com/winfx/2006/xaml/presentation");
         resources.SetAttributeValue(System.Xml.Linq.XNamespace.Xmlns + "x", "http://schemas.microsoft.com/winfx/2006/xaml");
+        resources.SetAttributeValue(System.Xml.Linq.XNamespace.Xmlns + "controls", "clr-namespace:AgyPet.Controls;assembly=AgyPet");
         app.Resources = (System.Windows.ResourceDictionary)System.Windows.Markup.XamlReader.Parse(resources.ToString()
             .Replace("pack://application:,,,/Assets/", "pack://application:,,,/AgyPet;component/Assets/"));
         

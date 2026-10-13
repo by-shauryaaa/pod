@@ -17,7 +17,7 @@
         RenderOptions.ClearTypeHint="Enabled"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
-        Width="260"
+        Width="220"
         Height="220">
 
     <Grid x:Name="RootGrid" Background="{x:Null}">
@@ -44,23 +44,23 @@
                 </ContextMenu>
             </Grid.ContextMenu>
 
-            <!-- 1. Background Fixed Black Shell (Height 46, CornerRadius 10) -->
+            <!-- Fixed 46-high capsule shell; width follows the module's preset + 6. -->
             <Border x:Name="ShellBorder"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Top"
                     Width="46"
                     Height="46"
-                    CornerRadius="10"
+                    CornerRadius="{x:Static controls:PodVisualSpec.ShellCorners}"
                     Background="#000000" />
 
-            <!-- 2. Foreground Colored Card (at 3, 3 inset, Width 40 or 240, Height 40..141+) -->
+            <!-- Mini is 40 square; module widths are 100/150/200 in either state. -->
             <Border x:Name="CardBorder"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Top"
                     Margin="0, 3, 0, 0"
                     Width="40"
                     Height="40"
-                    CornerRadius="8"
+                    CornerRadius="{x:Static controls:PodVisualSpec.CardCorners}"
                     Background="#EDEDED"
                     ClipToBounds="True">
 

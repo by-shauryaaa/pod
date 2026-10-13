@@ -8,65 +8,62 @@
              d:DataContext="{d:DesignInstance controls:PillViewState}">
 
     <UserControl.Resources>
-        <!-- Shared 22x22 Antigravity App Mark Vector -->
+        <!-- Shared 24x24 Antigravity App Mark Vector -->
         <Geometry x:Key="AppMarkGeometry">M89.754 92.75c4.667 3.5 11.667 1.167 5.25-5.25-19.25-18.667-15.167-70-39.083-70-23.917 0-19.834 51.333-39.084 70-7 7 .584 8.75 5.25 5.25C40.171 80.5 39.004 58.917 55.921 58.917c16.916 0 15.75 21.583 33.833 33.833Z</Geometry>
     </UserControl.Resources>
 
     <Grid Background="Transparent">
-        <!-- 1. Ready Collapsed State (40x40 card: 22x22 App Mark centered) -->
+        <!-- 1. Ready Collapsed State (40x40 card: 24x24 App Mark centered) -->
         <Grid Visibility="{Binding VisibilityReadyCollapsed}">
-            <Path Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+            <Path Width="{x:Static controls:PodVisualSpec.ModuleIconSize}" Height="{x:Static controls:PodVisualSpec.ModuleIconSize}" Stretch="Uniform" Fill="#000000"
                   HorizontalAlignment="Center" VerticalAlignment="Center"
                   Data="{StaticResource AppMarkGeometry}" />
         </Grid>
 
-        <!-- 2. Ready Expanded State (240x40 card: App Mark + project + summary) -->
-        <Grid Visibility="{Binding VisibilityReadyExpanded}" Margin="8, 5, 8, 5">
+        <!-- 2. Ready Expanded State (200x40 card: App Mark + project + summary) -->
+        <Grid Visibility="{Binding VisibilityReadyExpanded}" Margin="{x:Static controls:PodVisualSpec.CollapsedPadding}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="22" />
-                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="{x:Static controls:PodVisualSpec.ModuleIconColumn}" />
+                <ColumnDefinition Width="{x:Static controls:PodVisualSpec.HeaderGapColumn}" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+            <Path Grid.Column="0" Width="{x:Static controls:PodVisualSpec.ModuleIconSize}" Height="{x:Static controls:PodVisualSpec.ModuleIconSize}" Stretch="Uniform" Fill="#000000"
                   VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
             <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                <TextBlock Text="{Binding ProjectOrFallback}"
-                           FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
+                <TextBlock Style="{StaticResource PodSubtitleStyle}" Text="{Binding ProjectOrFallback}" Margin="0,0,0,1"
                            Foreground="#000000" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding ReadySummary}"
-                           FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                <TextBlock Style="{StaticResource PodTitleStyle}" Text="{Binding ReadySummary}"
                            Foreground="#000000" TextTrimming="CharacterEllipsis" />
             </StackPanel>
         </Grid>
 
-        <!-- 3. Working Collapsed State (240x40 card) -->
-        <Grid Visibility="{Binding VisibilityWorkingCollapsed}" Margin="8, 5, 8, 5">
+        <!-- 3. Working Collapsed State (200x40 card) -->
+        <Grid Visibility="{Binding VisibilityWorkingCollapsed}" Margin="{x:Static controls:PodVisualSpec.CollapsedPadding}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="22" />
-                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="{x:Static controls:PodVisualSpec.ModuleIconColumn}" />
+                <ColumnDefinition Width="{x:Static controls:PodVisualSpec.HeaderGapColumn}" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+            <Path Grid.Column="0" Width="{x:Static controls:PodVisualSpec.ModuleIconSize}" Height="{x:Static controls:PodVisualSpec.ModuleIconSize}" Stretch="Uniform" Fill="#000000"
                   VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
             <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding ProjectOrFallback}"
-                               FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
-                               Foreground="#000000" />
-                    <TextBlock Text=" " FontFamily="{StaticResource Geist}" FontSize="10"
+                <Grid Margin="0,0,0,1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="4" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource PodSubtitleStyle}" Text="{Binding ProjectOrFallback}" MaxWidth="72" />
+                    <TextBlock Grid.Column="2" Style="{StaticResource PodBodyTextStyle}" Text="{Binding ChatName}"
                                Visibility="{Binding VisibilityChatName}" />
-                    <TextBlock Text="{Binding ChatName}"
-                               FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
-                               Foreground="#000000" TextTrimming="CharacterEllipsis" MaxWidth="157" />
-                </StackPanel>
-                <TextBlock Text="{Binding Title}"
-                           FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                </Grid>
+                <TextBlock Style="{StaticResource PodTitleStyle}" Text="{Binding Title}"
                            Foreground="#000000" TextTrimming="CharacterEllipsis" />
             </StackPanel>
         </Grid>
 
-        <!-- 4. Working Expanded State (240x105 card) -->
-        <Grid Visibility="{Binding VisibilityWorkingExpanded}" Margin="8, 5, 8, 8">
+        <!-- 4. Working Expanded State (200-wide, content height) -->
+        <Grid Visibility="{Binding VisibilityWorkingExpanded}" Margin="{x:Static controls:PodVisualSpec.ExpandedPadding}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -74,39 +71,35 @@
             </Grid.RowDefinitions>
 
             <!-- Header: App Mark + Project / Chat -->
-            <Grid Grid.Row="0" Margin="0, 0, 0, 4">
+            <Grid Grid.Row="0" Margin="{x:Static controls:PodVisualSpec.SectionMargin}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="22" />
-                    <ColumnDefinition Width="6" />
+                    <ColumnDefinition Width="{x:Static controls:PodVisualSpec.ModuleIconColumn}" />
+                    <ColumnDefinition Width="{x:Static controls:PodVisualSpec.HeaderGapColumn}" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                <Path Grid.Column="0" Width="{x:Static controls:PodVisualSpec.ModuleIconSize}" Height="{x:Static controls:PodVisualSpec.ModuleIconSize}" Stretch="Uniform" Fill="#000000"
                       VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding ProjectOrFallback}"
-                               FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
+                    <TextBlock Style="{StaticResource PodSubtitleStyle}" Text="{Binding ProjectOrFallback}"
                                Foreground="#000000" />
-                    <TextBlock Text="{Binding ChatName}"
-                               FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                    <TextBlock Style="{StaticResource PodBodyTextStyle}" Text="{Binding ChatName}"
                                Foreground="#000000" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </Grid>
 
             <!-- Title -->
-            <TextBlock Grid.Row="1" Text="{Binding Title}"
-                       FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+            <TextBlock Style="{StaticResource PodTitleStyle}" Grid.Row="1" Text="{Binding Title}"
                        Foreground="#000000" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                       MaxHeight="32" Margin="0, 0, 0, 4" />
+                       MaxHeight="16" Margin="{x:Static controls:PodVisualSpec.SectionMargin}" />
 
             <!-- Activity Feed Rows -->
             <Grid Grid.Row="2">
-                <ItemsControl ItemsSource="{Binding RecentSteps}">
+                <ItemsControl ItemsSource="{Binding RecentSteps}" Style="{StaticResource PodDetailsListStyle}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Title}"
-                                       FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                            <TextBlock Style="{StaticResource PodBodyTextStyle}" Text="{Binding Title}"
                                        Foreground="#000000" TextTrimming="CharacterEllipsis"
-                                       Height="14" VerticalAlignment="Center" />
+                                       TextWrapping="Wrap" MaxHeight="26" VerticalAlignment="Top" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -114,198 +107,180 @@
         </Grid>
 
         <!-- 5. Model Quota Collapsed State -->
-        <Grid Visibility="{Binding VisibilityQuotaCollapsed}" Margin="8, 5, 8, 5">
+        <Grid Visibility="{Binding VisibilityQuotaCollapsed}" Margin="{x:Static controls:PodVisualSpec.CollapsedPadding}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="22" />
-                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="{x:Static controls:PodVisualSpec.ModuleIconColumn}" />
+                <ColumnDefinition Width="{x:Static controls:PodVisualSpec.HeaderGapColumn}" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+            <Path Grid.Column="0" Width="{x:Static controls:PodVisualSpec.ModuleIconSize}" Height="{x:Static controls:PodVisualSpec.ModuleIconSize}" Stretch="Uniform" Fill="#000000"
                   VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
             <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                <TextBlock Text="Click to open Antigravity"
-                           FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                <TextBlock Style="{StaticResource PodBodyTextStyle}" Text="Click to open Antigravity"
+                           Margin="0,0,0,1"
                            Foreground="#000000" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding Title}"
-                           FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                <TextBlock Style="{StaticResource PodTitleStyle}" Text="{Binding Title}"
                            Foreground="#000000" TextTrimming="CharacterEllipsis" />
             </StackPanel>
         </Grid>
 
         <!-- 6. Model Quota Expanded State -->
-        <Grid Visibility="{Binding VisibilityQuotaExpanded}" Margin="8, 5, 8, 8">
+        <Grid Visibility="{Binding VisibilityQuotaExpanded}" Margin="{x:Static controls:PodVisualSpec.ExpandedPadding}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Grid Grid.Row="0" Margin="0, 0, 0, 4">
+            <Grid Grid.Row="0" Margin="{x:Static controls:PodVisualSpec.SectionMargin}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="22" />
-                    <ColumnDefinition Width="6" />
+                    <ColumnDefinition Width="{x:Static controls:PodVisualSpec.ModuleIconColumn}" />
+                    <ColumnDefinition Width="{x:Static controls:PodVisualSpec.HeaderGapColumn}" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                <Path Grid.Column="0" Width="{x:Static controls:PodVisualSpec.ModuleIconSize}" Height="{x:Static controls:PodVisualSpec.ModuleIconSize}" Stretch="Uniform" Fill="#000000"
                       VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
-                <TextBlock Grid.Column="2" Text="Click to open Antigravity"
-                           FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                <TextBlock Style="{StaticResource PodBodyTextStyle}" Grid.Column="2" Text="Click to open Antigravity"
                            Foreground="#000000" VerticalAlignment="Center" />
             </Grid>
-            <TextBlock Grid.Row="1" Text="{Binding Title}"
-                       FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
-                       Foreground="#000000" Margin="0, 0, 0, 4" />
-            <TextBlock Grid.Row="2" Text="{Binding QuotaRefreshText}"
-                       FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+            <TextBlock Style="{StaticResource PodTitleStyle}" Grid.Row="1" Text="{Binding Title}"
+                       Foreground="#000000" Margin="{x:Static controls:PodVisualSpec.SectionMargin}" />
+            <TextBlock Style="{StaticResource PodBodyTextStyle}" Grid.Row="2" Text="{Binding QuotaRefreshText}"
                        Foreground="#000000" />
         </Grid>
 
         <!-- 7. Error Collapsed State -->
-        <Grid Visibility="{Binding VisibilityErrorCollapsed}" Margin="8, 5, 8, 5">
+        <Grid Visibility="{Binding VisibilityErrorCollapsed}" Margin="{x:Static controls:PodVisualSpec.CollapsedPadding}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="22" />
-                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="{x:Static controls:PodVisualSpec.ModuleIconColumn}" />
+                <ColumnDefinition Width="{x:Static controls:PodVisualSpec.HeaderGapColumn}" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+            <Path Grid.Column="0" Width="{x:Static controls:PodVisualSpec.ModuleIconSize}" Height="{x:Static controls:PodVisualSpec.ModuleIconSize}" Stretch="Uniform" Fill="#000000"
                   VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
             <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding ProjectOrFallback}"
-                               FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
-                               Foreground="#000000" />
-                    <TextBlock Text=" " FontFamily="{StaticResource Geist}" FontSize="10"
+                <Grid Margin="0,0,0,1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="4" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource PodSubtitleStyle}" Text="{Binding ProjectOrFallback}" MaxWidth="72" />
+                    <TextBlock Grid.Column="2" Style="{StaticResource PodBodyTextStyle}" Text="{Binding ChatName}"
                                Visibility="{Binding VisibilityChatName}" />
-                    <TextBlock Text="{Binding ChatName}"
-                               FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
-                               Foreground="#000000" TextTrimming="CharacterEllipsis" MaxWidth="157" />
-                </StackPanel>
-                <TextBlock Text="{Binding Title}"
-                           FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                </Grid>
+                <TextBlock Style="{StaticResource PodTitleStyle}" Text="{Binding Title}"
                            Foreground="#000000" TextTrimming="CharacterEllipsis" />
             </StackPanel>
         </Grid>
 
         <!-- 8. Error Expanded State -->
-        <Grid Visibility="{Binding VisibilityErrorExpanded}" Margin="8, 5, 8, 8">
+        <Grid Visibility="{Binding VisibilityErrorExpanded}" Margin="{x:Static controls:PodVisualSpec.ExpandedPadding}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Grid Grid.Row="0" Margin="0, 0, 0, 4">
+            <Grid Grid.Row="0" Margin="{x:Static controls:PodVisualSpec.SectionMargin}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="22" />
-                    <ColumnDefinition Width="6" />
+                    <ColumnDefinition Width="{x:Static controls:PodVisualSpec.ModuleIconColumn}" />
+                    <ColumnDefinition Width="{x:Static controls:PodVisualSpec.HeaderGapColumn}" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                <Path Grid.Column="0" Width="{x:Static controls:PodVisualSpec.ModuleIconSize}" Height="{x:Static controls:PodVisualSpec.ModuleIconSize}" Stretch="Uniform" Fill="#000000"
                       VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding ProjectOrFallback}"
-                               FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
+                    <TextBlock Style="{StaticResource PodSubtitleStyle}" Text="{Binding ProjectOrFallback}"
                                Foreground="#000000" />
-                    <TextBlock Text="{Binding ChatName}"
-                               FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                    <TextBlock Style="{StaticResource PodBodyTextStyle}" Text="{Binding ChatName}"
                                Foreground="#000000" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </Grid>
-            <TextBlock Grid.Row="1" Text="{Binding Title}"
-                       FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
-                       Foreground="#000000" Margin="0, 0, 0, 4" />
-            <TextBlock Grid.Row="2" Text="{Binding ErrorCommandInfo}"
-                       FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
-                       Foreground="#000000" TextTrimming="CharacterEllipsis" Margin="0, 0, 0, 4" />
-            <TextBlock Grid.Row="3" Text="{Binding ErrorMessageLines}"
-                       FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+            <TextBlock Style="{StaticResource PodTitleStyle}" Grid.Row="1" Text="{Binding Title}"
+                       Foreground="#000000" Margin="{x:Static controls:PodVisualSpec.SectionMargin}" />
+            <TextBlock Style="{StaticResource PodBodyTextStyle}" Grid.Row="2" Text="{Binding ErrorCommandInfo}"
+                       Foreground="#000000" TextTrimming="CharacterEllipsis" Margin="{x:Static controls:PodVisualSpec.SectionMargin}" />
+            <TextBlock Style="{StaticResource PodBodyTextStyle}" Grid.Row="3" Text="{Binding ErrorMessageLines}"
                        Foreground="#000000" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                        MaxHeight="42" />
         </Grid>
 
         <!-- 9. Success (Done) Collapsed State -->
-        <Grid Visibility="{Binding VisibilityDoneCollapsed}" Margin="8, 5, 8, 5">
+        <Grid Visibility="{Binding VisibilityDoneCollapsed}" Margin="{x:Static controls:PodVisualSpec.CollapsedPadding}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="22" />
-                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="{x:Static controls:PodVisualSpec.ModuleIconColumn}" />
+                <ColumnDefinition Width="{x:Static controls:PodVisualSpec.HeaderGapColumn}" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+            <Path Grid.Column="0" Width="{x:Static controls:PodVisualSpec.ModuleIconSize}" Height="{x:Static controls:PodVisualSpec.ModuleIconSize}" Stretch="Uniform" Fill="#000000"
                   VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
             <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding ProjectOrFallback}"
-                               FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
-                               Foreground="#000000" />
-                    <TextBlock Text=" " FontFamily="{StaticResource Geist}" FontSize="10"
+                <Grid Margin="0,0,0,1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="4" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource PodSubtitleStyle}" Text="{Binding ProjectOrFallback}" MaxWidth="72" />
+                    <TextBlock Grid.Column="2" Style="{StaticResource PodBodyTextStyle}" Text="{Binding ChatName}"
                                Visibility="{Binding VisibilityChatName}" />
-                    <TextBlock Text="{Binding ChatName}"
-                               FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
-                               Foreground="#000000" TextTrimming="CharacterEllipsis" MaxWidth="157" />
-                </StackPanel>
-                <TextBlock Text="{Binding DoneSummary}"
-                           FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+                </Grid>
+                <TextBlock Style="{StaticResource PodTitleStyle}" Text="{Binding DoneSummary}"
                            Foreground="#000000" TextTrimming="CharacterEllipsis" />
             </StackPanel>
         </Grid>
 
         <!-- 10. Success (Done) Expanded State -->
-        <Grid Visibility="{Binding VisibilityDoneExpanded}" Margin="8, 5, 8, 8">
+        <Grid Visibility="{Binding VisibilityDoneExpanded}" Margin="{x:Static controls:PodVisualSpec.ExpandedPadding}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Grid Grid.Row="0" Margin="0, 0, 0, 4">
+            <Grid Grid.Row="0" Margin="{x:Static controls:PodVisualSpec.SectionMargin}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="22" />
-                    <ColumnDefinition Width="6" />
+                    <ColumnDefinition Width="{x:Static controls:PodVisualSpec.ModuleIconColumn}" />
+                    <ColumnDefinition Width="{x:Static controls:PodVisualSpec.HeaderGapColumn}" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                <Path Grid.Column="0" Width="{x:Static controls:PodVisualSpec.ModuleIconSize}" Height="{x:Static controls:PodVisualSpec.ModuleIconSize}" Stretch="Uniform" Fill="#000000"
                       VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding ProjectOrFallback}"
-                               FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
+                    <TextBlock Style="{StaticResource PodSubtitleStyle}" Text="{Binding ProjectOrFallback}"
                                Foreground="#000000" />
-                    <TextBlock Text="{Binding ChatName}"
-                               FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                    <TextBlock Style="{StaticResource PodBodyTextStyle}" Text="{Binding ChatName}"
                                Foreground="#000000" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </Grid>
-            <TextBlock Grid.Row="1" Text="Task finished"
-                       FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
-                       Foreground="#000000" Margin="0, 0, 0, 4" />
-            <TextBlock Grid.Row="2" Text="{Binding DoneSummary}"
-                       FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
-                       Foreground="#000000" Margin="0, 0, 0, 3" />
+            <TextBlock Style="{StaticResource PodTitleStyle}" Grid.Row="1" Text="Task finished"
+                       Foreground="#000000" Margin="{x:Static controls:PodVisualSpec.SectionMargin}" />
+            <TextBlock Style="{StaticResource PodBodyTextStyle}" Grid.Row="2" Text="{Binding DoneSummary}"
+                       Foreground="#000000" Margin="{x:Static controls:PodVisualSpec.SectionMargin}" />
             <StackPanel Grid.Row="3">
-                <ItemsControl ItemsSource="{Binding ChangedFiles}">
+                <ItemsControl ItemsSource="{Binding ChangedFiles}" Style="{StaticResource PodDetailsListStyle}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Grid Height="14">
+                            <Grid Height="13">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{Binding FileName}"
-                                           FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                                <TextBlock Style="{StaticResource PodBodyTextStyle}" Grid.Column="0" Text="{Binding FileName}"
                                            Foreground="#000000" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{Binding DiffStats}"
-                                           FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                                <TextBlock Style="{StaticResource PodBodyTextStyle}" Grid.Column="1" Text="{Binding DiffStats}"
                                            Foreground="#000000" Margin="4, 0, 0, 0" VerticalAlignment="Center" />
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Text="{Binding DoneMoreFilesText}"
-                           FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                <TextBlock Style="{StaticResource PodBodyTextStyle}" Text="{Binding DoneMoreFilesText}"
                            Foreground="#000000" Visibility="{Binding VisibilityDoneMoreFiles}" Margin="0, 2, 0, 0" />
             </StackPanel>
         </Grid>
 
-        <!-- 11. Approval State (Always Expanded, 240 width) -->
-        <Grid Visibility="{Binding VisibilityApproval}" Margin="8, 5, 8, 8">
+        <!-- 11. Approval State (Always Expanded, 200 width) -->
+        <Grid Visibility="{Binding VisibilityApproval}" Margin="{x:Static controls:PodVisualSpec.ExpandedPadding}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -314,36 +289,30 @@
             </Grid.RowDefinitions>
 
             <!-- Header: App Mark + Project / Chat -->
-            <Grid Grid.Row="0" Margin="0, 0, 0, 4">
+            <Grid Grid.Row="0" Margin="{x:Static controls:PodVisualSpec.SectionMargin}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="22" />
-                    <ColumnDefinition Width="6" />
+                    <ColumnDefinition Width="{x:Static controls:PodVisualSpec.ModuleIconColumn}" />
+                    <ColumnDefinition Width="{x:Static controls:PodVisualSpec.HeaderGapColumn}" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Path Grid.Column="0" Width="22" Height="22" Stretch="Uniform" Fill="#000000"
+                <Path Grid.Column="0" Width="{x:Static controls:PodVisualSpec.ModuleIconSize}" Height="{x:Static controls:PodVisualSpec.ModuleIconSize}" Stretch="Uniform" Fill="#000000"
                       VerticalAlignment="Center" Data="{StaticResource AppMarkGeometry}" />
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding ProjectOrFallback}"
-                               FontFamily="{StaticResource Geist}" FontWeight="Bold" FontSize="10"
+                    <TextBlock Style="{StaticResource PodSubtitleStyle}" Text="{Binding ProjectOrFallback}"
                                Foreground="#000000" />
-                    <TextBlock Text="{Binding ChatName}"
-                               FontFamily="{StaticResource Geist}" FontWeight="Medium" FontSize="10"
+                    <TextBlock Style="{StaticResource PodBodyTextStyle}" Text="{Binding ChatName}"
                                Foreground="#000000" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </Grid>
 
             <!-- Title -->
-            <TextBlock Grid.Row="1" Text="{Binding Title}"
-                       FontFamily="{StaticResource Geist}" FontWeight="SemiBold" FontSize="12"
+            <TextBlock Style="{StaticResource PodTitleStyle}" Grid.Row="1" Text="{Binding Title}"
                        Foreground="#000000" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                       MaxHeight="32" Margin="0, 0, 0, 4" />
+                       MaxHeight="16" Margin="{x:Static controls:PodVisualSpec.SectionMargin}" />
 
-            <!-- Command Well: 50% white background, radius 8, padding 4 -->
-            <Border Grid.Row="2"
-                    Background="#80FFFFFF"
-                    CornerRadius="8"
-                    Padding="4"
-                    Margin="0, 0, 0, 4">
+            <!-- Shared description/command surface: black at 20%, radius 8. -->
+            <Border Grid.Row="2" Style="{StaticResource PodDetailBoxStyle}"
+                    Margin="{x:Static controls:PodVisualSpec.SectionMargin}">
                 <StackPanel>
                     <TextBlock Text="{Binding DisplayDetail}"
                                FontFamily="{StaticResource GeistMono}"
@@ -359,90 +328,69 @@
                             Margin="0, 2, 0, 0"
                             HorizontalAlignment="Left"
                             Visibility="{Binding VisibilityWarningChip}">
-                        <TextBlock Text="{Binding WarningChipText}"
-                                   FontFamily="{StaticResource Geist}"
+                        <TextBlock Style="{StaticResource PodBodyTextStyle}" Text="{Binding WarningChipText}"
                                    FontSize="8"
-                                   Foreground="#FFB86C"
-                                   FontWeight="Medium" />
+                                   Foreground="#FFB86C" TextWrapping="Wrap" />
                     </Border>
                 </StackPanel>
             </Border>
 
-            <!-- Action Buttons: Height 21 -->
-            <Grid Grid.Row="3" Height="21">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <!-- Left side: More... button if truncated, or Queue badge -->
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+            <!-- Optional context sits above equal-width primary/secondary actions. -->
+            <StackPanel Grid.Row="3">
+                <Grid Visibility="{Binding VisibilityApprovalContext}"
+                      Margin="{x:Static controls:PodVisualSpec.SectionMargin}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
                     <Button x:Name="BtnShowFull"
-                            Width="72"
+                            HorizontalAlignment="Left" MinWidth="76"
                             Style="{StaticResource SecondaryPillButtonStyle}"
                             Click="BtnShowFull_Click"
                             Margin="0, 0, 4, 0"
                             Visibility="{Binding VisibilityTruncationBadge}">
-                        <TextBlock Text="More..."
-                                   FontFamily="{StaticResource Geist}"
-                                   FontWeight="SemiBold"
-                                   FontSize="10"
+                        <TextBlock Style="{StaticResource PodSubtitleStyle}" Text="More..."
                                    Foreground="#000000" />
                     </Button>
 
-                    <Border CornerRadius="6"
+                    <Border Grid.Column="1" CornerRadius="6" VerticalAlignment="Center"
                             Background="#80FFFFFF"
                             Padding="4, 1"
                             Visibility="{Binding VisibilityQueueBadge}">
-                        <TextBlock Text="{Binding QueueBadgeText}"
-                                   FontFamily="{StaticResource Geist}"
-                                   FontSize="10"
-                                   FontWeight="Medium"
+                        <TextBlock Style="{StaticResource PodBodyTextStyle}" Text="{Binding QueueBadgeText}"
                                    Foreground="#000000" />
                     </Border>
-                </StackPanel>
+                </Grid>
 
-                <TextBlock Grid.Column="2"
+                <TextBlock Style="{StaticResource PodBodyTextStyle}"
                            Text="{Binding ApprovalNoticeText}"
-                           FontFamily="{StaticResource Geist}"
-                           FontSize="10"
                            Foreground="#000000"
-                           HorizontalAlignment="Right"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis"
-                           MaxWidth="148"
+                           TextWrapping="Wrap"
                            ToolTip="{Binding ApprovalNoticeText}"
                            Visibility="{Binding VisibilityApprovalNotice}" />
 
-                <StackPanel Grid.Column="2"
-                            Orientation="Horizontal"
-                            HorizontalAlignment="Right"
+                <Grid Height="{x:Static controls:PodVisualSpec.ButtonHeight}"
                             Visibility="{Binding VisibilityApprovalButtons}"
                             IsEnabled="{Binding CanAnswerApproval}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="{x:Static controls:PodVisualSpec.ButtonGapColumn}" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
                     <Button x:Name="DenyButton"
-                            Width="72"
                             Style="{StaticResource DenyButtonStyle}"
-                            Click="BtnDeny_Click"
-                            Margin="0, 0, 4, 0">
-                        <TextBlock Text="Deny"
-                                   FontFamily="{StaticResource Geist}"
-                                   FontWeight="SemiBold"
-                                   FontSize="10"
+                            Click="BtnDeny_Click">
+                        <TextBlock Style="{StaticResource PodSubtitleStyle}" Text="Deny"
                                    Foreground="#000000" />
                     </Button>
-                    <Button x:Name="AllowButton"
-                            Width="72"
+                    <Button x:Name="AllowButton" Grid.Column="2"
                             Style="{StaticResource AllowButtonStyle}"
                             Click="BtnAllow_Click">
-                        <TextBlock Text="Allow"
-                                   FontFamily="{StaticResource Geist}"
-                                   FontWeight="SemiBold"
-                                   FontSize="10"
+                        <TextBlock Style="{StaticResource PodSubtitleStyle}" Text="Allow"
                                    Foreground="#FFFFFF" />
                     </Button>
-                </StackPanel>
-            </Grid>
+                </Grid>
+            </StackPanel>
         </Grid>
     </Grid>
 </UserControl>

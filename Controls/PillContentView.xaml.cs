@@ -72,7 +72,14 @@ public class PillViewState : INotifyPropertyChanged
     public Visibility VisibilityQuotaExpanded { get => _visibilityQuotaExpanded; set { if (SetField(ref _visibilityQuotaExpanded, value)) OnPropertyChanged(nameof(VisibilityQuota)); } }
     public Visibility VisibilityQuota => (VisibilityQuotaCollapsed == Visibility.Visible || VisibilityQuotaExpanded == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
 
-    public Visibility VisibilityQueueBadge { get => _visibilityQueueBadge; set => SetField(ref _visibilityQueueBadge, value); }
+    public Visibility VisibilityQueueBadge
+    {
+        get => _visibilityQueueBadge;
+        set { if (SetField(ref _visibilityQueueBadge, value)) OnPropertyChanged(nameof(VisibilityApprovalContext)); }
+    }
+    public Visibility VisibilityApprovalContext =>
+        VisibilityQueueBadge == Visibility.Visible || VisibilityTruncationBadge == Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
     public Visibility VisibilityTruncationBadge 
     { 
         get => _visibilityTruncationBadge; 
@@ -81,6 +88,7 @@ public class PillViewState : INotifyPropertyChanged
             if (SetField(ref _visibilityTruncationBadge, value)) 
             {
                 OnPropertyChanged(nameof(VisibilityApprovalNotTruncated)); 
+                OnPropertyChanged(nameof(VisibilityApprovalContext));
             }
         } 
     }
@@ -255,7 +263,11 @@ public partial class PillContentView : UserControl
         var lines = normalized.Split('\n');
 
         // Estimate wrapped visual lines (deterministic wrapping heuristic based on character width)
-        const int maxCharsPerLine = 52;
+        // Geist Mono at 8 DIP is approximately 4.8 DIP per character. Keep preview
+        // wrapping aligned with the module preset instead of the former 240px card.
+        var moduleSize = AgyPet.Modules.ModuleRegistry.Modules[0].NormalSize;
+        double textWidth = PodVisualSpec.GetNormalCardWidth(moduleSize) - 16 - 8;
+        int maxCharsPerLine = Math.Max(1, (int)(textWidth / 4.8));
         var visualLines = new List<string>();
         foreach (var line in lines)
         {
@@ -283,7 +295,8 @@ public partial class PillContentView : UserControl
         int hiddenLines = totalWrappedLines - 4;
         var firstThree = string.Join("\n", visualLines.Take(3));
         string fourthLine = visualLines[3];
-        if (fourthLine.Length > 48) fourthLine = fourthLine[..45];
+        int previewLength = Math.Max(0, maxCharsPerLine - 3);
+        if (fourthLine.Length > previewLength) fourthLine = fourthLine[..previewLength];
         string truncatedDisplay = $"{firstThree}\n{fourthLine}...";
 
         ViewModel.DisplayDetail = truncatedDisplay;

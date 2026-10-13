@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using AgyPet.Config;
+using AgyPet.Controls;
 
 namespace AgyPet.Modules;
 
@@ -12,6 +13,8 @@ public interface IModule : INotifyPropertyChanged
     string Description { get; }
     bool IsEnabled { get; set; }
     bool HasSettings { get; }
+    // Shared normal/expanded width preset; modules cannot supply arbitrary widths.
+    NormalPodSize NormalSize => NormalPodSize.Large;
 }
 
 public class AntigravityModule : IModule
@@ -20,6 +23,7 @@ public class AntigravityModule : IModule
     public string Name => "Antigravity";
     public string Description => "Desktop companion for Google Antigravity code agent";
     public bool HasSettings => true;
+    public NormalPodSize NormalSize => NormalPodSize.Large;
 
     public bool IsEnabled
     {

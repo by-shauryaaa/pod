@@ -1,3 +1,5 @@
+; Canonical Windows installer. Publish the release to dist before compiling.
+; Output: dist\agPod-Setup.exe. Keep this AppId stable for upgrades.
 #define MyAppName "agPod"
 #define MyAppVersion "1.0.0"
 #define MyAppPublisher "Google Antigravity Community"

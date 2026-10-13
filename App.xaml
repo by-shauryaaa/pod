@@ -1,7 +1,8 @@
 <Application x:Class="AgyPet.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:AgyPet">
+             xmlns:local="clr-namespace:AgyPet"
+             xmlns:controls="clr-namespace:AgyPet.Controls">
     <Application.Resources>
         <!-- Geist font family as primary application font -->
         <FontFamily x:Key="Geist">pack://application:,,,/Assets/Fonts/Geist/static/#Geist, Segoe UI, sans-serif</FontFamily>
@@ -30,6 +31,45 @@
             <Setter Property="FontFamily" Value="{StaticResource Geist}" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Foreground" Value="#000000" />
+        </Style>
+
+        <!-- Generic pod typography and surfaces, shared by every module. -->
+        <Style x:Key="PodSubtitleStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Geist}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="{x:Static controls:PodVisualSpec.BodyFontSize}" />
+            <Setter Property="LineHeight" Value="{x:Static controls:PodVisualSpec.BodyLineHeight}" />
+            <Setter Property="Foreground" Value="#000000" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style x:Key="PodBodyTextStyle" TargetType="TextBlock" BasedOn="{StaticResource PodSubtitleStyle}">
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style x:Key="PodTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource PodSubtitleStyle}">
+            <Setter Property="FontSize" Value="{x:Static controls:PodVisualSpec.TitleFontSize}" />
+            <Setter Property="LineHeight" Value="{x:Static controls:PodVisualSpec.TitleLineHeight}" />
+            <Setter Property="MaxHeight" Value="{x:Static controls:PodVisualSpec.TitleLineHeight}" />
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+        </Style>
+        <Style x:Key="PodDetailBoxStyle" TargetType="Border">
+            <Setter Property="Background" Value="#33000000" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="4" />
+        </Style>
+        <Style x:Key="PodDetailsListStyle" TargetType="ItemsControl">
+            <Setter Property="AlternationCount" Value="2147483647" />
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ContentPresenter">
+                        <Setter Property="Margin" Value="0,6,0,0" />
+                        <Style.Triggers>
+                            <Trigger Property="ItemsControl.AlternationIndex" Value="0">
+                                <Setter Property="Margin" Value="0" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <!-- Modern Windows 11 Rounded ContextMenu Style -->
@@ -189,7 +229,7 @@
             </Setter>
         </Style>
 
-        <!-- Pill Button Styles matching Figma: Height 21, CornerRadius 12, Geist SemiBold 10pt -->
+        <!-- Generic pod actions: height 24, radius 12, equal filling widths. -->
         <Style x:Key="AllowButtonStyle" TargetType="Button">
             <Style.Resources>
                 <Style TargetType="TextBlock">
@@ -205,7 +245,7 @@
             <Setter Property="Foreground" Value="#FFFFFF" />
             <Setter Property="Background" Value="#000000" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Height" Value="21" />
+            <Setter Property="Height" Value="{x:Static controls:PodVisualSpec.ButtonHeight}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
@@ -213,7 +253,7 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="border"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="12"
+                                CornerRadius="{x:Static controls:PodVisualSpec.ButtonCorners}"
                                 Padding="10, 4">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
@@ -238,9 +278,10 @@
             <Setter Property="FontSize" Value="10" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="#000000" />
-            <Setter Property="Background" Value="#FFFFFF" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Height" Value="21" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="#000000" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Height" Value="{x:Static controls:PodVisualSpec.ButtonHeight}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
@@ -248,16 +289,18 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="border"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="12"
-                                Padding="10, 4">
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{x:Static controls:PodVisualSpec.ButtonCorners}"
+                                Padding="9, 3">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#EAEAEA" />
+                                <Setter TargetName="border" Property="Background" Value="#14000000" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#D6D6D6" />
+                                <Setter TargetName="border" Property="Background" Value="#26000000" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.45" />
@@ -269,6 +312,8 @@
         </Style>
 
         <Style x:Key="SecondaryPillButtonStyle" TargetType="Button" BasedOn="{StaticResource DenyButtonStyle}" />
+        <Style x:Key="PodPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AllowButtonStyle}" />
+        <Style x:Key="PodSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource DenyButtonStyle}" />
     </Application.Resources>
 </Application>
 

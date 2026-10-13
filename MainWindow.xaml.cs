@@ -445,6 +445,7 @@ public partial class MainWindow : Window
                             _morphTargetCardH = specs.cardHeight;
                             _morphTargetCardW = specs.cardWidth;
                             _morphTargetShellW = specs.shellWidth;
+                            Height = Math.Max(Height, specs.cardHeight + 19.0);
                         }
                     }
                 }
@@ -456,8 +457,9 @@ public partial class MainWindow : Window
 
     private (double shellWidth, double cardWidth, double cardHeight, CornerRadius cardCornerRadius, Color cardColor) GetTargetSpecs(PetState state, bool isExpanded, PillContentView? layer = null)
     {
-        double shellWidth = PodVisualSpec.GetShellWidth(state, isExpanded);
-        double cardWidth = PodVisualSpec.GetCardWidth(state, isExpanded);
+        var moduleSize = AgyPet.Modules.ModuleRegistry.Modules[0].NormalSize;
+        double shellWidth = PodVisualSpec.GetShellWidth(state, isExpanded, moduleSize);
+        double cardWidth = PodVisualSpec.GetCardWidth(state, isExpanded, moduleSize);
         CornerRadius cornerRadius = PodVisualSpec.GetCardCornerRadius(state, isExpanded);
         Color color = PodVisualSpec.GetCardColor(state);
 
@@ -508,6 +510,9 @@ public partial class MainWindow : Window
         _morphTargetCardR_Top = specs.cardCornerRadius.TopLeft;
         _morphTargetCardR_Bottom = specs.cardCornerRadius.BottomLeft;
         _morphTargetCardColor = specs.cardColor;
+
+        // Expanded content can grow below the fixed shell without window clipping.
+        Height = Math.Max(220.0, Math.Max(_morphStartCardH, specs.cardHeight) + 19.0);
 
         _activeLayer.IsHitTestVisible = false;
         _incomingLayer.IsHitTestVisible = false;
@@ -560,6 +565,7 @@ public partial class MainWindow : Window
             ShellBorder.Height = PodVisualSpec.ShellHeight;
             CardBorder.Width = _morphTargetCardW;
             CardBorder.Height = _morphTargetCardH;
+            Height = Math.Max(220.0, _morphTargetCardH + 19.0);
             CardBorder.CornerRadius = new CornerRadius(_morphTargetCardR_Top, _morphTargetCardR_Top, _morphTargetCardR_Bottom, _morphTargetCardR_Bottom);
             CardBorder.Background = new SolidColorBrush(_morphTargetCardColor);
 
