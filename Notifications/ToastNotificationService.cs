@@ -25,6 +25,13 @@ public static class ToastNotificationService
                 try
                 {
                     var args = ToastArguments.Parse(toastArgs.Argument);
+                    if (args.TryGetValue("module", out string? module) && module == "calendar")
+                    {
+                        string action = args.TryGetValue("action", out string? act) ? act : "open";
+                        string key = args.TryGetValue("key", out string? k) ? k : "";
+                        Application.Current?.Dispatcher?.BeginInvoke(() => RaiseCalendarActivation(action, key));
+                        return;
+                    }
                     string project = args.TryGetValue("project", out string? p) ? p : "";
                     string projectPath = args.TryGetValue("projectPath", out string? pp) ? pp : "";
                     int windowPid = args.TryGetValue("windowPid", out string? wp) && int.TryParse(wp, out int pid) ? pid : 0;
@@ -64,6 +71,75 @@ public static class ToastNotificationService
         {
             // Native notification fallback; must never crash or block app
         }
+    }
+
+    private static Action<string, string>? _calendarToastActivated;
+    private static (string Action, string Key)? _pendingCalendarActivation;
+
+    // Raised on the UI thread with (action, event key) when a calendar toast is activated.
+    // An activation that arrives before the module subscribes (app launched by the toast) is
+    // delivered when it does.
+    public static event Action<string, string>? CalendarToastActivated
+    {
+        add
+        {
+            _calendarToastActivated += value;
+            if (_pendingCalendarActivation is { } pending && value != null)
+            {
+                _pendingCalendarActivation = null;
+                value(pending.Action, pending.Key);
+            }
+        }
+        remove => _calendarToastActivated -= value;
+    }
+
+    private static void RaiseCalendarActivation(string action, string key)
+    {
+        if (_calendarToastActivated == null) _pendingCalendarActivation = (action, key);
+        else _calendarToastActivated(action, key);
+    }
+
+    // Calendar reminder. Carries only the event key: the link is looked up and re-validated on activation.
+    public static void ShowCalendarReminder(string key, string title, string body, bool withJoin, DateTimeOffset expires)
+    {
+        try
+        {
+            var config = PetConfig.Load();
+            if (!config.EnableToasts || config.ToastDoNotDisturb || !config.Calendar.Enabled || !config.Calendar.ToastsEnabled) return;
+            Initialize();
+
+            var builder = new ToastContentBuilder()
+                .AddArgument("module", "calendar")
+                .AddArgument("action", "open")
+                .AddArgument("key", key)
+                .AddText(title);
+            foreach (var line in body.Split('\n')) builder.AddText(line);
+            if (withJoin)
+            {
+                builder.AddButton(new ToastButton()
+                    .SetContent("Join")
+                    .AddArgument("module", "calendar")
+                    .AddArgument("action", "join")
+                    .AddArgument("key", key));
+            }
+            builder.AddButton(new ToastButtonDismiss());
+            builder.Show(toast =>
+            {
+                toast.Tag = key;
+                toast.Group = "calendar";
+                toast.ExpirationTime = expires;
+            });
+        }
+        catch
+        {
+            // Native notification fallback; must never crash or block app
+        }
+    }
+
+    public static void RemoveCalendarReminder(string key)
+    {
+        try { ToastNotificationManagerCompat.History.Remove(key, "calendar"); }
+        catch { }
     }
 
     public static void NotifyPendingApproval(string project, string projectPath, string title, string promptId, int windowPid)

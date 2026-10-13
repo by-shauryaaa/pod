@@ -46,6 +46,7 @@ public static class PodVisualSpec
     public static Thickness CollapsedPadding => new(8, 5, 8, 5);
     public static Thickness ExpandedPadding => new(8, 5, 8, 8);
     public static Thickness SectionMargin => new(0, 0, 0, SectionGap);
+    public static Thickness SectionTopMargin => new(0, SectionGap, 0, 0);
     public static CornerRadius ShellCorners => new(ShellCornerRadius);
     public static CornerRadius CardCorners => new(CardCornerRadius);
     public static CornerRadius ButtonCorners => new(ButtonCornerRadius);

@@ -1,0 +1,63 @@
+{
+  "items": [
+    {
+      "id": "meet1",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=bWVldDE",
+      "summary": "Weekly Design Meet-Up",
+      "description": "Agenda first.\n\n-::~:~::~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-\nJoin with Google Meet: https://meet.google.com/abc-pqr-xyz\n-::~:~::~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-",
+      "start": { "dateTime": "2026-10-13T09:00:00+05:30", "timeZone": "Asia/Kolkata" },
+      "end": { "dateTime": "2026-10-13T10:00:00+05:30", "timeZone": "Asia/Kolkata" },
+      "attendees": [
+        { "email": "me@example.com", "self": true, "responseStatus": "accepted" },
+        { "email": "alicia@example.com", "displayName": "Alicia Keys", "responseStatus": "accepted" },
+        { "email": "josh.williams@example.com", "responseStatus": "needsAction" },
+        { "email": "room-204@resource.calendar.google.com", "displayName": "Lab 204", "resource": true, "responseStatus": "accepted" }
+      ],
+      "conferenceData": { "entryPoints": [ { "entryPointType": "phone", "uri": "tel:+1-555-0100" }, { "entryPointType": "video", "uri": "https://meet.google.com/abc-pqr-xyz" } ] },
+      "hangoutLink": "https://meet.google.com/abc-pqr-xyz",
+      "eventType": "default"
+    },
+    {
+      "id": "teams1",
+      "status": "confirmed",
+      "summary": "Vendor sync‮txt.exe",
+      "description": "<p>Hello</p><br>________________________________________________________________________________<br><b>Microsoft Teams meeting</b><br><a href=\"https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F19%253ameeting_abc%2540thread.v2%2F0&amp;data=x\">Join the meeting now</a><br>________________________________________________________________________________",
+      "location": "Room 5",
+      "start": { "dateTime": "2026-10-13T04:00:00Z" },
+      "end": { "dateTime": "2026-10-13T04:30:00Z" },
+      "eventType": "default"
+    },
+    {
+      "id": "spoof1",
+      "status": "confirmed",
+      "summary": "Phishy",
+      "description": "Join at https://zoom.us.evil.example/j/123 or https://evilzoom.us/j/1 or https://user:pw@zoom.us/j/2",
+      "start": { "dateTime": "2026-10-13T05:00:00Z" },
+      "end": { "dateTime": "2026-10-13T05:30:00Z" }
+    },
+    { "id": "cancelled1", "status": "cancelled", "summary": "Gone", "start": { "dateTime": "2026-10-13T06:00:00Z" }, "end": { "dateTime": "2026-10-13T07:00:00Z" } },
+    {
+      "id": "declined1",
+      "status": "confirmed",
+      "summary": "Declined meeting",
+      "start": { "dateTime": "2026-10-13T06:00:00Z" },
+      "end": { "dateTime": "2026-10-13T07:00:00Z" },
+      "attendees": [ { "email": "me@example.com", "self": true, "responseStatus": "declined" } ]
+    },
+    { "id": "wl1", "status": "confirmed", "summary": "Home", "eventType": "workingLocation", "start": { "date": "2026-10-13" }, "end": { "date": "2026-10-14" } },
+    { "id": "ooo1", "status": "confirmed", "summary": "Out of office", "eventType": "outOfOffice", "start": { "dateTime": "2026-10-13T11:00:00Z" }, "end": { "dateTime": "2026-10-13T12:00:00Z" } },
+    { "id": "bday1", "status": "confirmed", "summary": "Alicia's birthday", "eventType": "birthday", "start": { "date": "2026-10-13" }, "end": { "date": "2026-10-14" } },
+    { "id": "focus1", "status": "confirmed", "summary": "Focus time", "eventType": "focusTime", "start": { "dateTime": "2026-10-13T08:00:00Z" }, "end": { "dateTime": "2026-10-13T09:00:00Z" } },
+    { "id": "allday1", "status": "confirmed", "summary": "Fest week", "start": { "date": "2026-10-12" }, "end": { "date": "2026-10-15" } },
+    { "id": "private1", "status": "confirmed", "visibility": "private", "start": { "dateTime": "2026-10-13T10:00:00Z" }, "end": { "dateTime": "2026-10-13T11:00:00Z" } },
+    {
+      "id": "zoom1",
+      "status": "confirmed",
+      "summary": "Zoom call",
+      "location": "https://us02web.zoom.us/j/8812345678?pwd=abc.",
+      "start": { "dateTime": "2026-10-13T12:00:00Z" },
+      "end": { "dateTime": "2026-10-13T13:00:00Z" }
+    }
+  ]
+}

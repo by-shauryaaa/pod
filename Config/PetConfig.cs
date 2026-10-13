@@ -35,6 +35,9 @@ public class AppConfigData
     public bool EnableAntigravity { get; set; } = true;
     public string Theme { get; set; } = "System"; // System, Light, Dark
 
+    // Calendar module
+    public CalendarSettings Calendar { get; set; } = new();
+
     // Preserve unknown keys from older or newer versions
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
@@ -42,8 +45,12 @@ public class AppConfigData
 
 public static class PetConfig
 {
+    // Tests point configuration at a temporary file so they never touch the user's settings.
+    public static string? PathOverride { get; set; }
+
     public static string GetConfigPath()
     {
+        if (PathOverride != null) return PathOverride;
         string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         string newPath = Path.Combine(appData, "agPod", "config.json");
         if (File.Exists(newPath)) return newPath;

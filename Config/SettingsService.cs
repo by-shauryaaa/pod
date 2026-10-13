@@ -143,6 +143,24 @@ public class SettingsService : INotifyPropertyChanged
         set { if (_currentConfig.EnableAntigravity != value) { _currentConfig.EnableAntigravity = value; SaveAndNotify(); } }
     }
 
+    public bool CalendarEnabled
+    {
+        get => _currentConfig.Calendar.Enabled;
+        set { if (_currentConfig.Calendar.Enabled != value) { _currentConfig.Calendar.Enabled = value; SaveAndNotify(); } }
+    }
+
+    public CalendarSettings Calendar => _currentConfig.Calendar;
+
+    // Applies a calendar settings change, saves and notifies listeners of nameof(Calendar).
+    public void UpdateCalendar(Action<CalendarSettings> mutate)
+    {
+        bool wasEnabled = _currentConfig.Calendar.Enabled;
+        mutate(_currentConfig.Calendar);
+        Save();
+        OnPropertyChanged(nameof(Calendar));
+        if (wasEnabled != _currentConfig.Calendar.Enabled) OnPropertyChanged(nameof(CalendarEnabled));
+    }
+
     public string Theme
     {
         get => _currentConfig.Theme;
@@ -155,6 +173,8 @@ public class SettingsService : INotifyPropertyChanged
         // Preserve position coordinates if available
         fresh.Left = _currentConfig.Left;
         fresh.Top = _currentConfig.Top;
+        // Calendar accounts and selections are kept: their credentials stay in Credential Manager.
+        fresh.Calendar = _currentConfig.Calendar;
         CurrentConfig = fresh;
         Save();
         NotifyAllProperties();
@@ -185,6 +205,8 @@ public class SettingsService : INotifyPropertyChanged
         OnPropertyChanged(nameof(AllowDragging));
         OnPropertyChanged(nameof(EnableAntigravity));
         OnPropertyChanged(nameof(Theme));
+        OnPropertyChanged(nameof(CalendarEnabled));
+        OnPropertyChanged(nameof(Calendar));
     }
 
     protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)

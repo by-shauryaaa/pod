@@ -47,3 +47,10 @@ public interface IPodCardModule : IModule
     // A click on the card background that did not start a drag.
     void OnCardClicked();
 }
+
+// Modules with background work start when the pod window loads and stop when it closes.
+public interface IModuleLifecycle
+{
+    void Start();
+    void Stop();
+}

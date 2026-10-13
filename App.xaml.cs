@@ -24,8 +24,9 @@ public partial class App : Application
 
         var args = e.Args;
 
-        // Check for CLI Subcommands
-        if (args.Length > 0 && args[0].ToLowerInvariant() != "--demo")
+        // Check for CLI Subcommands. A toast launches the app with -ToastActivated: that's a GUI start.
+        bool toastLaunch = args.Length > 0 && args[0].StartsWith("-ToastActivated", StringComparison.OrdinalIgnoreCase);
+        if (args.Length > 0 && args[0].ToLowerInvariant() != "--demo" && !toastLaunch)
         {
             AttachConsole(ATTACH_PARENT_PROCESS);
 
@@ -53,6 +54,28 @@ public partial class App : Application
                 return;
             }
 
+            if (command == "purge-calendar-data")
+            {
+                // Uninstall cleanup: revoke Google access, delete stored credentials and the event cache.
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                try
+                {
+                    await AgyPet.Modules.Calendar.CalendarSyncService.PurgeAllAsync(
+                        AgyPet.Security.CredentialManagerStore.Instance, AgyPet.Modules.Calendar.CalendarServices.SharedHttp, cts.Token);
+                }
+                catch (Exception) { }
+                new AgyPet.Modules.Calendar.CalendarCache(AgyPet.Modules.Calendar.CalendarCache.DefaultDirectory).Delete();
+                try
+                {
+                    string dir = AgyPet.Modules.Calendar.CalendarCache.DefaultDirectory;
+                    if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+                }
+                catch (Exception) { }
+                Console.WriteLine("Calendar data removed.");
+                Environment.Exit(0);
+                return;
+            }
+
             if (command == "help" || command == "--help" || command == "-h")
             {
                 Console.WriteLine("agPod - Desktop Companion for Google Antigravity");
@@ -61,6 +84,7 @@ public partial class App : Application
                 Console.WriteLine("  agPod.exe install          Register global Antigravity hooks");
                 Console.WriteLine("  agPod.exe uninstall        Unregister global Antigravity hooks");
                 Console.WriteLine("  agPod.exe hook <kind>      Execute hook handler (status|approve|done)");
+                Console.WriteLine("  agPod.exe purge-calendar-data  Remove Google Calendar sign-ins and cached events");
                 Environment.Exit(0);
                 return;
             }
@@ -113,6 +137,9 @@ public partial class App : Application
         }
 
         bool isDemo = args.Length > 0 && args[0].ToLowerInvariant() == "--demo";
+
+        // Register toast activation early so a toast that launched the app is handled.
+        AgyPet.Notifications.ToastNotificationService.Initialize();
 
         var mainWindow = new MainWindow();
         mainWindow.Show();

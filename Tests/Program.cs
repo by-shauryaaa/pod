@@ -20,12 +20,30 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        // Tests use a throwaway config; only the live Antigravity probes use the real one.
+        bool live = args.Contains("--ui-probe") || args.Contains("--live") || args.Contains("--deny-probe");
+        string? tempConfig = live ? null : Path.Combine(Path.GetTempPath(), $"agpod-test-config-{Guid.NewGuid():N}.json");
+        AgyPet.Config.PetConfig.PathOverride = tempConfig;
+        try
+        {
+            RunMode(args);
+        }
+        finally
+        {
+            if (tempConfig != null && File.Exists(tempConfig)) File.Delete(tempConfig);
+        }
+    }
+
+    static void RunMode(string[] args)
+    {
         if (args.Contains("--ui-probe")) { RunUiProbe(); return; }
         if (args.Contains("--ui-style")) { RunUiStylePreview(); return; }
         if (args.Contains("--settings-memory")) { RunSettingsMemoryTest(); return; }
         if (args.Contains("--ui-host")) { RunUiHostTest(); return; }
+        if (args.Contains("--ui-calendar")) { RunUiCalendarTest(); return; }
         if (args.Contains("--generate-icon")) { GenerateAppIcon("Assets/app.ico"); return; }
         RunAsync(args).GetAwaiter().GetResult();
+        CalendarTests.Run();
     }
 
     static async Task RunAsync(string[] args)
@@ -547,6 +565,121 @@ static class Program
         }
         Check(phase == 8, $"Host test completed (stopped at phase {phase})");
         Console.WriteLine("Multi-card host: side-by-side widths, approval anchoring, re-centring and hide-when-empty checks passed.");
+    }
+
+    static void RunUiCalendarTest()
+    {
+        var app = CreateTestApp();
+        var module = (AgyPet.Modules.Calendar.CalendarModule)AgyPet.Modules.ModuleRegistry.Get("calendar")!;
+        module.UseServices(new AgyPet.Modules.Calendar.CalendarServices
+        {
+            Secrets = new AgyPet.Security.MemorySecretStore(),
+            Zone = () => TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata"),
+            Culture = () => new System.Globalization.CultureInfo("en-US", false),
+            OpenUri = _ => { },
+            ShowReminder = (_, _, _, _, _) => { },
+            RemoveReminder = _ => { },
+            UseSystemEvents = false
+        });
+        PetStateManager.Instance.ResetToReady();
+        var window = CreateQuietPod();
+        var shell = (System.Windows.Controls.Border)window.FindName("ShellBorder");
+        var ag = window.GetCard("antigravity")!;
+        var cal = window.GetCard("calendar")!;
+        var kinds = new[]
+        {
+            AgyPet.Modules.Calendar.CalendarDemoKind.Upcoming,
+            AgyPet.Modules.Calendar.CalendarDemoKind.StartingNow,
+            AgyPet.Modules.Calendar.CalendarDemoKind.InPersonExpanded,
+            AgyPet.Modules.Calendar.CalendarDemoKind.MeetingExpanded,
+            AgyPet.Modules.Calendar.CalendarDemoKind.LongEventMini,
+            AgyPet.Modules.Calendar.CalendarDemoKind.Birthday,
+            AgyPet.Modules.Calendar.CalendarDemoKind.Privacy,
+            AgyPet.Modules.Calendar.CalendarDemoKind.Overlap
+        };
+
+        void Save(string name)
+        {
+            window.UpdateLayout();
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)window.Width, (int)window.Height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            var backdrop = new System.Windows.Media.DrawingVisual();
+            using (var drawing = backdrop.RenderOpen())
+                drawing.DrawRectangle(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xB4, 0xB4, 0xB4)), null, new System.Windows.Rect(0, 0, window.Width, window.Height));
+            bitmap.Render(backdrop);
+            bitmap.Render(window);
+            // Crop to the pod so the preview is easy to inspect.
+            double left = System.Windows.Controls.Canvas.GetLeft(shell) - 12;
+            var crop = new System.Windows.Int32Rect((int)Math.Max(0, left), 0, (int)Math.Min(window.Width - Math.Max(0, left), shell.Width + 24), (int)window.Height);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(new System.Windows.Media.Imaging.CroppedBitmap(bitmap, crop)));
+            using var file = File.Create("obj/calendar-" + name + ".png");
+            encoder.Save(file);
+        }
+
+        T? Find<T>(System.Windows.DependencyObject root, string name) where T : System.Windows.FrameworkElement
+        {
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+                if (child is T fe && fe.Name == name) return fe;
+                if (Find<T>(child, name) is { } found) return found;
+            }
+            return null;
+        }
+
+        int index = -1;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        timer.Tick += (_, _) =>
+        {
+            if (clock.Elapsed.TotalSeconds > 8) { timer.Stop(); window.Close(); return; }
+            if (clock.Elapsed.TotalSeconds < 0.45 || window.IsAnimating) return;
+            if (index >= 0)
+            {
+                var kind = kinds[index];
+                var view = (AgyPet.Controls.CalendarCardView)cal.ActiveView;
+                bool mini = kind == AgyPet.Modules.Calendar.CalendarDemoKind.LongEventMini;
+                Check(cal.Width == (mini ? 40 : 150), $"{kind}: calendar card uses {(mini ? "Mini" : "the Medium preset")} (got {cal.Width})");
+                Check(shell.Width == ag.Width + 3 + cal.Width + 6, $"{kind}: side by side with Antigravity");
+                bool expanded = kind is AgyPet.Modules.Calendar.CalendarDemoKind.InPersonExpanded or AgyPet.Modules.Calendar.CalendarDemoKind.MeetingExpanded or AgyPet.Modules.Calendar.CalendarDemoKind.Privacy;
+                Check(expanded ? cal.Height > 61 : cal.Height == 40, $"{kind}: height {cal.Height}");
+                if (kind is AgyPet.Modules.Calendar.CalendarDemoKind.MeetingExpanded)
+                {
+                    var join = Find<System.Windows.Controls.Button>(view, "JoinButton")!;
+                    var more = Find<System.Windows.Controls.Button>(view, "MoreButton")!;
+                    Check(Math.Abs(join.ActualWidth - 65) < .5 && Math.Abs(more.ActualWidth - 65) < .5 && join.ActualHeight == 24, $"paired actions are 65 × 24 (got {join.ActualWidth} × {join.ActualHeight})");
+                    var bounds = join.TransformToAncestor(cal).TransformBounds(new System.Windows.Rect(join.RenderSize));
+                    Check(bounds.Right <= 150 - 8 + .01 && bounds.Bottom <= cal.Height - 8 + .01, "actions sit inside the card padding");
+                    Check(Find<System.Windows.Controls.TextBlock>(view, "MeetingText")!.Text == "meet.google.com/abc-pqr-xyz", "meeting link row");
+                    Check(Find<System.Windows.Controls.TextBlock>(view, "JoinLabel")!.Text is "Join Now" or "Join", "join label");
+                }
+                if (kind is AgyPet.Modules.Calendar.CalendarDemoKind.InPersonExpanded)
+                {
+                    Check(Find<System.Windows.FrameworkElement>(view, "MeetingRow")!.Visibility != System.Windows.Visibility.Visible, "rows without data are hidden");
+                    Check(Find<System.Windows.Controls.TextBlock>(view, "LocationText")!.Text.StartsWith("Lab 204"), "location row");
+                }
+                if (kind is AgyPet.Modules.Calendar.CalendarDemoKind.Privacy)
+                {
+                    Check(Find<System.Windows.Controls.TextBlock>(view, "ExpandedTitle")!.Text == "Busy", "privacy title");
+                    Check(Find<System.Windows.FrameworkElement>(view, "JoinButton")!.Visibility == System.Windows.Visibility.Visible, "privacy keeps Join");
+                }
+                Save(kind.ToString());
+            }
+            index++;
+            if (index == kinds.Length)
+            {
+                module.StopDemo();
+                timer.Stop();
+                window.Close();
+                return;
+            }
+            module.ShowDemo(kinds[index]);
+            clock.Restart();
+        };
+        timer.Start();
+        app.Run(window);
+        Check(index == kinds.Length, $"Calendar UI test completed (stopped at {index})");
+        Console.WriteLine("Calendar card: Medium/Mini geometry beside Antigravity, expanded rows, 65 × 24 actions and privacy checks passed; previews saved to obj/calendar-*.png.");
     }
 
     static void RunSettingsMemoryTest()
