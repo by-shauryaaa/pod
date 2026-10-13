@@ -18,6 +18,12 @@ public static class PodVisualSpec
 {
     public const double ShellHeight = 46.0;
     public const double ShellCornerRadius = 23.0;
+    public const double LauncherCornerRadius = 6.0;
+    public const double LauncherCornerZone = 20.0;
+    public const double LauncherRevealDelayMs = 100.0;
+    public const double LauncherRadiusDurationMs = 150.0;
+    public const double LauncherDismissDelayMs = 300.0;
+    public const double LauncherGap = 6.0;
     public const double CardInsetX = 3.0;
     public const double CardInsetY = 3.0;
 

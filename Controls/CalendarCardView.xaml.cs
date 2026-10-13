@@ -28,6 +28,9 @@ public partial class CalendarCardView : UserControl
     {
         if (vm == null)
         {
+            InstanceKey = "";
+            JoinButton.Visibility = Visibility.Collapsed;
+            MoreButton.Visibility = Visibility.Collapsed;
             MiniLayout.Visibility = Visibility.Collapsed;
             NormalLayout.Visibility = Visibility.Collapsed;
             ExpandedLayout.Visibility = Visibility.Collapsed;

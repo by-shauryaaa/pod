@@ -70,7 +70,7 @@ public enum CalendarDemoKind
 }
 
 // The Calendar module: shows the next relevant Google Calendar event as an M-width card.
-public sealed class CalendarModule : IPodCardModule, IModuleLifecycle
+public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, IPodModuleAccess
 {
     public const string ModuleId = "calendar";
     public static readonly Color CardSurface = Color.FromRgb(0xED, 0xED, 0xED);

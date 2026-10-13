@@ -71,6 +71,7 @@ You can install the global Antigravity hooks in one command:
 
 ## 🖱️ Controls & Gestures
 
+- **All modules**: Hover either bottom corner of the pod to reveal it (radius 23 → 6), then click to open a drawer of all enabled modules. Click a mini to open its normal access view; hover that view for controls. Leaving the pod/drawer closes it after a short delay. This does not change module activity or notification visibility. “All modules” is also available from the pod and tray menus, including when notification cards are hidden.
 - **Reposition**: Left-click and drag the pill horizontally along the top edge of your monitor. The pill smoothly snaps to monitor center when near the middle, and stays clamped to screen edges.
 - **Toggle Expand**: Click on the collapsed Working pill to toggle between single-line and expanded multi-line views.
 - **Reset Position**: Double-click the pill or select "Reset to Top-Center" from the right-click menu.

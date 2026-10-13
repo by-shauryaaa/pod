@@ -686,6 +686,20 @@ static class CalendarTests
             Check(module.CurrentResult?.Primary == null && module.Presentation.Visibility == AgyPet.Modules.CardVisibility.Hidden, "hidden before the event's reminder");
             Check(reminders.Count == 0, "no reminder yet");
 
+            var notificationBeforeAccess = module.Presentation;
+            var phaseBeforeAccess = module.CurrentResult;
+            var accessModel = module.BuildAccessModel(false);
+            Check(accessModel?.Title == "SENTINEL-TITLE-42" && accessModel.Layout == AgyPet.Modules.Calendar.CardLayout.Normal,
+                "manual access shows a future event outside its reminder window");
+            Check(module.Presentation == notificationBeforeAccess && ReferenceEquals(module.CurrentResult, phaseBeforeAccess)
+                && reminders.Count == 0, "manual access does not activate the notification or fire a reminder");
+            settings.UpdateCalendar(c => c.PrivacyMode = true);
+            var privateAccess = module.BuildAccessModel(true)!;
+            Check(privateAccess.Title == "Busy" && privateAccess.Description == null && privateAccess.MeetingText == null
+                && !privateAccess.ShowMore && !privateAccess.AllowTooltips && privateAccess.ShowJoin,
+                "manual future event is redacted in privacy mode while preserving explicit Join");
+            settings.UpdateCalendar(c => c.PrivacyMode = false);
+
             // Two minutes before the reminder: refresh first, so a cancellation is caught before toasting.
             int requestsBefore = google.Requests.Count;
             now = start - TimeSpan.FromMinutes(11);
@@ -733,6 +747,8 @@ static class CalendarTests
             await module.SyncNowAsync();
             Check(module.CurrentResult?.Primary == null && module.Presentation.Visibility == AgyPet.Modules.CardVisibility.Hidden, "cancelled event disappears");
             Check(removed.Contains(key), "cancelled event's toast withdrawn");
+            Check(module.BuildAccessModel(true) == null && module.AccessStatus == "No upcoming events",
+                "cancelled event does not survive in manual access");
 
             // Secrets and event text never reach config.json or the cache in plain text.
             string config = File.ReadAllText(PetConfig.GetConfigPath());

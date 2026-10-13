@@ -4,6 +4,9 @@
 #define MyAppVersion "1.0.0"
 #define MyAppPublisher "Google Antigravity Community"
 #define MyAppExeName "AgyPet.exe"
+#ifndef MyAppPublishDir
+  #define MyAppPublishDir "dist"
+#endif
 
 [Setup]
 AppId={{5D8C3E92-2309-4C8E-A98B-783E00F067C1}
@@ -28,7 +31,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "startupicon"; Description: "Automatically start with Windows"; GroupDescription: "Startup options:"
 
 [Files]
-Source: "dist\AgyPet.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MyAppPublishDir}\AgyPet.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD-PARTY-LICENSES"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]

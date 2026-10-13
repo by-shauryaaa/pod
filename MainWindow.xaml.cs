@@ -179,7 +179,8 @@ public partial class MainWindow : Window
 
         foreach (var module in ModuleRegistry.Modules.OfType<IPodCardModule>())
         {
-            var card = new PodCardHost(module, () => _demoTimer?.IsEnabled != true && !_isDragging);
+            var card = new PodCardHost(module, () => _demoTimer?.IsEnabled != true && !_isDragging
+                && !_launcher.IsOpen && _launcher.Corner == PodLauncherCorner.None && _pendingCorner == PodLauncherCorner.None);
             card.Gate = MayApplyPresentation;
             card.MorphStarted += (s, e) => OnCardMorphStarted();
             card.AppliedChanged += (s, e) => OnCardCriticalChanged((PodCardHost)s!);
@@ -192,6 +193,7 @@ public partial class MainWindow : Window
             card.Initialize();
             if (card.Applied.HoldsPointerCriticalUi) OnCardCriticalChanged(card);
         }
+        InitializeLauncher();
         UpdateShellLayout();
         UpdateHostHeight(false);
 
@@ -248,6 +250,7 @@ public partial class MainWindow : Window
 
     private bool IsPointOnPod(Point clientPt)
     {
+        if (_launcherView.Visibility == Visibility.Visible && IsInside(_launcherView, clientPt)) return true;
         if (ShellBorder.Visibility == Visibility.Visible && IsInside(ShellBorder, clientPt)) return true;
         foreach (var card in _cards)
         {
@@ -400,6 +403,7 @@ public partial class MainWindow : Window
 
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
+        DisposeLauncher();
         SavePillPosition();
         _demoTimer?.Stop();
         if (_userPreferenceChangedHandler != null)
@@ -428,6 +432,7 @@ public partial class MainWindow : Window
     {
         if (card.Applied.HoldsPointerCriticalUi)
         {
+            if (_launcher.IsOpen) CloseModuleDrawer();
             if (_anchorCard != null) return;
             _anchorCard = card;
             _anchorIndex = _cards.IndexOf(card);
@@ -505,6 +510,7 @@ public partial class MainWindow : Window
             Canvas.SetLeft(_cards[i], local + PodVisualSpec.CardInsetX + offsets[i]);
             Canvas.SetTop(_cards[i], PodVisualSpec.CardInsetY);
         }
+        UpdateLauncherLayout();
     }
 
     // Expanded cards overflow below the fixed shell, so the transparent host grows to fit.
@@ -517,13 +523,15 @@ public partial class MainWindow : Window
             if (includeCurrent) tallest = Math.Max(tallest, card.Height);
         }
         Height = Math.Max(220.0, tallest + 19.0);
+        if (_launcher.IsOpen)
+            Height = Math.Max(Height, LauncherTop() + _launcherView.DesiredSize.Height + 19.0);
     }
 
     // With nothing to show (e.g. Antigravity disabled and no calendar event) the pod hides.
     private void UpdateWindowVisibility()
     {
         if (!IsLoaded) return;
-        bool anyVisible = _cards.Any(c => c.Visibility == Visibility.Visible);
+        bool anyVisible = _cards.Any(c => c.Visibility == Visibility.Visible) || _launcher.IsOpen;
         if (anyVisible && Visibility != Visibility.Visible) Show();
         else if (!anyVisible && Visibility == Visibility.Visible) Hide();
     }
@@ -548,7 +556,7 @@ public partial class MainWindow : Window
         double dt = _frameClock.Elapsed.TotalMilliseconds;
         _frameClock.Restart();
 
-        bool animating = false;
+        bool animating = TickLauncherRadius();
         foreach (var card in _cards) animating |= card.Tick();
 
         double blendTarget = _anchorCard != null ? 1.0 : 0.0;
@@ -576,6 +584,7 @@ public partial class MainWindow : Window
 
     private void Pill_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (e.OriginalSource is DependencyObject drawerSource && FindParent<PodLauncherView>(drawerSource) != null) return;
         // Ignore if clicking a button inside a card
         if (e.OriginalSource is DependencyObject dep && FindParent<ButtonBase>(dep) != null)
         {
@@ -592,6 +601,7 @@ public partial class MainWindow : Window
 
     private void Pill_MouseMove(object sender, MouseEventArgs e)
     {
+        TrackLauncherEdge(e.GetPosition(this));
         if (!_isDragging) return;
         if (!SettingsService.Instance.AllowDragging) return;
 
@@ -602,6 +612,10 @@ public partial class MainWindow : Window
         if (Math.Abs(deltaX) > 4 || Math.Abs(deltaY) > 4)
         {
             _hasMovedBeyondThreshold = true;
+            if (_launcher.IsOpen) CloseModuleDrawer();
+            _launcherRevealTimer.Stop();
+            _pendingCorner = PodLauncherCorner.None;
+            SetLauncherCorner(PodLauncherCorner.None);
         }
 
         double targetCenterX = _dragStartPillCenterX + deltaX;
@@ -709,6 +723,7 @@ public partial class MainWindow : Window
 
     private void ContextMenu_Opened(object sender, RoutedEventArgs e)
     {
+        AllModulesMenuItem.IsEnabled = ModuleRegistry.Modules.OfType<IPodCardModule>().Any(m => m.IsEnabled);
         ThemeHelper.ApplyTheme(Application.Current.Resources);
         GlobalHooksMenuItem.Header = HookInstaller.IsInstalled() ? "Uninstall Global Hooks" : "Install Global Hooks";
         PrivacyMenuItem.Visibility = SettingsService.Instance.CalendarEnabled ? Visibility.Visible : Visibility.Collapsed;

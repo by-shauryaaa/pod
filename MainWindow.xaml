@@ -35,6 +35,7 @@
             <Grid.ContextMenu>
                 <ContextMenu x:Name="PillContextMenu" Opened="ContextMenu_Opened">
                     <MenuItem Header="Settings" Click="MenuSettings_Click" FontWeight="SemiBold" />
+                    <MenuItem x:Name="AllModulesMenuItem" Header="All modules" Click="MenuAllModules_Click" />
                     <MenuItem x:Name="PrivacyMenuItem" Header="Privacy mode" IsCheckable="True" Click="MenuPrivacy_Click" />
                     <Separator />
                     <MenuItem Header="Reset to Top-Center" Click="MenuResetPosition_Click" />

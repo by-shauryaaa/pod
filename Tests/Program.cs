@@ -8,7 +8,7 @@ using AgyPet.Native;
 using AgyPet.State;
 using AgyPet.Models;
 
-static class Program
+static partial class Program
 {
     static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
     static IReadOnlyList<NativeApproval> Parse(string json, bool supported = true)
@@ -41,9 +41,11 @@ static class Program
         if (args.Contains("--settings-memory")) { RunSettingsMemoryTest(); return; }
         if (args.Contains("--ui-host")) { RunUiHostTest(); return; }
         if (args.Contains("--ui-calendar")) { RunUiCalendarTest(); return; }
+        if (args.Contains("--ui-launcher")) { RunUiLauncherTest(); return; }
         if (args.Contains("--settings-preview")) { RunSettingsPreview(); return; }
         if (args.Contains("--generate-icon")) { GenerateAppIcon("Assets/app.ico"); return; }
         RunAsync(args).GetAwaiter().GetResult();
+        LauncherControllerTests();
         CalendarTests.Run();
     }
 
@@ -278,7 +280,7 @@ static class Program
         var host = (System.Windows.Controls.Grid)window.FindName("PodHost");
         var menu = host.ContextMenu!;
         var top = menu.Items.OfType<System.Windows.Controls.MenuItem>().ToArray();
-        Check(top.Select(i => i.Header.ToString()).SequenceEqual(new[] { "Settings", "Privacy mode", "Reset to Top-Center", "Uninstall Global Hooks", "Exit" }), "Compact top-level menu order");
+        Check(top.Select(i => i.Header.ToString()).SequenceEqual(new[] { "Settings", "All modules", "Privacy mode", "Reset to Top-Center", "Uninstall Global Hooks", "Exit" }), "Compact top-level menu order");
         void Click(int index)
         {
             var p = PetStateManager.Instance.DemoPresets;

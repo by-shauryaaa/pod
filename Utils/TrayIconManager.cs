@@ -183,6 +183,10 @@ public sealed class TrayIconManager : IDisposable
         exitItem.Click += (s, e) => _exitApp();
 
         menu.Items.Add(settingsItem);
+        var modulesItem = new MenuItem { Header = "All modules",
+            IsEnabled = AgyPet.Modules.ModuleRegistry.Modules.OfType<AgyPet.Modules.IPodCardModule>().Any(m => m.IsEnabled) };
+        modulesItem.Click += (_, _) => { if (_window is AgyPet.MainWindow pod) pod.OpenModuleDrawer(); };
+        menu.Items.Add(modulesItem);
         if (AgyPet.Config.SettingsService.Instance.CalendarEnabled)
         {
             var privacyItem = new MenuItem { Header = "Privacy mode", IsCheckable = true, IsChecked = AgyPet.Config.SettingsService.Instance.Calendar.PrivacyMode };

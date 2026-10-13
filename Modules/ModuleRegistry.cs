@@ -23,7 +23,7 @@ public interface IModule : INotifyPropertyChanged
     NormalPodSize NormalSize => NormalPodSize.Large;
 }
 
-public class AntigravityModule : IPodCardModule
+public class AntigravityModule : IPodCardModule, IPodModuleAccess
 {
     public const string ModuleId = "antigravity";
 
@@ -104,6 +104,22 @@ public class AntigravityModule : IPodCardModule
     }
 
     public FrameworkElement CreateContentView() => new PillContentView();
+
+    public System.Windows.Media.Geometry LauncherIcon => MaterialSymbols.Antigravity;
+    public System.Windows.Media.Color LauncherColor => PodVisualSpec.GetCardColor(PetStateManager.Instance.CurrentState);
+    public FrameworkElement CreateAccessView() => new ModuleAccessView();
+    public void ApplyAccessContent(FrameworkElement view, bool expanded)
+    {
+        if (view is not ModuleAccessView access) return;
+        var state = PetStateManager.Instance;
+        string title = state.CurrentState == PetState.Ready ? "Ready" : state.CurrentTitle;
+        string subtitle = string.IsNullOrEmpty(state.CurrentProject) ? Name : state.CurrentProject;
+        string detail = string.IsNullOrEmpty(state.CurrentDetail) ? "Open Antigravity to view your tasks." : state.CurrentDetail;
+        if (state.CurrentState == PetState.Ready && state.HasPreviousTask) detail = state.ReadySummary;
+        access.Apply(LauncherIcon, subtitle, title, detail, expanded,
+            ("Open app", () => AntigravityWindow.FocusProjectOrRecent(state.CurrentProject, state.CurrentProjectPath)),
+            ("Settings", () => MainWindow.Instance?.OpenSettingsWindow("antigravity")));
+    }
 
     public void ApplyContent(FrameworkElement view)
     {
