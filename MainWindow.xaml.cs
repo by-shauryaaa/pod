@@ -220,6 +220,7 @@ public partial class MainWindow : Window
         // Make window not activate on click and hide from Alt+Tab
         int exStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
         SetWindowLong(hwnd, GWL_EXSTYLE, exStyle | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
+        GlobalHotkeys.Attach(hwnd);
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -227,6 +228,12 @@ public partial class MainWindow : Window
         const int WM_NCHITTEST = 0x0084;
         const int HTTRANSPARENT = -1;
         const int HTCLIENT = 1;
+
+        if (msg == GlobalHotkeys.WM_HOTKEY)
+        {
+            handled = GlobalHotkeys.Dispatch(wParam.ToInt32());
+            return IntPtr.Zero;
+        }
 
         if (msg == WM_NCHITTEST && ShellBorder.IsLoaded)
         {
@@ -347,6 +354,8 @@ public partial class MainWindow : Window
         _trayIconManager.SetVisible(config.ShowTrayIcon);
 
         SettingsService.Instance.ConfigChanged += (s, cfg) => Dispatcher.Invoke(() => ApplySettings(cfg));
+
+        foreach (var module in ModuleRegistry.Modules.OfType<IModuleLifecycle>()) module.Start();
     }
 
     private void ApplySettings(AppConfigData cfg)
@@ -401,6 +410,7 @@ public partial class MainWindow : Window
         _trayIconManager?.Dispose();
         _settingsWindow?.Close();
         StopRendering();
+        foreach (var module in ModuleRegistry.Modules.OfType<IModuleLifecycle>()) module.Stop();
         _pipeServer.Dispose();
         _nativeApprovals.Dispose();
     }
