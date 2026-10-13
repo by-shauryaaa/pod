@@ -27,6 +27,7 @@ The companion docks to the top edge of your screen, mirroring Antigravity's real
 - **Calendar module (optional, Google Calendar)**: A read-only card beside Antigravity showing what's next (`in 5 min`, `Starting now`, `Ends in 25 min`). Hover for details; meetings (Meet, Zoom, Teams, Webex) open automatically shortly before they start so **Join Now** is one click away. Reminder notifications with Join, privacy mode (`Ctrl+Alt+Shift+B`) for screen sharing, and birthdays once in the morning.
   - Turn it on in **Settings → Modules → Calendar ⚙**. It connects through **your own** Google Cloud project; the page walks you through creating it. Sign-ins are stored in Windows Credential Manager and upcoming events in an encrypted cache; nothing goes anywhere except Google. See [privacy policy](https://by-shauryaaa.github.io/pod/privacy.html) and [docs/calendar-module-plan.md](docs/calendar-module-plan.md).
   - `agPod.exe purge-calendar-data` revokes Google access and deletes calendar credentials and cache (the installer runs it on uninstall).
+- **Pomodoro module (optional)**: A small focus timer. Start it from **All modules**; while a session runs, its card stays in the pod with a draining fill (red for focus, green for breaks) and one line per cycle. Hover for Focus / Break / Repeat steppers (locked while a session runs). Turn it on, and choose whether the next focus starts automatically or there's a break after the last focus, in **Settings → Modules → Pomodoro ⚙**. See [docs/pomodoro-module-plan.md](docs/pomodoro-module-plan.md).
 
 ---
 

@@ -164,7 +164,8 @@ public static class ModuleRegistry
     public static ObservableCollection<IModule> Modules { get; } = new()
     {
         new AntigravityModule(),
-        new Calendar.CalendarModule()
+        new Calendar.CalendarModule(),
+        new Pomodoro.PomodoroModule()
     };
 
     public static IModule? Get(string id) => Modules.FirstOrDefault(m => m.Id == id);

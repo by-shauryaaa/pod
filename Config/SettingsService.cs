@@ -151,6 +151,25 @@ public class SettingsService : INotifyPropertyChanged
 
     public CalendarSettings Calendar => _currentConfig.Calendar;
 
+    public bool PomodoroEnabled
+    {
+        get => _currentConfig.Pomodoro.Enabled;
+        set { if (_currentConfig.Pomodoro.Enabled != value) { _currentConfig.Pomodoro.Enabled = value; SaveAndNotify(); } }
+    }
+
+    public PomodoroSettings Pomodoro => _currentConfig.Pomodoro;
+
+    // Applies a Pomodoro settings change, saves and notifies listeners of nameof(Pomodoro).
+    public void UpdatePomodoro(Action<PomodoroSettings> mutate)
+    {
+        bool wasEnabled = _currentConfig.Pomodoro.Enabled;
+        mutate(_currentConfig.Pomodoro);
+        _currentConfig.Pomodoro.Normalize();
+        Save();
+        OnPropertyChanged(nameof(Pomodoro));
+        if (wasEnabled != _currentConfig.Pomodoro.Enabled) OnPropertyChanged(nameof(PomodoroEnabled));
+    }
+
     // Applies a calendar settings change, saves and notifies listeners of nameof(Calendar).
     public void UpdateCalendar(Action<CalendarSettings> mutate)
     {
@@ -175,6 +194,7 @@ public class SettingsService : INotifyPropertyChanged
         fresh.Top = _currentConfig.Top;
         // Calendar accounts and selections are kept: their credentials stay in Credential Manager.
         fresh.Calendar = _currentConfig.Calendar;
+        fresh.Pomodoro = _currentConfig.Pomodoro;
         CurrentConfig = fresh;
         Save();
         NotifyAllProperties();
@@ -207,6 +227,8 @@ public class SettingsService : INotifyPropertyChanged
         OnPropertyChanged(nameof(Theme));
         OnPropertyChanged(nameof(CalendarEnabled));
         OnPropertyChanged(nameof(Calendar));
+        OnPropertyChanged(nameof(PomodoroEnabled));
+        OnPropertyChanged(nameof(Pomodoro));
     }
 
     protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)

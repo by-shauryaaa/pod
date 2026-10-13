@@ -433,9 +433,159 @@
                                     AutomationProperties.Name="Calendar module settings" />
                         </Grid>
                     </Border>
+                    <!-- Pomodoro Module Card -->
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="Pomodoro" FontWeight="SemiBold" Foreground="{DynamicResource SettingsTextPrimary}" />
+                                <TextBlock Text="A focus timer with breaks; start it from All modules" FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 0" />
+                            </StackPanel>
+
+                            <CheckBox x:Name="SwitchModulePomodoro" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}"
+                                      VerticalAlignment="Center" Margin="0, 0, 12, 0" Click="SwitchModulePomodoro_Click"
+                                      AutomationProperties.Name="Enable Pomodoro module" />
+
+                            <Button x:Name="BtnModuleSettingsPomodoro" Grid.Column="2" Style="{StaticResource SettingsActionBtnStyle}"
+                                    Content="⚙" ToolTip="Module settings" Width="32" Height="30" Padding="0"
+                                    Click="BtnOpenPomodoroModule_Click"
+                                    AutomationProperties.Name="Pomodoro module settings" />
+                        </Grid>
+                    </Border>
                     <TextBlock x:Name="TextPodHiddenNote" FontSize="11" TextWrapping="Wrap" Margin="2, 4, 0, 0" Visibility="Collapsed"
                                Foreground="{DynamicResource SettingsTextSecondary}"
                                Text="When there's nothing to show, the pod hides. Launch agPod again to open Settings." />
+                </StackPanel>
+
+                <!-- 4c. MODULES > POMODORO PAGE -->
+                <StackPanel x:Name="PagePomodoroModule" Visibility="Collapsed">
+                    <Button Style="{StaticResource SettingsActionBtnStyle}" Content="← Back to Modules"
+                            HorizontalAlignment="Left" Margin="0, 0, 0, 12" Click="BtnBackToModules_Click"
+                            AutomationProperties.Name="Back to modules list" />
+
+                    <TextBlock Text="Pomodoro Module" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SettingsTextPrimary}" Margin="0, 0, 0, 4" />
+                    <TextBlock Text="Start a session from All modules (hover a bottom corner of the pod). While a session runs, its card stays in the pod."
+                               FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 16" />
+
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Enable module" FontWeight="SemiBold" />
+                                <TextBlock Text="Turning it off ends any session in progress" FontSize="11"
+                                           Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 0" />
+                            </StackPanel>
+                            <CheckBox x:Name="SwitchPomodoroDetail" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}"
+                                      VerticalAlignment="Center" Click="SwitchModulePomodoro_Click"
+                                      AutomationProperties.Name="Enable Pomodoro module" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Session status -->
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Session" FontWeight="SemiBold" />
+                                <TextBlock x:Name="TextPomodoroStatus" Text="No session running" FontSize="11" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 12, 0" />
+                            </StackPanel>
+                            <Button x:Name="BtnStopPomodoro" Grid.Column="1" Style="{StaticResource SettingsActionBtnStyle}" Content="Stop session"
+                                    VerticalAlignment="Center" Click="BtnStopPomodoro_Click" AutomationProperties.Name="Stop Pomodoro session" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Durations -->
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Durations" FontWeight="SemiBold" />
+                            <TextBlock x:Name="TextPomodoroLockNote" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 10"
+                                       Text="Also adjustable from the expanded Pomodoro card." />
+                            <Grid Margin="0, 0, 0, 8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Focus" VerticalAlignment="Center" />
+                                <ComboBox x:Name="ComboPomodoroFocus" Grid.Column="1" Width="140" VerticalAlignment="Center"
+                                          SelectionChanged="PomodoroCombo_SelectionChanged" AutomationProperties.Name="Focus length" />
+                            </Grid>
+                            <Grid Margin="0, 0, 0, 8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Break" VerticalAlignment="Center" />
+                                <ComboBox x:Name="ComboPomodoroBreak" Grid.Column="1" Width="140" VerticalAlignment="Center"
+                                          SelectionChanged="PomodoroCombo_SelectionChanged" AutomationProperties.Name="Break length" />
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Repeat" VerticalAlignment="Center" />
+                                <ComboBox x:Name="ComboPomodoroRepeat" Grid.Column="1" Width="140" VerticalAlignment="Center"
+                                          SelectionChanged="PomodoroCombo_SelectionChanged" AutomationProperties.Name="Number of focus sessions" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Behaviour -->
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Between sessions" FontWeight="SemiBold" Margin="0, 0, 0, 8" />
+                            <Grid Margin="0, 0, 0, 8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Auto-start next focus after a break" />
+                                    <TextBlock Text="When off, the next focus waits for you to press Play" FontSize="11" TextWrapping="Wrap"
+                                               Margin="0, 0, 12, 0" Foreground="{DynamicResource SettingsTextSecondary}" />
+                                </StackPanel>
+                                <CheckBox x:Name="SwitchPomodoroAutoStart" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
+                                          Click="PomodoroSwitch_Click" AutomationProperties.Name="Auto-start next focus after a break" />
+                            </Grid>
+                            <Grid Margin="0, 0, 0, 8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Break after the last focus" />
+                                    <TextBlock Text="When off, the session ends as soon as the last focus finishes" FontSize="11" TextWrapping="Wrap"
+                                               Margin="0, 0, 12, 0" Foreground="{DynamicResource SettingsTextSecondary}" />
+                                </StackPanel>
+                                <CheckBox x:Name="SwitchPomodoroLastBreak" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
+                                          Click="PomodoroSwitch_Click" AutomationProperties.Name="Break after the last focus" />
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Notifications" />
+                                    <TextBlock x:Name="TextPomodoroToastNote" Text="A Windows notification when a focus or break ends" FontSize="11" TextWrapping="Wrap"
+                                               Margin="0, 0, 12, 0" Foreground="{DynamicResource SettingsTextSecondary}" />
+                                </StackPanel>
+                                <CheckBox x:Name="SwitchPomodoroToasts" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
+                                          Click="PomodoroSwitch_Click" AutomationProperties.Name="Pomodoro notifications" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <!-- 4. MODULES > ANTIGRAVITY PAGE -->
@@ -826,6 +976,19 @@
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Birthday" Width="158" Margin="3" Tag="Birthday" Click="DemoCalendar_Click" />
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Privacy mode" Width="158" Margin="3" Tag="Privacy" Click="DemoCalendar_Click" />
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Two events" Width="158" Margin="3" Tag="Overlap" Click="DemoCalendar_Click" />
+                    </WrapPanel>
+
+                    <TextBlock Text="Pomodoro States" FontWeight="Bold" Foreground="{DynamicResource SettingsTextPrimary}" Margin="0, 16, 0, 2" />
+                    <TextBlock Text="Preview only: demos don't start a session or send notifications." FontSize="11"
+                               Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 8" />
+                    <WrapPanel x:Name="PanelPomodoroDemos" Margin="-3">
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Idle" Width="158" Margin="3" Tag="Idle" Click="DemoPomodoro_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Idle (Expanded)" Width="158" Margin="3" Tag="IdleExpanded" Click="DemoPomodoro_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Focus running" Width="158" Margin="3" Tag="FocusRunning" Click="DemoPomodoro_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Focus paused" Width="158" Margin="3" Tag="FocusPaused" Click="DemoPomodoro_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Break running" Width="158" Margin="3" Tag="BreakRunning" Click="DemoPomodoro_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Waiting for focus" Width="158" Margin="3" Tag="AwaitingFocus" Click="DemoPomodoro_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Running (Expanded)" Width="158" Margin="3" Tag="RunningExpanded" Click="DemoPomodoro_Click" />
                     </WrapPanel>
                 </StackPanel>
 

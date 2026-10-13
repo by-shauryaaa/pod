@@ -25,11 +25,11 @@ public static class ToastNotificationService
                 try
                 {
                     var args = ToastArguments.Parse(toastArgs.Argument);
-                    if (args.TryGetValue("module", out string? module) && module == "calendar")
+                    if (args.TryGetValue("module", out string? module) && !string.IsNullOrEmpty(module))
                     {
                         string action = args.TryGetValue("action", out string? act) ? act : "open";
                         string key = args.TryGetValue("key", out string? k) ? k : "";
-                        Application.Current?.Dispatcher?.BeginInvoke(() => RaiseCalendarActivation(action, key));
+                        Application.Current?.Dispatcher?.BeginInvoke(() => RaiseModuleActivation(module, action, key));
                         return;
                     }
                     string project = args.TryGetValue("project", out string? p) ? p : "";
@@ -73,60 +73,65 @@ public static class ToastNotificationService
         }
     }
 
-    private static Action<string, string>? _calendarToastActivated;
-    private static (string Action, string Key)? _pendingCalendarActivation;
+    public sealed record ToastAction(string Label, string Action);
 
-    // Raised on the UI thread with (action, event key) when a calendar toast is activated.
+    private static readonly Dictionary<string, Action<string, string>> _moduleHandlers = new();
+    private static readonly List<(string Module, string Action, string Key)> _pendingActivations = new();
+
+    // Routes toast activations for one module, raised on the UI thread with (action, key).
     // An activation that arrives before the module subscribes (app launched by the toast) is
     // delivered when it does.
-    public static event Action<string, string>? CalendarToastActivated
+    public static void SubscribeModule(string module, Action<string, string> handler)
     {
-        add
+        _moduleHandlers[module] = handler;
+        foreach (var pending in _pendingActivations.FindAll(p => p.Module == module))
         {
-            _calendarToastActivated += value;
-            if (_pendingCalendarActivation is { } pending && value != null)
-            {
-                _pendingCalendarActivation = null;
-                value(pending.Action, pending.Key);
-            }
+            _pendingActivations.Remove(pending);
+            handler(pending.Action, pending.Key);
         }
-        remove => _calendarToastActivated -= value;
     }
 
-    private static void RaiseCalendarActivation(string action, string key)
+    public static void UnsubscribeModule(string module, Action<string, string> handler)
     {
-        if (_calendarToastActivated == null) _pendingCalendarActivation = (action, key);
-        else _calendarToastActivated(action, key);
+        if (_moduleHandlers.TryGetValue(module, out var current) && current == handler) _moduleHandlers.Remove(module);
     }
 
-    // Calendar reminder. Carries only the event key: the link is looked up and re-validated on activation.
-    public static void ShowCalendarReminder(string key, string title, string body, bool withJoin, DateTimeOffset expires)
+    private static void RaiseModuleActivation(string module, string action, string key)
+    {
+        if (_moduleHandlers.TryGetValue(module, out var handler)) handler(action, key);
+        else _pendingActivations.Add((module, action, key));
+    }
+
+    // A module notification: carries only a module, action and opaque key, never content to act on.
+    // Respects the global toast switches and the module's own setting.
+    public static void ShowModuleToast(string module, string key, string title, string body,
+        IReadOnlyList<ToastAction> actions, DateTimeOffset expires, Func<AppConfigData, bool> moduleAllows)
     {
         try
         {
             var config = PetConfig.Load();
-            if (!config.EnableToasts || config.ToastDoNotDisturb || !config.Calendar.Enabled || !config.Calendar.ToastsEnabled) return;
+            if (!config.EnableToasts || config.ToastDoNotDisturb || !moduleAllows(config)) return;
             Initialize();
 
             var builder = new ToastContentBuilder()
-                .AddArgument("module", "calendar")
+                .AddArgument("module", module)
                 .AddArgument("action", "open")
                 .AddArgument("key", key)
                 .AddText(title);
             foreach (var line in body.Split('\n')) builder.AddText(line);
-            if (withJoin)
+            foreach (var action in actions)
             {
                 builder.AddButton(new ToastButton()
-                    .SetContent("Join")
-                    .AddArgument("module", "calendar")
-                    .AddArgument("action", "join")
+                    .SetContent(action.Label)
+                    .AddArgument("module", module)
+                    .AddArgument("action", action.Action)
                     .AddArgument("key", key));
             }
             builder.AddButton(new ToastButtonDismiss());
             builder.Show(toast =>
             {
                 toast.Tag = key;
-                toast.Group = "calendar";
+                toast.Group = module;
                 toast.ExpirationTime = expires;
             });
         }
@@ -136,11 +141,26 @@ public static class ToastNotificationService
         }
     }
 
-    public static void RemoveCalendarReminder(string key)
+    public static void RemoveModuleToast(string module, string key)
     {
-        try { ToastNotificationManagerCompat.History.Remove(key, "calendar"); }
+        try { ToastNotificationManagerCompat.History.Remove(key, module); }
         catch { }
     }
+
+    // Raised on the UI thread with (action, event key) when a calendar toast is activated.
+    public static event Action<string, string>? CalendarToastActivated
+    {
+        add { if (value != null) SubscribeModule("calendar", value); }
+        remove { if (value != null) UnsubscribeModule("calendar", value); }
+    }
+
+    // Calendar reminder. Carries only the event key: the link is looked up and re-validated on activation.
+    public static void ShowCalendarReminder(string key, string title, string body, bool withJoin, DateTimeOffset expires) =>
+        ShowModuleToast("calendar", key, title, body,
+            withJoin ? new[] { new ToastAction("Join", "join") } : Array.Empty<ToastAction>(),
+            expires, c => c.Calendar.Enabled && c.Calendar.ToastsEnabled);
+
+    public static void RemoveCalendarReminder(string key) => RemoveModuleToast("calendar", key);
 
     public static void NotifyPendingApproval(string project, string projectPath, string title, string promptId, int windowPid)
     {

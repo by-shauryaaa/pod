@@ -17,6 +17,13 @@ public static class MaterialSymbols
     public static Geometry MeetingRoom { get; } = Create("F1 M120-120v-80h80v-640h400v40h160v600h80v80H680v-600h-80v600H120Zm160-640v560-560Zm160 320q17 0 28.5-11.5T480-480q0-17-11.5-28.5T440-520q-17 0-28.5 11.5T400-480q0 17 11.5 28.5T440-440ZM280-200h240v-560H280v560Z");
     public static Geometry GlobeClock { get; } = Create("F1 M636-848.5Q709-817 763-763t85.5 127Q880-563 880-480v11q-19-13-39-23t-42-17q-8-89-61-161.5T600-776v16q0 33-23.5 56.5T520-680h-80v80q0 17-11.5 28.5T400-560h-80v80h257q-62 37-99.5 100.5T440-240q-33 0-56.5-23.5T360-320v-40L168-552q-3 18-5.5 36t-2.5 36q0 125 83 216.5T451-161q7 23 17 42.5T491-80h-11q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5Zm-57.5 750Q520-157 520-240t58.5-141.5Q637-440 720-440t141.5 58.5Q920-323 920-240T861.5-98.5Q803-40 720-40T578.5-98.5ZM786-146l28-28-74-74v-112h-40v128l86 86Z");
 
+    // Pomodoro: play/pause use the filled variants (symbols/web/*/materialsymbolsoutlined/*_fill1_24px).
+    public static Geometry PlayArrow { get; } = Create("F1 M320-200v-560l440 280-440 280Z");
+    public static Geometry Pause { get; } = Create("F1 M560-200v-560h160v560H560Zm-320 0v-560h160v560H240Z");
+    public static Geometry Add { get; } = Create("F1 M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z");
+    public static Geometry Remove { get; } = Create("F1 M200-440v-80h560v80H200Z");
+    public static Geometry Timer { get; } = Create("F1 M360-840v-80h240v80H360Zm80 440h80v-240h-80v240Zm40 320q-74 0-139.5-28.5T226-186q-49-49-77.5-114.5T120-440q0-74 28.5-139.5T226-694q49-49 114.5-77.5T480-800q62 0 119 20t107 58l56-56 56 56-56 56q38 50 58 107t20 119q0 74-28.5 139.5T734-186q-49 49-114.5 77.5T480-80Zm0-80q116 0 198-82t82-198q0-116-82-198t-198-82q-116 0-198 82t-82 198q0 116 82 198t198 82Zm0-280Z");
+
     private static Geometry Create(string data)
     {
         var geometry = Geometry.Parse(data);

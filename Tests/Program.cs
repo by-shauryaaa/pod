@@ -41,12 +41,14 @@ static partial class Program
         if (args.Contains("--settings-memory")) { RunSettingsMemoryTest(); return; }
         if (args.Contains("--ui-host")) { RunUiHostTest(); return; }
         if (args.Contains("--ui-calendar")) { RunUiCalendarTest(); return; }
+        if (args.Contains("--ui-pomodoro")) { RunUiPomodoroTest(); return; }
         if (args.Contains("--ui-launcher")) { RunUiLauncherTest(); return; }
         if (args.Contains("--settings-preview")) { RunSettingsPreview(); return; }
         if (args.Contains("--generate-icon")) { GenerateAppIcon("Assets/app.ico"); return; }
         RunAsync(args).GetAwaiter().GetResult();
         LauncherControllerTests();
         CalendarTests.Run();
+        PomodoroTests.Run();
     }
 
     static async Task RunAsync(string[] args)
@@ -701,25 +703,215 @@ static partial class Program
                 new AgyPet.Config.CalendarSelection { AccountId = "acc", CalendarId = "boss", Name = "Manager", ColorHex = "#3F51B5", Enabled = false, FreeBusyOnly = true, Order = 2 }
             };
         });
+        AgyPet.Config.SettingsService.Instance.UpdatePomodoro(p => p.Enabled = true);
         var window = new AgyPet.Views.SettingsWindow();
-        window.NavigateTo("calendar");
         window.Show();
-        window.UpdateLayout();
-        // Render the whole page (not just the visible scroll area), on the window's background.
-        var page = (System.Windows.FrameworkElement)window.FindName("PageCalendarModule");
-        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)page.ActualWidth + 48, (int)page.ActualHeight + 40, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
-        var visual = new System.Windows.Media.DrawingVisual();
-        using (var dc = visual.RenderOpen())
+        // Render each whole page (not just the visible scroll area), on the window's background.
+        void Render(string pageName, string elementName, string file)
         {
-            dc.DrawRectangle(window.Background, null, new System.Windows.Rect(0, 0, page.ActualWidth + 48, page.ActualHeight + 40));
-            dc.DrawRectangle(new System.Windows.Media.VisualBrush(page), null, new System.Windows.Rect(24, 20, page.ActualWidth, page.ActualHeight));
+            window.NavigateTo(pageName);
+            window.UpdateLayout();
+            var page = (System.Windows.FrameworkElement)window.FindName(elementName);
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)page.ActualWidth + 48, (int)page.ActualHeight + 40, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            var visual = new System.Windows.Media.DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(window.Background, null, new System.Windows.Rect(0, 0, page.ActualWidth + 48, page.ActualHeight + 40));
+                dc.DrawRectangle(new System.Windows.Media.VisualBrush(page), null, new System.Windows.Rect(24, 20, page.ActualWidth, page.ActualHeight));
+            }
+            bitmap.Render(visual);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using var output = File.Create(file);
+            encoder.Save(output);
         }
-        bitmap.Render(visual);
-        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-        using (var file = File.Create("obj/settings-calendar.png")) encoder.Save(file);
+        Render("calendar", "PageCalendarModule", "obj/settings-calendar.png");
+        Render("pomodoro", "PagePomodoroModule", "obj/settings-pomodoro.png");
+        Render("modules", "PageModules", "obj/settings-modules.png");
         window.Close();
-        Console.WriteLine("Calendar settings preview saved to obj/settings-calendar.png.");
+        Console.WriteLine("Settings previews saved to obj/settings-calendar.png, obj/settings-pomodoro.png and obj/settings-modules.png.");
+    }
+
+    static void RunUiPomodoroTest()
+    {
+        var app = CreateTestApp();
+        var module = (AgyPet.Modules.Pomodoro.PomodoroModule)AgyPet.Modules.ModuleRegistry.Get("pomodoro")!;
+        string statePath = Path.Combine(Path.GetTempPath(), $"agpod-pomodoro-ui-{Guid.NewGuid():N}.json");
+        module.UseServices(new AgyPet.Modules.Pomodoro.PomodoroServices
+        {
+            StatePath = statePath,
+            ShowToast = (_, _, _, _, _) => { },
+            RemoveToast = _ => { },
+            UseToastRouting = false
+        });
+        AgyPet.Config.SettingsService.Instance.UpdatePomodoro(p => { p.Enabled = true; p.FocusMinutes = 25; p.BreakMinutes = 5; p.Repeat = 3; });
+        PetStateManager.Instance.ResetToReady();
+        var window = CreateQuietPod();
+        var shell = (System.Windows.Controls.Border)window.FindName("ShellBorder");
+        var ag = window.GetCard("antigravity")!;
+        var card = window.GetCard("pomodoro")!;
+        var kinds = new[]
+        {
+            AgyPet.Modules.Pomodoro.PomodoroDemoKind.Idle,
+            AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusRunning,
+            AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusPaused,
+            AgyPet.Modules.Pomodoro.PomodoroDemoKind.BreakRunning,
+            AgyPet.Modules.Pomodoro.PomodoroDemoKind.AwaitingFocus,
+            AgyPet.Modules.Pomodoro.PomodoroDemoKind.IdleExpanded,
+            AgyPet.Modules.Pomodoro.PomodoroDemoKind.RunningExpanded
+        };
+
+        void Save(string name)
+        {
+            window.UpdateLayout();
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)window.Width, (int)window.Height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            var backdrop = new System.Windows.Media.DrawingVisual();
+            using (var drawing = backdrop.RenderOpen())
+                drawing.DrawRectangle(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9A, 0x9A, 0x9A)), null, new System.Windows.Rect(0, 0, window.Width, window.Height));
+            bitmap.Render(backdrop);
+            bitmap.Render(window);
+            // Crop to the pod, plus the All modules drawer when it's open.
+            double left = System.Windows.Controls.Canvas.GetLeft(shell), right = left + shell.Width;
+            var drawerView = (System.Windows.FrameworkElement)typeof(AgyPet.MainWindow)
+                .GetField("_launcherView", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
+            if (drawerView.Visibility == System.Windows.Visibility.Visible)
+            {
+                double dl = System.Windows.Controls.Canvas.GetLeft(drawerView);
+                left = Math.Min(left, dl);
+                right = Math.Max(right, dl + drawerView.ActualWidth);
+            }
+            left = Math.Max(0, left - 12);
+            var crop = new System.Windows.Int32Rect((int)left, 0, (int)Math.Min(window.Width - left, right - left + 12), (int)Math.Min(window.Height, 240));
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(new System.Windows.Media.Imaging.CroppedBitmap(bitmap, crop)));
+            using var file = File.Create("obj/pomodoro-" + name + ".png");
+            encoder.Save(file);
+        }
+
+        T? Find<T>(System.Windows.DependencyObject root, string name) where T : System.Windows.FrameworkElement
+        {
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+                if (child is T fe && fe.Name == name) return fe;
+                if (Find<T>(child, name) is { } found) return found;
+            }
+            return null;
+        }
+
+        int index = -1;
+        int drawerPhase = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        timer.Tick += (_, _) =>
+        {
+            if (clock.Elapsed.TotalSeconds > 8) { timer.Stop(); window.Close(); return; }
+            if (clock.Elapsed.TotalSeconds < 0.45 || window.IsAnimating) return;
+            if (index >= kinds.Length)
+            {
+                // All modules drawer: idle Pomodoro opens from the drawer; Play there starts a session.
+                var drawer = (AgyPet.Controls.PodLauncherView)typeof(AgyPet.MainWindow)
+                    .GetField("_launcherView", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
+                switch (drawerPhase)
+                {
+                    case 0:
+                        Check(card.Visibility != System.Windows.Visibility.Visible, "idle Pomodoro has no pod card");
+                        window.OpenModuleDrawer();
+                        window.SelectDrawerModule("pomodoro");
+                        drawerPhase = 1; clock.Restart(); return;
+                    case 1:
+                        var access = drawer.AccessView as AgyPet.Controls.PomodoroCardView;
+                        Check(access != null, "drawer opens the Pomodoro view");
+                        Check(card.Visibility != System.Windows.Visibility.Visible && !module.IsSessionActive, "opening from the drawer doesn't start anything");
+                        Check(Find<System.Windows.Controls.StackPanel>(access!, "TimeCells")!.Children.Count == 5, "drawer view shows the time");
+                        Save("Drawer");
+                        var play = Find<System.Windows.Controls.Button>(access!, "PlayButton")!;
+                        play.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, play));
+                        drawerPhase = 2; clock.Restart(); return;
+                    case 2:
+                        Check(module.IsSessionActive && module.State.Running, "Play in the drawer starts a session");
+                        Check(card.Visibility == System.Windows.Visibility.Visible && card.Width == 100, "the active session's card appears in the pod");
+                        module.StopSession();
+                        drawerPhase = 3; clock.Restart(); return;
+                    case 3:
+                        Check(card.Visibility != System.Windows.Visibility.Visible, "stopping hides the pod card again");
+                        timer.Stop(); window.Close(); index = int.MaxValue; return;
+                }
+                return;
+            }
+            if (index >= 0)
+            {
+                var kind = kinds[index];
+                var view = (AgyPet.Controls.PomodoroCardView)card.ActiveView;
+                bool expanded = kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.IdleExpanded or AgyPet.Modules.Pomodoro.PomodoroDemoKind.RunningExpanded;
+                bool active = kind is not (AgyPet.Modules.Pomodoro.PomodoroDemoKind.Idle or AgyPet.Modules.Pomodoro.PomodoroDemoKind.IdleExpanded);
+                Check(card.Width == 100, $"{kind}: Pomodoro uses the Small preset (got {card.Width})");
+                Check(shell.Width == ag.Width + 3 + 100 + 6, $"{kind}: side by side with Antigravity (shell {shell.Width})");
+                Check(expanded ? card.Height > 120 : card.Height == 40, $"{kind}: height {card.Height}");
+
+                var cells = Find<System.Windows.Controls.StackPanel>(view, "TimeCells")!;
+                Check(cells.ActualWidth <= AgyPet.Controls.PomodoroCardView.TimeColumnWidth + 0.5, $"{kind}: time fits 52 DIP (got {cells.ActualWidth})");
+                Check(view.TimeFontSize >= 14, $"{kind}: time font {view.TimeFontSize}");
+                var lines = Find<System.Windows.Controls.Grid>(view, "CycleLines")!;
+                var bars = lines.Children.OfType<System.Windows.Controls.Border>().ToList();
+                Check(bars.Count == 3, $"{kind}: one line per cycle");
+                int current = kind switch
+                {
+                    AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusPaused
+                        or AgyPet.Modules.Pomodoro.PomodoroDemoKind.AwaitingFocus or AgyPet.Modules.Pomodoro.PomodoroDemoKind.RunningExpanded => 2,
+                    _ => 1
+                };
+                for (int i = 0; i < bars.Count; i++)
+                    Check(bars[i].Height == (i == current - 1 ? AgyPet.Controls.PomodoroCardView.CurrentLine : AgyPet.Controls.PomodoroCardView.ThinLine), $"{kind}: line {i + 1} thickness");
+
+                var fill = Find<System.Windows.Controls.Border>(view, "Fill")!;
+                if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusPaused)
+                    Check(Math.Abs(fill.Width - 64.8) < 0.6 && ((System.Windows.Media.SolidColorBrush)fill.Background).Color == AgyPet.Modules.Pomodoro.PomodoroModule.FocusColor, $"{kind}: red fill ≈ 65% (got {fill.Width})");
+                if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.BreakRunning)
+                    Check(((System.Windows.Media.SolidColorBrush)fill.Background).Color == AgyPet.Modules.Pomodoro.PomodoroModule.BreakColor && fill.Visibility == System.Windows.Visibility.Visible, $"{kind}: green fill");
+                if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.Idle or AgyPet.Modules.Pomodoro.PomodoroDemoKind.AwaitingFocus)
+                    Check(fill.Visibility != System.Windows.Visibility.Visible, $"{kind}: no fill");
+
+                if (expanded)
+                {
+                    var stop = Find<System.Windows.Controls.Button>(view, "StopButton")!;
+                    var plus = Find<System.Windows.Controls.Primitives.RepeatButton>(view, "FocusPlus")!;
+                    Check((stop.Visibility == System.Windows.Visibility.Visible) == active, $"{kind}: Stop only while active");
+                    Check(plus.IsEnabled == !active, $"{kind}: steppers locked while active");
+                    foreach (var name in new[] { "FocusPlus", "RepeatMinus", "StopButton" })
+                    {
+                        var el = Find<System.Windows.FrameworkElement>(view, name)!;
+                        if (el.Visibility != System.Windows.Visibility.Visible) continue;
+                        var b = el.TransformToAncestor(card).TransformBounds(new System.Windows.Rect(el.RenderSize));
+                        Check(b.Left >= 7.5 && b.Right <= 92.5 && b.Bottom <= card.Height - 7.5, $"{kind}: {name} inside the card padding ({b})");
+                    }
+                }
+                Save(kind.ToString());
+            }
+            index++;
+            if (index == kinds.Length)
+            {
+                module.StopDemo();
+                clock.Restart();
+                return;
+            }
+            module.ShowDemo(kinds[index]);
+            clock.Restart();
+        };
+        try
+        {
+            module.Start();
+            timer.Start();
+            app.Run(window);
+        }
+        finally
+        {
+            module.Stop();
+            AgyPet.Config.SettingsService.Instance.UpdatePomodoro(p => p.Enabled = false);
+            if (File.Exists(statePath)) File.Delete(statePath);
+        }
+        Check(index == int.MaxValue, $"Pomodoro UI test completed (stopped at {index}, drawer phase {drawerPhase})");
+        Console.WriteLine("Pomodoro card: S geometry beside Antigravity, fitted time, cycle lines, fills, expanded steppers, locking and All modules drawer start passed; previews saved to obj/pomodoro-*.png.");
     }
 
     static void RunSettingsMemoryTest()
@@ -761,6 +953,8 @@ static partial class Program
         settingsWin.NavigateTo("Antigravity");
         settingsWin.UpdateLayout();
         settingsWin.NavigateTo("Calendar");
+        settingsWin.UpdateLayout();
+        settingsWin.NavigateTo("Pomodoro");
         settingsWin.UpdateLayout();
         settingsWin.NavigateTo("Demo");
         settingsWin.UpdateLayout();

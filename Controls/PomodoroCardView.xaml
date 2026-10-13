@@ -1,0 +1,173 @@
+<UserControl x:Class="AgyPet.Controls.PomodoroCardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:AgyPet.Controls">
+
+    <UserControl.Resources>
+        <!-- Black 24 px circle with a white glyph (play or pause). -->
+        <Style x:Key="PlayButtonStyle" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Width" Value="{x:Static controls:PodVisualSpec.ModuleIconSize}" />
+            <Setter Property="Height" Value="{x:Static controls:PodVisualSpec.ModuleIconSize}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Ellipse x:Name="Circle" Fill="#1C1B1F" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Circle" Property="Fill" Value="#3A393D" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Circle" Property="Fill" Value="#000000" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- − / + steppers: bare glyphs in a 16 px target; repeat while held. -->
+        <Style x:Key="StepButtonStyle" TargetType="RepeatButton">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Delay" Value="400" />
+            <Setter Property="Interval" Value="120" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border x:Name="Hit" Background="Transparent" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hit" Property="Background" Value="#14000000" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.3" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="StepGlyphStyle" TargetType="Path">
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Height" Value="12" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Fill" Value="#000000" />
+        </Style>
+
+        <Style x:Key="StepLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource PodSubtitleStyle}">
+            <Setter Property="FontSize" Value="{x:Static controls:PodVisualSpec.TitleFontSize}" />
+            <Setter Property="LineHeight" Value="{x:Static controls:PodVisualSpec.TitleLineHeight}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="StepFieldStyle" TargetType="Border">
+            <Setter Property="Height" Value="16" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BorderBrush" Value="#000000" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Margin" Value="4,0" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid x:Name="Root" Background="Transparent" SizeChanged="Root_SizeChanged">
+        <!-- Draining progress fill behind the content (red focus, green break). -->
+        <Border x:Name="Fill" HorizontalAlignment="Left" VerticalAlignment="Top" Width="0"
+                Height="{x:Static controls:PodVisualSpec.CardHeightCollapsed}" IsHitTestVisible="False" />
+
+        <StackPanel x:Name="ContentPanel" Margin="{x:Static controls:PodVisualSpec.CollapsedPadding}">
+            <Grid Height="30">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="{x:Static controls:PodVisualSpec.ModuleIconColumn}" />
+                    <ColumnDefinition Width="{x:Static controls:PodVisualSpec.HeaderGapColumn}" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="PlayButton" Style="{StaticResource PlayButtonStyle}" VerticalAlignment="Center"
+                        Click="PlayButton_Click" AutomationProperties.Name="Start focus">
+                    <Path x:Name="PlayGlyph" Width="10" Height="10" Stretch="Uniform" Fill="#FFFFFF"
+                          Data="{x:Static controls:MaterialSymbols.PlayArrow}" />
+                </Button>
+                <StackPanel x:Name="TimeColumn" Grid.Column="2" VerticalAlignment="Center">
+                    <StackPanel x:Name="TimeCells" Orientation="Horizontal" HorizontalAlignment="Left" />
+                    <Grid x:Name="CycleLines" Height="4" Margin="0,2,0,0" />
+                </StackPanel>
+            </Grid>
+
+            <StackPanel x:Name="ExpandedPanel" Visibility="Collapsed" Margin="0,6,0,0">
+                <TextBlock Text="Focus" Style="{StaticResource StepLabelStyle}" />
+                <Grid Margin="0,2,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <RepeatButton x:Name="FocusMinus" Style="{StaticResource StepButtonStyle}" Click="Step_Click" Tag="Focus:-1"
+                                  AutomationProperties.Name="Shorter focus">
+                        <Path Style="{StaticResource StepGlyphStyle}" Data="{x:Static controls:MaterialSymbols.Remove}" />
+                    </RepeatButton>
+                    <Border Grid.Column="1" Style="{StaticResource StepFieldStyle}">
+                        <TextBlock x:Name="FocusValue" Style="{StaticResource StepLabelStyle}" VerticalAlignment="Center" LineHeight="14" />
+                    </Border>
+                    <RepeatButton x:Name="FocusPlus" Grid.Column="2" Style="{StaticResource StepButtonStyle}" Click="Step_Click" Tag="Focus:1"
+                                  AutomationProperties.Name="Longer focus">
+                        <Path Style="{StaticResource StepGlyphStyle}" Data="{x:Static controls:MaterialSymbols.Add}" />
+                    </RepeatButton>
+                </Grid>
+
+                <TextBlock Text="Break" Style="{StaticResource StepLabelStyle}" />
+                <Grid Margin="0,2,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <RepeatButton x:Name="BreakMinus" Style="{StaticResource StepButtonStyle}" Click="Step_Click" Tag="Break:-1"
+                                  AutomationProperties.Name="Shorter break">
+                        <Path Style="{StaticResource StepGlyphStyle}" Data="{x:Static controls:MaterialSymbols.Remove}" />
+                    </RepeatButton>
+                    <Border Grid.Column="1" Style="{StaticResource StepFieldStyle}">
+                        <TextBlock x:Name="BreakValue" Style="{StaticResource StepLabelStyle}" VerticalAlignment="Center" LineHeight="14" />
+                    </Border>
+                    <RepeatButton x:Name="BreakPlus" Grid.Column="2" Style="{StaticResource StepButtonStyle}" Click="Step_Click" Tag="Break:1"
+                                  AutomationProperties.Name="Longer break">
+                        <Path Style="{StaticResource StepGlyphStyle}" Data="{x:Static controls:MaterialSymbols.Add}" />
+                    </RepeatButton>
+                </Grid>
+
+                <TextBlock Text="Repeat" Style="{StaticResource StepLabelStyle}" />
+                <Grid Margin="0,2,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <RepeatButton x:Name="RepeatMinus" Style="{StaticResource StepButtonStyle}" Click="Step_Click" Tag="Repeat:-1"
+                                  AutomationProperties.Name="Fewer cycles">
+                        <Path Style="{StaticResource StepGlyphStyle}" Data="{x:Static controls:MaterialSymbols.Remove}" />
+                    </RepeatButton>
+                    <Border Grid.Column="1" Style="{StaticResource StepFieldStyle}">
+                        <TextBlock x:Name="RepeatValue" Style="{StaticResource StepLabelStyle}" VerticalAlignment="Center" LineHeight="14" />
+                    </Border>
+                    <RepeatButton x:Name="RepeatPlus" Grid.Column="2" Style="{StaticResource StepButtonStyle}" Click="Step_Click" Tag="Repeat:1"
+                                  AutomationProperties.Name="More cycles">
+                        <Path Style="{StaticResource StepGlyphStyle}" Data="{x:Static controls:MaterialSymbols.Add}" />
+                    </RepeatButton>
+                </Grid>
+
+                <Button x:Name="StopButton" Style="{StaticResource PodSecondaryButtonStyle}" Margin="0,8,0,0"
+                        Click="StopButton_Click" AutomationProperties.Name="Stop Pomodoro">
+                    <TextBlock Style="{StaticResource PodSubtitleStyle}" Text="Stop" Foreground="#000000" />
+                </Button>
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</UserControl>

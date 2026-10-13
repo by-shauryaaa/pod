@@ -51,6 +51,7 @@ public partial class SettingsWindow : Window
 
         ApplySettingsTheme(ThemeHelper.IsDarkTheme());
         InitializeCalendarPage();
+        InitializePomodoroPage();
         LoadAllSettings();
         _isInitializing = false;
     }
@@ -66,6 +67,7 @@ public partial class SettingsWindow : Window
         SystemEvents.UserPreferenceChanged -= _userPrefChangedHandler;
         SettingsService.Instance.ConfigChanged -= _configChangedHandler;
         DisposeCalendarPage();
+        DisposePomodoroPage();
         base.OnClosed(e);
     }
 
@@ -148,6 +150,7 @@ public partial class SettingsWindow : Window
 
         // Calendar Module
         LoadCalendarSettings();
+        LoadPomodoroSettings();
 
         // Antigravity Module Details
         RefreshHookStatus();
@@ -171,6 +174,7 @@ public partial class SettingsWindow : Window
         PageModules.Visibility = Visibility.Collapsed;
         PageAntigravityModule.Visibility = Visibility.Collapsed;
         PageCalendarModule.Visibility = Visibility.Collapsed;
+        PagePomodoroModule.Visibility = Visibility.Collapsed;
         PageDemo.Visibility = Visibility.Collapsed;
         PageAbout.Visibility = Visibility.Collapsed;
 
@@ -195,6 +199,11 @@ public partial class SettingsWindow : Window
                 NavModules.IsChecked = true;
                 RefreshHookStatus();
                 RefreshApprovalStatus();
+                break;
+            case "pomodoro":
+                PagePomodoroModule.Visibility = Visibility.Visible;
+                NavModules.IsChecked = true;
+                LoadPomodoroSettings();
                 break;
             case "calendar":
                 PageCalendarModule.Visibility = Visibility.Visible;
@@ -447,6 +456,7 @@ public partial class SettingsWindow : Window
         mw?.StopDemoCycle();
         PetStateManager.Instance.ResetToReady();
         CalendarModule?.StopDemo();
+        PomodoroModule?.StopDemo();
         UpdateDemoActiveBanner();
     }
     #endregion

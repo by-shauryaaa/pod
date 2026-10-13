@@ -38,6 +38,9 @@ public class AppConfigData
     // Calendar module
     public CalendarSettings Calendar { get; set; } = new();
 
+    // Pomodoro module
+    public PomodoroSettings Pomodoro { get; set; } = new();
+
     // Preserve unknown keys from older or newer versions
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
