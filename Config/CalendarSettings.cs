@@ -8,12 +8,13 @@ namespace AgyPet.Config;
 public class CalendarSettings
 {
     public bool Enabled { get; set; } = false;
-    public int LookAheadMinutes { get; set; } = 15;
-    public int ReminderLeadMinutes { get; set; } = 5;
     public bool AutoExpandEnabled { get; set; } = true;
     public int AutoExpandLeadMinutes { get; set; } = 5;
     public bool ToastsEnabled { get; set; } = true;
     public bool ShowAllDay { get; set; } = false;
+    // Off: an event shows from its earliest Google reminder (if any), as it starts, and in its
+    // last 5 minutes. On: it also stays for its whole duration.
+    public bool ShowWholeDuration { get; set; } = false;
     public bool HideDeclined { get; set; } = true;
     public bool ShowBirthdays { get; set; } = true;
     public bool PrivacyMode { get; set; } = false;
@@ -22,8 +23,7 @@ public class CalendarSettings
     public List<CalendarAccountConfig> Accounts { get; set; } = new();
     public List<CalendarSelection> Calendars { get; set; } = new();
 
-    public static readonly int[] LookAheadChoices = { 5, 10, 15, 30, 60, 120 };
-    public static readonly int[] ReminderLeadChoices = { 0, 1, 2, 5, 10, 15, 30 };
+    // Meetings never open before their card appears (their earliest reminder, or "Starting now").
     public static readonly int[] AutoExpandLeadChoices = { 0, 1, 2, 5, 10, 15 };
 }
 
@@ -58,4 +58,6 @@ public class CalendarSelection
     public string? TimeZone { get; set; }
     // freeBusyReader access: times only, shown as "Busy".
     public bool FreeBusyOnly { get; set; }
+    // The calendar's default notification reminders (minutes before), from Google.
+    public List<int> DefaultReminderMinutes { get; set; } = new();
 }

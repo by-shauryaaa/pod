@@ -46,13 +46,14 @@ static class CalendarTests
 
     // ---------- Helpers ----------
 
-    static CalendarEvent Timed(string key, DateTimeOffset start, TimeSpan duration, bool meeting = false, string title = "Event", SelfResponse self = SelfResponse.None)
+    static CalendarEvent Timed(string key, DateTimeOffset start, TimeSpan duration, bool meeting = false, string title = "Event", SelfResponse self = SelfResponse.None, int[]? reminders = null)
     {
         MeetingLinkDetector.TryValidate("https://meet.google.com/abc-pqr-xyz", out var link);
         return new CalendarEvent
         {
             InstanceKey = key, AccountId = "a", CalendarId = "c", Title = title,
-            StartUtc = start, EndUtc = start + duration, Meeting = meeting ? link : null, Self = self
+            StartUtc = start, EndUtc = start + duration, Meeting = meeting ? link : null, Self = self,
+            ReminderMinutes = (reminders ?? Array.Empty<int>()).OrderByDescending(m => m).ToList()
         };
     }
 
@@ -75,54 +76,80 @@ static class CalendarTests
     static void PhaseEngineTests()
     {
         var s = IstTime(17, 30);
-        var e = Timed("e", s, TimeSpan.FromMinutes(90));
-        var one = new[] { e };
-        CalendarPhase? P(DateTimeOffset now) => Eval(one, now).Primary?.Phase;
+        var whole = new PhaseOptions(ShowWholeDuration: true);
 
-        Check(P(s - TimeSpan.FromMinutes(15) - TimeSpan.FromSeconds(1)) == null, "hidden before look-ahead");
-        Check(P(s - TimeSpan.FromMinutes(15)) == CalendarPhase.Upcoming, "upcoming at look-ahead");
+        // Default: a 2-hour event with a 10-minute reminder shows from the reminder, as it starts,
+        // and in its last 5 minutes — not in between, and not after it ends.
+        var e = Timed("e", s, TimeSpan.FromHours(2), reminders: new[] { 10 });
+        var one = new[] { e };
+        CalendarPhase? P(DateTimeOffset now, PhaseOptions? o = null) => Eval(one, now, o).Primary?.Phase;
+
+        Check(P(s - TimeSpan.FromMinutes(10) - TimeSpan.FromSeconds(1)) == null, "hidden before the earliest reminder");
+        Check(P(s - TimeSpan.FromMinutes(10)) == CalendarPhase.Upcoming, "appears at its reminder");
         Check(P(s - TimeSpan.FromSeconds(61)) == CalendarPhase.Upcoming, "upcoming until 1 min before");
         Check(P(s - TimeSpan.FromSeconds(60)) == CalendarPhase.StartingNow, "starting now from 1 min before");
         Check(P(s + TimeSpan.FromSeconds(119)) == CalendarPhase.StartingNow, "starting now until 2 min after");
-        Check(P(s + TimeSpan.FromMinutes(2)) == CalendarPhase.InProgress, "in progress after 2 min");
-        Check(P(s + TimeSpan.FromMinutes(90) - TimeSpan.FromSeconds(1)) == CalendarPhase.InProgress, "in progress until end");
-        Check(P(s + TimeSpan.FromMinutes(90)) == CalendarPhase.JustEnded, "just ended at end");
-        Check(P(s + TimeSpan.FromMinutes(95) - TimeSpan.FromSeconds(1)) == CalendarPhase.JustEnded, "just ended for 5 min");
-        Check(P(s + TimeSpan.FromMinutes(95)) == null, "hidden 5 min after end");
+        Check(P(s + TimeSpan.FromMinutes(2)) == null, "hidden while in progress");
+        Check(P(s + TimeSpan.FromMinutes(60)) == null, "hidden in the middle");
+        Check(P(s + TimeSpan.FromMinutes(115) - TimeSpan.FromSeconds(1)) == null, "hidden until the last 5 minutes");
+        Check(P(s + TimeSpan.FromMinutes(115)) == CalendarPhase.InProgress, "shows in the last 5 minutes");
+        Check(TimeFormatter.PhaseText(new PhaseItem(e, CalendarPhase.InProgress), s + TimeSpan.FromMinutes(116), Ist, Us) == "Ends in 4 min", "ends-in text");
+        Check(P(s + TimeSpan.FromHours(2)) == null, "gone at the end");
+        Check(Eval(one, s + TimeSpan.FromMinutes(30)).NextChangeUtc <= s + TimeSpan.FromMinutes(115), "wakes for the last 5 minutes");
 
-        var custom = Eval(one, s - TimeSpan.FromMinutes(25), new PhaseOptions(LookAheadMinutes: 30));
-        Check(custom.Primary?.Phase == CalendarPhase.Upcoming, "custom look-ahead");
+        // Earliest of several reminders wins; email-only or no reminders → nothing before "Starting now".
+        var multi = Timed("multi", s, TimeSpan.FromHours(1), reminders: new[] { 30, 5 });
+        Check(Eval(new[] { multi }, s - TimeSpan.FromMinutes(30)).Primary?.Phase == CalendarPhase.Upcoming, "earliest reminder decides");
+        var none = Timed("none", s, TimeSpan.FromHours(1));
+        Check(Eval(new[] { none }, s - TimeSpan.FromMinutes(5)).Primary == null, "no reminders: not shown before the start");
+        Check(Eval(new[] { none }, s - TimeSpan.FromSeconds(30)).Primary?.Phase == CalendarPhase.StartingNow, "no reminders: starting now");
+        Check(Eval(new[] { none }, s + TimeSpan.FromMinutes(57)).Primary?.Phase == CalendarPhase.InProgress, "no reminders: ending soon");
+        var atStart = Timed("zero", s, TimeSpan.FromHours(1), reminders: new[] { 0 });
+        Check(Eval(new[] { atStart }, s - TimeSpan.FromMinutes(2)).Primary == null, "'at time of event' reminder shows nothing before");
+        var dayBefore = Timed("day", s, TimeSpan.FromHours(1), reminders: new[] { 1440 });
+        Check(Eval(new[] { dayBefore }, s - TimeSpan.FromHours(3)).Primary == null && Eval(new[] { dayBefore }, s - TimeSpan.FromHours(2)).Primary != null, "pre-start display capped at 2 hours");
+        Check(TimeFormatter.PhaseText(new PhaseItem(dayBefore, CalendarPhase.Upcoming), s - TimeSpan.FromMinutes(90), Ist, Us) == "at 5:30pm", "absolute time an hour or more ahead");
+
+        // Short events stay continuous between "Starting now" and "Ends in".
+        var shortEvent = Timed("short5", s, TimeSpan.FromMinutes(6));
+        Check(Eval(new[] { shortEvent }, s + TimeSpan.FromMinutes(2)).Primary?.Phase == CalendarPhase.InProgress, "short event continuous");
 
         // Countdown boundary aligned to the start: at S−9:30 the next change is S−9:00.
         var r = Eval(one, s - TimeSpan.FromSeconds(570));
         Check(r.NextChangeUtc == s - TimeSpan.FromMinutes(9), $"countdown boundary (got {r.NextChangeUtc:O})");
-        Check(Eval(one, s - TimeSpan.FromMinutes(20)).NextChangeUtc == s - TimeSpan.FromMinutes(15), "next change is look-ahead entry");
+        Check(Eval(one, s - TimeSpan.FromMinutes(20)).NextChangeUtc == s - TimeSpan.FromMinutes(15), "idle recheck within 5 minutes");
+        Check(Eval(one, s - TimeSpan.FromMinutes(12)).NextChangeUtc == s - TimeSpan.FromMinutes(10), "wakes at the reminder");
 
-        // Long events: normal for 5 minutes, then Mini until the end, no "just ended".
+        // Toggle on: whole duration, "just ended", and long events shrink to the Mini.
+        Check(P(s + TimeSpan.FromMinutes(2), whole) == CalendarPhase.InProgress, "whole duration: in progress after 2 min");
+        Check(P(s + TimeSpan.FromMinutes(60), whole) == CalendarPhase.InProgress, "whole duration: in the middle");
+        var shortWhole = new[] { Timed("w", s, TimeSpan.FromMinutes(90)) };
+        Check(Eval(shortWhole, s + TimeSpan.FromMinutes(90), whole).Primary?.Phase == CalendarPhase.JustEnded, "whole duration: just ended");
+        Check(Eval(shortWhole, s + TimeSpan.FromMinutes(95), whole).Primary == null, "whole duration: gone 5 min after end");
+        Check(Eval(shortWhole, s - TimeSpan.FromMinutes(5), whole).Primary == null, "whole duration still uses reminders before the start");
         var longEvent = Timed("long", s, TimeSpan.FromHours(6));
-        Check(Eval(new[] { longEvent }, s + TimeSpan.FromMinutes(4)).Form == CalendarCardForm.Normal, "long event normal at first");
-        var mini = Eval(new[] { longEvent }, s + TimeSpan.FromMinutes(5));
+        Check(Eval(new[] { longEvent }, s + TimeSpan.FromMinutes(4), whole).Form == CalendarCardForm.Normal, "long event normal at first");
+        var mini = Eval(new[] { longEvent }, s + TimeSpan.FromMinutes(5), whole);
         Check(mini.Form == CalendarCardForm.Mini && mini.Primary?.Phase == CalendarPhase.LongMini, "long event becomes Mini after 5 min");
-        Check(Eval(new[] { longEvent }, s + TimeSpan.FromHours(6)).Primary == null, "long event gone at end, no just-ended");
-
-        // A shorter event takes the normal card from a long-event Mini.
-        var shortSoon = Timed("short", s + TimeSpan.FromMinutes(70), TimeSpan.FromMinutes(30));
-        var both = Eval(new[] { longEvent, shortSoon }, s + TimeSpan.FromMinutes(60));
+        Check(Eval(new[] { longEvent }, s + TimeSpan.FromHours(6), whole).Primary == null, "long event gone at end, no just-ended");
+        Check(Eval(new[] { longEvent }, s + TimeSpan.FromMinutes(5)).Primary == null, "default: no Mini, long event hidden mid-way");
+        var shortSoon = Timed("short", s + TimeSpan.FromMinutes(70), TimeSpan.FromMinutes(30), reminders: new[] { 15 });
+        var both = Eval(new[] { longEvent, shortSoon }, s + TimeSpan.FromMinutes(60), whole);
         Check(both.Primary?.Event.InstanceKey == "short" && both.Form == CalendarCardForm.Normal && both.Others.Count == 1, "short event supersedes Mini");
 
         // Ranking: starting now beats upcoming; just ended hides when something else is active.
-        var a = Timed("a", s, TimeSpan.FromMinutes(30));
-        var b = Timed("b", s + TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(30));
+        var a = Timed("a", s, TimeSpan.FromMinutes(30), reminders: new[] { 10 });
+        var b = Timed("b", s + TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(30), reminders: new[] { 15 });
         var rank = Eval(new[] { b, a }, s);
         Check(rank.Primary?.Event.InstanceKey == "a" && rank.Others.Single().Event.InstanceKey == "b", "starting now ranks first");
         var ended = Timed("ended", s - TimeSpan.FromMinutes(31), TimeSpan.FromMinutes(30));
-        var r2 = Eval(new[] { ended, b }, s);
+        var r2 = Eval(new[] { ended, b }, s, whole);
         Check(r2.Primary?.Event.InstanceKey == "b" && r2.Others.Count == 0, "just ended suppressed by an upcoming event");
-        Check(Eval(new[] { ended }, s).Primary?.Phase == CalendarPhase.JustEnded, "just ended alone");
+        Check(Eval(new[] { ended }, s, whole).Primary?.Phase == CalendarPhase.JustEnded, "just ended alone");
 
         // Simultaneous starts: meeting link, then accepted, win the tie.
-        var plain = Timed("plain", s, TimeSpan.FromMinutes(30), title: "A plain");
-        var meet = Timed("meet", s, TimeSpan.FromMinutes(30), meeting: true, title: "Z meet");
+        var plain = Timed("plain", s, TimeSpan.FromMinutes(30), title: "A plain", reminders: new[] { 10 });
+        var meet = Timed("meet", s, TimeSpan.FromMinutes(30), meeting: true, title: "Z meet", reminders: new[] { 10 });
         Check(Eval(new[] { plain, meet }, s - TimeSpan.FromMinutes(5)).Primary?.Event.InstanceKey == "meet", "meeting link wins a tie");
 
         // All-day: only when enabled and nothing timed is eligible.
@@ -154,7 +181,7 @@ static class CalendarTests
         Check(!Eval(bday, IstTime(10, 0), birthday: shown).StartBirthdayDisplay, "birthday once per day");
         Check(Eval(bday, IstTime(8, 30), new PhaseOptions(ShowBirthdays: false)).Primary == null, "birthdays can be turned off");
 
-        var meeting = Timed("m", IstTime(8, 40), TimeSpan.FromMinutes(30));
+        var meeting = Timed("m", IstTime(8, 40), TimeSpan.FromMinutes(30), reminders: new[] { 15 });
         var busy = Eval(bday.Append(meeting).ToList(), IstTime(8, 30));
         Check(!busy.StartBirthdayDisplay && busy.Primary?.Event.InstanceKey == "m", "birthday waits for a timed event");
         Check(Eval(new[] { AllDay("bd2", today.AddDays(1), birthday: true) }, IstTime(8, 30)).Primary == null, "tomorrow's birthday not shown");
@@ -270,7 +297,7 @@ static class CalendarTests
     static void MapperTests()
     {
         using var doc = JsonDocument.Parse(File.ReadAllText("Tests/Fixtures/Calendar/events.json"));
-        var ctx = new MapperContext("acc", "primary", "Asia/Kolkata", HideDeclined: true, DetailsHidden: false);
+        var ctx = new MapperContext("acc", "primary", "Asia/Kolkata", HideDeclined: true, DetailsHidden: false, DefaultReminders: new[] { 10 });
         var mapped = doc.RootElement.GetProperty("items").EnumerateArray().Select(i => GoogleEventMapper.Map(i, ctx)).Where(e => e != null).ToList();
         CalendarEvent? Find(string title) => mapped.FirstOrDefault(e => e!.Title.StartsWith(title));
 
@@ -282,7 +309,10 @@ static class CalendarTests
         Check(meet.EventPage != null, "event page kept");
         Check(meet.StartUtc == new DateTimeOffset(2026, 10, 13, 3, 30, 0, TimeSpan.Zero) && meet.EventTimeZoneId == "Asia/Kolkata", "RFC 3339 instant and zone");
 
+        Check(meet.ReminderMinutes.SequenceEqual(new[] { 10 }), "calendar default reminders used");
         var teams = Find("Vendor sync")!;
+        Check(teams.ReminderMinutes.SequenceEqual(new[] { 15, 5 }), "own popup reminders, email ignored, largest first");
+        Check(Find("Zoom call")!.ReminderMinutes.Count == 0, "no reminders when the event turns them off");
         Check(teams.Title == "Vendor synctxt.exe", "bidi override stripped from title");
         Check(teams.Meeting?.Provider == MeetingProvider.Teams, "Teams link through Safe Links in HTML");
         Check(teams.Description == "Hello", $"Teams boilerplate dropped (got {teams.Description})");
@@ -593,7 +623,7 @@ static class CalendarTests
     {
         string cacheDir = Path.Combine(Path.GetTempPath(), "agpod-cal-module-" + Guid.NewGuid().ToString("N"));
         var now = IstTime(9, 0);
-        var start = now + TimeSpan.FromMinutes(10);
+        var start = now + TimeSpan.FromMinutes(15);
         bool cancelled = false;
         var google = new FakeGoogle();
         google.Route = (req, body) =>
@@ -608,6 +638,7 @@ static class CalendarTests
                 return (HttpStatusCode.OK, $$$"""
                     {"items":[{"id":"m1","status":"{{{status}}}","summary":"SENTINEL-TITLE-42","description":"SENTINEL-DESC",
                       "htmlLink":"https://www.google.com/calendar/event?eid=m1",
+                      "reminders":{"useDefault":false,"overrides":[{"method":"popup","minutes":10},{"method":"email","minutes":30}]},
                       "start":{"dateTime":"{{{start:O}}}"},"end":{"dateTime":"{{{(start + TimeSpan.FromHours(1)):O}}}"},
                       "conferenceData":{"entryPoints":[{"entryPointType":"video","uri":"https://meet.google.com/abc-pqr-xyz"}]}}]}
                     """);
@@ -652,24 +683,27 @@ static class CalendarTests
         {
             module.Start();
             await WaitUntil(() => module.LastSyncUtc != null && !module.IsSyncing, "first sync");
-            var result = module.CurrentResult!;
-            Check(result.Primary?.Phase == CalendarPhase.Upcoming && result.Primary.Event.Title == "SENTINEL-TITLE-42", "synced event becomes the upcoming card");
-            Check(module.Presentation.Visibility == AgyPet.Modules.CardVisibility.Normal, "normal card before the lead time");
+            Check(module.CurrentResult?.Primary == null && module.Presentation.Visibility == AgyPet.Modules.CardVisibility.Hidden, "hidden before the event's reminder");
             Check(reminders.Count == 0, "no reminder yet");
 
             // Two minutes before the reminder: refresh first, so a cancellation is caught before toasting.
             int requestsBefore = google.Requests.Count;
-            now = start - TimeSpan.FromMinutes(6);
+            now = start - TimeSpan.FromMinutes(11);
             module.Evaluate();
             await WaitUntil(() => !module.IsSyncing && google.Requests.Count > requestsBefore, "pre-reminder refresh");
 
+            now = start - TimeSpan.FromMinutes(10);
+            module.Evaluate();
+            var result = module.CurrentResult!;
+            Check(result.Primary?.Phase == CalendarPhase.Upcoming && result.Primary.Event.Title == "SENTINEL-TITLE-42", "card appears at the event's reminder");
+            Check(reminders.Count == 1 && reminders[0].Title == "Starting in 10 min · Pod" && reminders[0].Join, "toast at the Google reminder with Join");
+            Check(reminders[0].Body.StartsWith("SENTINEL-TITLE-42\nPersonal · "), "toast body");
+            Check(module.Presentation.Visibility == AgyPet.Modules.CardVisibility.Normal, "normal card before the auto-expand lead");
+
             now = start - TimeSpan.FromMinutes(5);
             module.Evaluate();
-            Check(reminders.Count == 1 && reminders[0].Title == "Starting in 5 min · Pod" && reminders[0].Join, "toast at the lead time with Join");
-            Check(reminders[0].Body.StartsWith("SENTINEL-TITLE-42\nPersonal · "), "toast body");
             Check(module.Presentation.Visibility == AgyPet.Modules.CardVisibility.Expanded, "meeting auto-expands at its lead time");
-            module.Evaluate();
-            Check(reminders.Count == 1, "reminder fires once");
+            Check(reminders.Count == 1, "reminder fires once; email reminders don't toast");
 
             module.SetHovered(true);
             module.SetHovered(false);

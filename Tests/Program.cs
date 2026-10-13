@@ -592,6 +592,7 @@ static class Program
             AgyPet.Modules.Calendar.CalendarDemoKind.Upcoming,
             AgyPet.Modules.Calendar.CalendarDemoKind.StartingNow,
             AgyPet.Modules.Calendar.CalendarDemoKind.InPersonExpanded,
+            AgyPet.Modules.Calendar.CalendarDemoKind.EndingSoon,
             AgyPet.Modules.Calendar.CalendarDemoKind.MeetingExpanded,
             AgyPet.Modules.Calendar.CalendarDemoKind.LongEventMini,
             AgyPet.Modules.Calendar.CalendarDemoKind.Birthday,

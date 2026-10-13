@@ -162,7 +162,7 @@ public sealed class CalendarSyncService
 
                 foreach (var sel in merged.Where(s => s.AccountId == account.Id && s.Enabled && s.IsAvailable))
                 {
-                    var context = new MapperContext(account.Id, sel.CalendarId, sel.TimeZone, hideDeclined, sel.FreeBusyOnly);
+                    var context = new MapperContext(account.Id, sel.CalendarId, sel.TimeZone, hideDeclined, sel.FreeBusyOnly, sel.DefaultReminderMinutes);
                     try
                     {
                         var events = await Api.ListEventsAsync(token, context, now - TimeSpan.FromHours(1), now + TimeSpan.FromHours(48), cancel).ConfigureAwait(false);
@@ -252,6 +252,7 @@ public sealed class CalendarSyncService
             sel.IsAvailable = true;
             sel.TimeZone = info.TimeZone;
             sel.FreeBusyOnly = info.AccessRole == "freeBusyReader";
+            sel.DefaultReminderMinutes = info.DefaultReminders.ToList();
         }
         foreach (var sel in list.Where(s => s.AccountId == accountId && !seen.Contains(s.CalendarId)))
         {
@@ -272,6 +273,7 @@ public sealed class CalendarSyncService
         IsPrimary = s.IsPrimary,
         IsAvailable = s.IsAvailable,
         TimeZone = s.TimeZone,
-        FreeBusyOnly = s.FreeBusyOnly
+        FreeBusyOnly = s.FreeBusyOnly,
+        DefaultReminderMinutes = s.DefaultReminderMinutes.ToList()
     };
 }

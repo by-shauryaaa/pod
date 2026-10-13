@@ -24,9 +24,12 @@ public enum CalendarCardForm
 }
 
 public sealed record PhaseOptions(
-    int LookAheadMinutes = 15,
     bool ShowAllDay = false,
-    bool ShowBirthdays = true);
+    bool ShowBirthdays = true,
+    // Off (default): an event shows from its earliest reminder (if it has one), as it starts
+    // and in its last 5 minutes. On: it stays for its whole duration (long events shrink to
+    // the Mini) and briefly after it ends.
+    bool ShowWholeDuration = false);
 
 // Once-a-morning birthday display state, persisted by the module.
 public sealed record BirthdayState(DateOnly? ShownDate, DateTimeOffset? DisplayStartedUtc, bool Hovered);
@@ -57,6 +60,9 @@ public static class PhaseEngine
     public static readonly TimeSpan StartingNowBefore = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan StartingNowAfter = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan JustEndedFor = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan EndingSoonFor = TimeSpan.FromMinutes(5);
+    // A "1 day before" reminder still notifies, but the card appears at most this early.
+    public static readonly TimeSpan MaxPreStartDisplay = TimeSpan.FromHours(2);
     public static readonly TimeSpan LongEventThreshold = TimeSpan.FromHours(4);
     public static readonly TimeSpan LongEventNormalFor = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan BirthdayDisplayFor = TimeSpan.FromMinutes(5);
@@ -66,17 +72,30 @@ public static class PhaseEngine
 
     public static bool IsLong(CalendarEvent e) => !e.IsAllDay && e.Duration >= LongEventThreshold;
 
+    // How long before the start the card appears: the event's earliest notification reminder,
+    // capped; events without reminders don't appear before "Starting now".
+    public static TimeSpan? PreStartWindow(CalendarEvent e)
+    {
+        int minutes = e.ReminderMinutes.Where(m => m > 0).DefaultIfEmpty(0).Max();
+        if (minutes <= 0) return null;
+        var window = TimeSpan.FromMinutes(minutes);
+        return window > MaxPreStartDisplay ? MaxPreStartDisplay : window;
+    }
+
+    // When the card first becomes visible for an event.
+    public static DateTimeOffset VisibleFrom(CalendarEvent e) =>
+        e.StartUtc - (PreStartWindow(e) ?? StartingNowBefore);
+
     public static PhaseResult Evaluate(PhaseInput input)
     {
         var now = input.NowUtc;
-        var lookAhead = TimeSpan.FromMinutes(Math.Max(0, input.Options.LookAheadMinutes));
         var changes = new List<DateTimeOffset>();
         var candidates = new List<PhaseItem>();
 
         foreach (var e in input.Events)
         {
             if (e.IsAllDay || e.IsBirthday) continue;
-            var phase = TimedPhase(e, now, lookAhead, changes);
+            var phase = TimedPhase(e, now, input.Options.ShowWholeDuration, changes);
             if (phase is { } p) candidates.Add(new PhaseItem(e, p));
         }
 
@@ -150,12 +169,14 @@ public static class PhaseEngine
             candidates.Where(c => c.Phase == CalendarPhase.Birthday).Select(c => c.Event).ToList());
     }
 
-    private static CalendarPhase? TimedPhase(CalendarEvent e, DateTimeOffset now, TimeSpan lookAhead, List<DateTimeOffset> changes)
+    private static CalendarPhase? TimedPhase(CalendarEvent e, DateTimeOffset now, bool wholeDuration, List<DateTimeOffset> changes)
     {
         var s = e.StartUtc;
         var end = e.EndUtc < s ? s : e.EndUtc;
+        var visibleFrom = VisibleFrom(e);
+        if (!wholeDuration) return KeyMomentPhase(s, end, now, visibleFrom, changes);
+
         bool isLong = IsLong(e);
-        var visibleFrom = s - lookAhead;
         var startingFrom = s - StartingNowBefore;
         var startingUntil = s + StartingNowAfter;
         var justEndedFrom = end > startingUntil ? end : startingUntil;
@@ -178,6 +199,29 @@ public static class PhaseEngine
         }
         if (now < end) return CalendarPhase.InProgress;
         if (now >= justEndedFrom && now < justEndedUntil) return CalendarPhase.JustEnded;
+        return null;
+    }
+
+    // Default: from the earliest reminder (if any), as it starts, and in its last 5 minutes.
+    // Nothing shows in between or after the end; short events stay continuous.
+    private static CalendarPhase? KeyMomentPhase(DateTimeOffset s, DateTimeOffset end, DateTimeOffset now, DateTimeOffset visibleFrom, List<DateTimeOffset> changes)
+    {
+        var startingFrom = s - StartingNowBefore;
+        var startingUntil = s + StartingNowAfter;
+        var endingFrom = end - EndingSoonFor;
+        if (endingFrom < startingUntil) endingFrom = startingUntil;
+
+        changes.Add(visibleFrom);
+        changes.Add(startingFrom);
+        changes.Add(startingUntil);
+        changes.Add(endingFrom);
+        changes.Add(end);
+
+        if (now < visibleFrom) return null;
+        if (now < startingFrom) return CalendarPhase.Upcoming;
+        if (now < startingUntil) return CalendarPhase.StartingNow;
+        if (now < endingFrom) return null;
+        if (now < end) return CalendarPhase.InProgress;
         return null;
     }
 

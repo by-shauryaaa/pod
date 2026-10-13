@@ -16,6 +16,7 @@
       ],
       "conferenceData": { "entryPoints": [ { "entryPointType": "phone", "uri": "tel:+1-555-0100" }, { "entryPointType": "video", "uri": "https://meet.google.com/abc-pqr-xyz" } ] },
       "hangoutLink": "https://meet.google.com/abc-pqr-xyz",
+      "reminders": { "useDefault": true },
       "eventType": "default"
     },
     {
@@ -24,6 +25,7 @@
       "summary": "Vendor sync‮txt.exe",
       "description": "<p>Hello</p><br>________________________________________________________________________________<br><b>Microsoft Teams meeting</b><br><a href=\"https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F19%253ameeting_abc%2540thread.v2%2F0&amp;data=x\">Join the meeting now</a><br>________________________________________________________________________________",
       "location": "Room 5",
+      "reminders": { "useDefault": false, "overrides": [ { "method": "popup", "minutes": 5 }, { "method": "email", "minutes": 60 }, { "method": "popup", "minutes": 15 } ] },
       "start": { "dateTime": "2026-10-13T04:00:00Z" },
       "end": { "dateTime": "2026-10-13T04:30:00Z" },
       "eventType": "default"
@@ -55,6 +57,7 @@
       "id": "zoom1",
       "status": "confirmed",
       "summary": "Zoom call",
+      "reminders": { "useDefault": false },
       "location": "https://us02web.zoom.us/j/8812345678?pwd=abc.",
       "start": { "dateTime": "2026-10-13T12:00:00Z" },
       "end": { "dateTime": "2026-10-13T13:00:00Z" }

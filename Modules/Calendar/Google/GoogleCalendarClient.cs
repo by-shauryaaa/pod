@@ -19,6 +19,7 @@ public sealed class GoogleCalendarInfo
     public bool IsPrimary { get; init; }
     public string AccessRole { get; init; } = "reader";
     public string? TimeZone { get; init; }
+    public List<int> DefaultReminders { get; init; } = new();
 
     public override string ToString() => "GoogleCalendarInfo(redacted)";
 }
@@ -57,7 +58,7 @@ public sealed class GoogleCalendarClient
         for (int i = 0; i < MaxPages; i++)
         {
             string url = ApiBase + "users/me/calendarList?minAccessRole=freeBusyReader&maxResults=250"
-                + "&fields=items(id,summary,summaryOverride,backgroundColor,primary,accessRole,timeZone),nextPageToken"
+                + "&fields=items(id,summary,summaryOverride,backgroundColor,primary,accessRole,timeZone,defaultReminders),nextPageToken"
                 + (page != null ? "&pageToken=" + Uri.EscapeDataString(page) : "");
             using var doc = await GetJsonAsync(url, accessToken, cancel).ConfigureAwait(false);
             if (doc.RootElement.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
@@ -73,7 +74,8 @@ public sealed class GoogleCalendarClient
                         ColorHex = GoogleEventMapper.Str(item, "backgroundColor") ?? "#9FEEFF",
                         IsPrimary = GoogleEventMapper.Bool(item, "primary"),
                         AccessRole = GoogleEventMapper.Str(item, "accessRole") ?? "reader",
-                        TimeZone = GoogleEventMapper.Str(item, "timeZone")
+                        TimeZone = GoogleEventMapper.Str(item, "timeZone"),
+                        DefaultReminders = GoogleEventMapper.PopupMinutes(item, "defaultReminders").ToList()
                     });
                 }
             }
@@ -96,7 +98,7 @@ public sealed class GoogleCalendarClient
                 + "&timeMax=" + Uri.EscapeDataString(timeMax.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture))
                 + "&fields=" + Uri.EscapeDataString("items(id,status,htmlLink,summary,description,location,start,end,"
                     + "attendees(displayName,email,self,resource,responseStatus),conferenceData(entryPoints(entryPointType,uri)),"
-                    + "hangoutLink,eventType,visibility),nextPageToken")
+                    + "hangoutLink,eventType,visibility,reminders),nextPageToken")
                 + (page != null ? "&pageToken=" + Uri.EscapeDataString(page) : "");
             using var doc = await GetJsonAsync(url, accessToken, cancel).ConfigureAwait(false);
             if (doc.RootElement.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)

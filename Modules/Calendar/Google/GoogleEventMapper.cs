@@ -14,7 +14,8 @@ public sealed record MapperContext(
     string? CalendarTimeZone,
     bool HideDeclined,
     // freeBusyReader calendars expose times only.
-    bool DetailsHidden);
+    bool DetailsHidden,
+    IReadOnlyList<int>? DefaultReminders = null);
 
 // Maps Google Calendar API v3 event JSON to CalendarEvent, applying the module's filters.
 public static class GoogleEventMapper
@@ -106,6 +107,7 @@ public static class GoogleEventMapper
             Meeting = meeting,
             EventPage = MeetingLinkDetector.ValidateEventPage(Str(item, "htmlLink")),
             Self = self,
+            ReminderMinutes = hidden ? new List<int>() : ReminderMinutesFor(item, ctx),
             EventType = eventType,
             IsBirthday = isBirthday,
             IsAllDay = Str(start, "date") != null,
@@ -142,6 +144,7 @@ public static class GoogleEventMapper
         Meeting = ev.Meeting,
         EventPage = ev.EventPage,
         Self = ev.Self,
+        ReminderMinutes = ev.ReminderMinutes,
         EventType = ev.EventType,
         IsBirthday = ev.IsBirthday,
         IsAllDay = true,
@@ -150,6 +153,30 @@ public static class GoogleEventMapper
         StartUtc = new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero),
         EndUtc = new DateTimeOffset(endExclusive.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)
     };
+
+    // Notification reminders only (email reminders put nothing on screen). An event either
+    // uses its calendar's defaults or lists its own overrides.
+    public static List<int> ReminderMinutesFor(JsonElement item, MapperContext ctx)
+    {
+        IEnumerable<int> minutes = Array.Empty<int>();
+        bool useDefault = true;
+        if (item.TryGetProperty("reminders", out var reminders) && reminders.ValueKind == JsonValueKind.Object)
+        {
+            useDefault = Bool(reminders, "useDefault");
+            if (!useDefault) minutes = PopupMinutes(reminders, "overrides");
+        }
+        if (useDefault) minutes = ctx.DefaultReminders ?? Array.Empty<int>();
+        return minutes.Where(m => m >= 0).Distinct().OrderByDescending(m => m).ToList();
+    }
+
+    public static IEnumerable<int> PopupMinutes(JsonElement owner, string arrayName)
+    {
+        if (!owner.TryGetProperty(arrayName, out var list) || list.ValueKind != JsonValueKind.Array) yield break;
+        foreach (var r in list.EnumerateArray())
+        {
+            if (Str(r, "method") == "popup" && r.TryGetProperty("minutes", out var m) && m.TryGetInt32(out int value)) yield return value;
+        }
+    }
 
     public static string InstanceKeyFor(string accountId, string calendarId, string eventId)
     {

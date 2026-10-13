@@ -62,6 +62,8 @@ public sealed class CalendarEvent
     public MeetingLink? Meeting { get; init; }
     public Uri? EventPage { get; init; }
     public SelfResponse Self { get; init; }
+    // Google Calendar notification ("popup") reminders, minutes before the start, largest first.
+    public List<int> ReminderMinutes { get; init; } = new();
     public string EventType { get; init; } = "default";
     public bool IsBirthday { get; init; }
 

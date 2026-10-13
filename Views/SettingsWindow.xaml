@@ -622,30 +622,21 @@
                     <!-- Timing -->
                     <Border Style="{StaticResource SettingCardBorderStyle}">
                         <StackPanel>
-                            <TextBlock Text="Timing" FontWeight="SemiBold" Margin="0, 0, 0, 8" />
+                            <TextBlock Text="When events appear" FontWeight="SemiBold" />
+                            <TextBlock FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 10"
+                                       Text="An event appears at its earliest Google Calendar reminder (for example, 10 minutes before), shows &quot;Starting now&quot; as it starts and &quot;Ends in…&quot; in its last 5 minutes. Events without reminders appear only as they start. Change reminders in Google Calendar." />
                             <Grid Margin="0, 0, 0, 8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="Show events starting within" />
-                                    <TextBlock Text="How far ahead an upcoming event appears in the pod" FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" />
+                                    <TextBlock Text="Show events for their whole duration" />
+                                    <TextBlock Text="Keep the event in the pod while it's in progress (long events shrink to an icon)" FontSize="11" TextWrapping="Wrap"
+                                               Margin="0, 0, 12, 0" Foreground="{DynamicResource SettingsTextSecondary}" />
                                 </StackPanel>
-                                <ComboBox x:Name="ComboLookAhead" Grid.Column="1" Width="140" VerticalAlignment="Center"
-                                          SelectionChanged="CalendarCombo_SelectionChanged" AutomationProperties.Name="Look-ahead time" />
-                            </Grid>
-                            <Grid Margin="0, 0, 0, 8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="Remind me" />
-                                    <TextBlock Text="When the notification appears before an event" FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" />
-                                </StackPanel>
-                                <ComboBox x:Name="ComboReminderLead" Grid.Column="1" Width="140" VerticalAlignment="Center"
-                                          SelectionChanged="CalendarCombo_SelectionChanged" AutomationProperties.Name="Reminder lead time" />
+                                <CheckBox x:Name="SwitchWholeDuration" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
+                                          Click="CalendarSwitch_Click" AutomationProperties.Name="Show events for their whole duration" />
                             </Grid>
                             <Grid Margin="0, 0, 0, 8">
                                 <Grid.ColumnDefinitions>
@@ -710,7 +701,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Reminder notifications" FontWeight="SemiBold" />
-                                <TextBlock x:Name="TextToastNote" Text="A Windows notification with Join at the reminder time" FontSize="11" TextWrapping="Wrap"
+                                <TextBlock x:Name="TextToastNote" Text="A Windows notification with Join at each of the event's Google Calendar reminders" FontSize="11" TextWrapping="Wrap"
                                            Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 12, 0" />
                             </StackPanel>
                             <CheckBox x:Name="SwitchCalendarToasts" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
@@ -829,6 +820,7 @@
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Upcoming" Width="158" Margin="3" Tag="Upcoming" Click="DemoCalendar_Click" />
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Starting now" Width="158" Margin="3" Tag="StartingNow" Click="DemoCalendar_Click" />
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="In person (Expanded)" Width="158" Margin="3" Tag="InPersonExpanded" Click="DemoCalendar_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Ending soon" Width="158" Margin="3" Tag="EndingSoon" Click="DemoCalendar_Click" />
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Meeting (Expanded)" Width="158" Margin="3" Tag="MeetingExpanded" Click="DemoCalendar_Click" />
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Long event (Mini)" Width="158" Margin="3" Tag="LongEventMini" Click="DemoCalendar_Click" />
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Birthday" Width="158" Margin="3" Tag="Birthday" Click="DemoCalendar_Click" />

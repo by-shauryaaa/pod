@@ -9,6 +9,7 @@
 **Implementation status (13 October 2026):** M1–M6 implemented on `main`, behind the Calendar switch (off by default).
 - Code: `Modules/PodCardModule.cs`, `Controls/PodCardHost.cs`, `MainWindow` (shell); `Modules/Calendar/*` (engine, Google client, sync, cache, module, setup guide); `Controls/CalendarCardView.xaml`, `Views/EventDetailsWindow.xaml`, `Views/SettingsWindow.Calendar.cs`; `Security/*`; `Utils/GlobalHotkeys.cs`, `Utils/UserActivity.cs`.
 - Tests: the default run includes `CalendarTests` (phase, birthday, DST, formatting, links, mapper, OAuth client, presenter, DPAPI cache, Credential Manager, loopback sign-in with PKCE, sync, and a module run with reminders, auto-expand, restart, Join/More, privacy, cancellation, disconnect and secret hygiene). UI modes: `--ui-host`, `--ui-calendar` (previews in `obj/calendar-*.png`), `--settings-preview`. Tests use a temporary config file.
+- 14 October 2026: D-36/D-37 implemented. Reminders come from Google (`reminders`, and the calendar list's `defaultReminders`); the Settings timing card explains the rule and adds the whole-duration toggle; Demo has an "Ending soon" state.
 - Deviations from the text below:
   - Provider join boilerplate is dropped from descriptions whenever a meeting link is detected, not only when it came from conference data.
   - Blank lines are collapsed in descriptions, because the box is four lines tall.
@@ -90,6 +91,12 @@ Text trimming at M (every element trims explicitly):
 - **Tooltips:** full text everywhere, except in privacy mode.
 
 ### 3.2 States and copy
+
+**Superseded by D-36/D-37 (14 October 2026), which replace the look-ahead and the in-progress rules in the table below:**
+- **Before the start:** the card appears at the event's earliest Google Calendar notification ("popup") reminder, capped at 2 hours, and counts down ("in 10 min"). Events without such a reminder don't appear before "Starting now". Each notification reminder also triggers an agPod toast with Join. Email reminders are ignored. The global look-ahead and "Remind me" settings are removed.
+- **Default:** "Starting now" (`S − 1 min` to `S + 2 min`), then nothing, then "Ends in N min" for the last 5 minutes. Nothing after the end. Events shorter than 7 minutes stay continuous. There's no long-event Mini.
+- **"Show events for their whole duration" (off by default):** in progress throughout, "Just ended" for 5 minutes, and long events shrink to the Mini (D-07).
+- **Auto-expand:** meetings open at the auto-expand lead, but never before their card appears. Without reminders, that's at "Starting now".
 
 Times are rendered in the user's local zone (§6.4). `S` = start, `E` = end, `t` = now.
 
@@ -588,6 +595,8 @@ Every milestone ships with `CalendarEnabled = false` by default.
 | D-32 | Keep Allow/Deny stationary beside an approval | Anchor the Antigravity card while an approval is pending; the shell grows or shrinks to the right; re-centre after the approval resolves |
 | D-33 | Birthday "once in the morning" specifics | First moment the user is active (input within 60 s) between 08:00 and 12:00 local; normal card for 5 min (longer while hovered); once per day, persisted; skipped if not active by noon; no toast; on by default (`ShowBirthdays`) |
 | D-34 | Long-event Mini behaviour | Hover expands the Mini to the full expanded card; another eligible event takes the normal card; the Mini disappears at the event's end, with no "Just ended" |
+| D-36 | When events show while in progress | Default: only "Starting now" and the last 5 minutes ("Ends in N min"), not the middle or after the end. A setting, "Show events for their whole duration", restores whole-duration display, "Just ended" and the long-event Mini |
+| D-37 | When events appear before they start | At the event's earliest Google Calendar notification reminder (calendar defaults or the event's own; email reminders ignored), capped at 2 h on screen. No reminder → not shown before "Starting now". Toasts fire at each notification reminder. Look-ahead and "Remind me" settings removed |
 | D-35 (partly confirmed) | Homepage and privacy-policy URLs required to publish | **Chosen and live:** agPod's GitHub Pages site on the `gh-pages` branch: `https://by-shauryaaa.github.io/pod/` and `https://by-shauryaaa.github.io/pod/privacy.html`, authorized domain `by-shauryaaa.github.io`. The setup guide shows these ready to copy. **[V, 13 October 2026]** The owner's project published to "In production" with these URLs. The console then shows a "Your app requires verification" banner; users ignore it and don't submit for review. Still open: whether Google accepts these URLs in projects owned by users who don't own the domain. If it doesn't, the guide offers Testing (weekly reconnect) or hosting your own pages. |
 
 ## 16. Assumptions to verify early (all [A] above)

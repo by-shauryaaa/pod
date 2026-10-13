@@ -61,6 +61,7 @@ public enum CalendarDemoKind
     Upcoming,
     StartingNow,
     InPersonExpanded,
+    EndingSoon,
     MeetingExpanded,
     LongEventMini,
     Birthday,
@@ -102,6 +103,7 @@ public sealed class CalendarModule : IPodCardModule, IModuleLifecycle
     private string _selectionSignature = "";
     private List<CalendarEvent>? _demoEvents;
     private bool _demoPrivacy;
+    private bool _demoWholeDuration;
 
     public CalendarModule(CalendarServices? services = null)
     {
@@ -300,7 +302,7 @@ public sealed class CalendarModule : IPodCardModule, IModuleLifecycle
         bool birthdayHovered = _hovered && _result?.Primary?.Phase == CalendarPhase.Birthday;
 
         PhaseInput Input(BirthdayState birthday) => new(events, now, zone,
-            new PhaseOptions(Settings.LookAheadMinutes, Settings.ShowAllDay, Settings.ShowBirthdays),
+            new PhaseOptions(Settings.ShowAllDay, Settings.ShowBirthdays, Settings.ShowWholeDuration || _demoWholeDuration),
             birthday, Services.Activity().IsActive(), CalendarOrder);
 
         var result = PhaseEngine.Evaluate(Input(new BirthdayState(_data.BirthdayShownDate, _data.BirthdayDisplayStartedUtc, birthdayHovered)));
@@ -344,30 +346,41 @@ public sealed class CalendarModule : IPodCardModule, IModuleLifecycle
         return Settings.Calendars.FirstOrDefault(c => c.AccountId == e.AccountId && c.CalendarId == e.CalendarId);
     }
 
+    // Toasts follow the event's own Google Calendar notification reminders.
     private void ProcessReminders(DateTimeOffset now, IReadOnlyList<CalendarEvent> events, PhaseResult result)
     {
         var settings = Settings;
-        var lead = TimeSpan.FromMinutes(Math.Max(0, settings.ReminderLeadMinutes));
-        var autoLead = TimeSpan.FromMinutes(Math.Max(0, settings.AutoExpandLeadMinutes));
         foreach (var e in events)
         {
             if (e.IsAllDay || e.IsBirthday || e.Self == SelfResponse.Declined) continue;
             var start = e.StartUtc;
-            var toastAt = start - lead;
-            // Lead 0 reminds at the start, for one minute; otherwise only before the start.
-            var toastUntil = lead == TimeSpan.Zero ? start + TimeSpan.FromMinutes(1) : start;
 
-            if (now >= toastAt - PreReminderRefresh && now < toastAt && Fire("pre", e))
-                _nextSyncUtc = now;
+            // Refresh shortly before the earliest reminder, so a moved or cancelled event isn't announced.
+            if (e.ReminderMinutes.Count > 0)
+            {
+                var firstAt = start - TimeSpan.FromMinutes(e.ReminderMinutes.Max());
+                if (now >= firstAt - PreReminderRefresh && now < firstAt && Fire("pre", e)) _nextSyncUtc = now;
+            }
 
-            if (now >= toastAt && now < toastUntil && Fire("toast", e))
+            // A reminder whose time has passed fires once (even late, after sleep), but never
+            // after the start; an "at time of event" reminder fires during the first minute.
+            int? due = e.ReminderMinutes
+                .Where(m => now >= start - TimeSpan.FromMinutes(m) && now < (m == 0 ? start + TimeSpan.FromMinutes(1) : start))
+                .Select(m => (int?)m)
+                .DefaultIfEmpty(null)
+                .Min();
+            if (due is { } minutes && Fire($"toast{minutes}", e))
             {
                 var (title, body) = CalendarPresenter.ReminderText(e, now, CalendarOf(e), Services.Zone(), Services.Culture(), Privacy);
                 Services.ShowReminder(e.InstanceKey, title, body, e.Meeting != null, e.EndUtc);
             }
 
+            // Meetings open automatically at the auto-expand lead, but never before the card appears.
+            var autoAt = start - TimeSpan.FromMinutes(Math.Max(0, settings.AutoExpandLeadMinutes));
+            var visibleFrom = PhaseEngine.VisibleFrom(e);
+            if (autoAt < visibleFrom) autoAt = visibleFrom;
             if (settings.AutoExpandEnabled && e.Meeting != null && result.Primary?.Event.InstanceKey == e.InstanceKey
-                && now >= start - autoLead && now < start + PhaseEngine.StartingNowAfter && Fire("auto", e))
+                && now >= autoAt && now < start + PhaseEngine.StartingNowAfter && Fire("auto", e))
             {
                 _autoExpandKey = e.InstanceKey;
                 _autoExpandUntil = start + PhaseEngine.StartingNowAfter;
@@ -394,13 +407,16 @@ public sealed class CalendarModule : IPodCardModule, IModuleLifecycle
         if (_active && _demoEvents == null)
         {
             candidates.Add(_nextSyncUtc);
-            var lead = TimeSpan.FromMinutes(Math.Max(0, Settings.ReminderLeadMinutes));
             var autoLead = TimeSpan.FromMinutes(Math.Max(0, Settings.AutoExpandLeadMinutes));
             foreach (var e in events.Where(e => !e.IsAllDay && !e.IsBirthday))
             {
-                candidates.Add(e.StartUtc - lead - PreReminderRefresh);
-                candidates.Add(e.StartUtc - lead);
+                foreach (int m in e.ReminderMinutes)
+                {
+                    candidates.Add(e.StartUtc - TimeSpan.FromMinutes(m));
+                    candidates.Add(e.StartUtc - TimeSpan.FromMinutes(m) - PreReminderRefresh);
+                }
                 candidates.Add(e.StartUtc - autoLead);
+                candidates.Add(PhaseEngine.VisibleFrom(e));
             }
         }
         if (_autoExpandKey != null) candidates.Add(_autoExpandUntil);
@@ -778,17 +794,21 @@ public sealed class CalendarModule : IPodCardModule, IModuleLifecycle
                 AttendeeCount = birthday ? 0 : 9,
                 Description = meeting || birthday ? null : "Goal: Planning design direction for the upcoming event",
                 Meeting = meeting ? link : null,
+                ReminderMinutes = new List<int> { 10 },
                 EventPage = new Uri("https://calendar.google.com/calendar/")
             };
         }
 
         _demoPrivacy = kind == CalendarDemoKind.Privacy;
+        // The Mini only exists when events show for their whole duration.
+        _demoWholeDuration = kind == CalendarDemoKind.LongEventMini;
         _pinned = kind is CalendarDemoKind.InPersonExpanded or CalendarDemoKind.MeetingExpanded or CalendarDemoKind.Privacy;
         _demoEvents = kind switch
         {
             CalendarDemoKind.Upcoming => new() { Make("upcoming", "Database Systems Lab", "classes", TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(90)) },
             CalendarDemoKind.StartingNow => new() { Make("now", "Weekly Design Meet-Up", "design", TimeSpan.Zero, TimeSpan.FromMinutes(90)) },
             CalendarDemoKind.InPersonExpanded => new() { Make("inperson", "Weekly Design Meet-Up", "design", TimeSpan.Zero, TimeSpan.FromMinutes(90)) },
+            CalendarDemoKind.EndingSoon => new() { Make("ending", "Weekly Design Meet-Up", "design", TimeSpan.FromMinutes(-86), TimeSpan.FromMinutes(90)) },
             CalendarDemoKind.MeetingExpanded => new() { Make("meeting", "Weekly Design Meet-Up", "design", TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(60), meeting: true) },
             CalendarDemoKind.LongEventMini => new() { Make("long", "Hackathon", "design", TimeSpan.FromMinutes(-30), TimeSpan.FromHours(6)) },
             CalendarDemoKind.Birthday => new() { Make("birthday", "Alicia's birthday", "classes", TimeSpan.Zero, TimeSpan.FromDays(1), birthday: true) },
@@ -818,6 +838,7 @@ public sealed class CalendarModule : IPodCardModule, IModuleLifecycle
         if (_demoEvents == null) return;
         _demoEvents = null;
         _demoPrivacy = false;
+        _demoWholeDuration = false;
         _pinned = false;
         if (_active) Evaluate();
         else

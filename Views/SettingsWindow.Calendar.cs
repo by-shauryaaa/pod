@@ -31,8 +31,6 @@ public partial class SettingsWindow
 
     private void InitializeCalendarPage()
     {
-        FillCombo(ComboLookAhead, CalendarSettings.LookAheadChoices, m => m < 60 ? $"{m} minutes" : $"{m / 60} hour{(m == 60 ? "" : "s")}");
-        FillCombo(ComboReminderLead, CalendarSettings.ReminderLeadChoices, m => m == 0 ? "At start" : $"{m} min before");
         FillCombo(ComboAutoExpandLead, CalendarSettings.AutoExpandLeadChoices, m => m == 0 ? "At start" : $"{m} min before");
         BuildGuide();
 
@@ -85,12 +83,11 @@ public partial class SettingsWindow
             SwitchCalendarDetail.IsChecked = c.Enabled;
             TextPodHiddenNote.Visibility = !settings.EnableAntigravity && !settings.ShowTrayIcon ? Visibility.Visible : Visibility.Collapsed;
 
-            SelectCombo(ComboLookAhead, c.LookAheadMinutes);
-            SelectCombo(ComboReminderLead, c.ReminderLeadMinutes);
             SelectCombo(ComboAutoExpandLead, c.AutoExpandLeadMinutes);
             SwitchAutoExpand.IsChecked = c.AutoExpandEnabled;
             ComboAutoExpandLead.IsEnabled = c.AutoExpandEnabled;
             SwitchShowAllDay.IsChecked = c.ShowAllDay;
+            SwitchWholeDuration.IsChecked = c.ShowWholeDuration;
             SwitchShowBirthdays.IsChecked = c.ShowBirthdays;
             SwitchHideDeclined.IsChecked = c.HideDeclined;
             SwitchCalendarToasts.IsChecked = c.ToastsEnabled;
@@ -98,7 +95,7 @@ public partial class SettingsWindow
             TextHotkey.Text = string.IsNullOrEmpty(c.PrivacyHotkey) ? "Not set" : c.PrivacyHotkey;
             TextToastNote.Text = !settings.EnableToasts || settings.ToastDoNotDisturb
                 ? "Notifications are off for agPod (General settings or Do not disturb), so reminders won't appear."
-                : "A Windows notification with Join at the reminder time";
+                : "A Windows notification with Join at each of the event's Google Calendar reminders";
 
             RenderAccounts();
             RenderCalendars();
@@ -385,15 +382,7 @@ public partial class SettingsWindow
         if (_calendarLoading || _isInitializing || sender is not ComboBox { SelectedItem: ComboBoxItem { Tag: int value } } combo) return;
         SettingsService.Instance.UpdateCalendar(c =>
         {
-            if (combo == ComboLookAhead)
-            {
-                c.LookAheadMinutes = value;
-                // Reminders can't come before the card appears.
-                c.ReminderLeadMinutes = Math.Min(c.ReminderLeadMinutes, value);
-                c.AutoExpandLeadMinutes = Math.Min(c.AutoExpandLeadMinutes, value);
-            }
-            else if (combo == ComboReminderLead) c.ReminderLeadMinutes = Math.Min(value, c.LookAheadMinutes);
-            else if (combo == ComboAutoExpandLead) c.AutoExpandLeadMinutes = Math.Min(value, c.LookAheadMinutes);
+            if (combo == ComboAutoExpandLead) c.AutoExpandLeadMinutes = value;
         });
     }
 
@@ -405,6 +394,7 @@ public partial class SettingsWindow
         {
             if (sender == SwitchAutoExpand) c.AutoExpandEnabled = on;
             else if (sender == SwitchShowAllDay) c.ShowAllDay = on;
+            else if (sender == SwitchWholeDuration) c.ShowWholeDuration = on;
             else if (sender == SwitchShowBirthdays) c.ShowBirthdays = on;
             else if (sender == SwitchHideDeclined) c.HideDeclined = on;
             else if (sender == SwitchCalendarToasts) c.ToastsEnabled = on;
