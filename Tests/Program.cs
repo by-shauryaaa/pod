@@ -23,6 +23,7 @@ static class Program
         if (args.Contains("--ui-probe")) { RunUiProbe(); return; }
         if (args.Contains("--ui-style")) { RunUiStylePreview(); return; }
         if (args.Contains("--settings-memory")) { RunSettingsMemoryTest(); return; }
+        if (args.Contains("--ui-host")) { RunUiHostTest(); return; }
         if (args.Contains("--generate-icon")) { GenerateAppIcon("Assets/app.ico"); return; }
         RunAsync(args).GetAwaiter().GetResult();
     }
@@ -209,10 +210,8 @@ static class Program
             if (!clicked && state.ActiveApproval?.Native is { } target && target.CascadeId == cascadeId)
             {
                 Check(target.Detail == "Write-Output \"POD_NATIVE_APPROVAL_PROBE\"", "Only answer exact harmless UI probe");
-                var layer = (AgyPet.Controls.PillContentView)window.FindName("LayerA");
-                var other = (AgyPet.Controls.PillContentView)window.FindName("LayerB");
-                if (other.Opacity > layer.Opacity) layer = other;
-                if (layer.Opacity < 0.99 || layer.ViewModel.Approval?.Id != target.Id) return;
+                var card = window.GetCard("antigravity")!;
+                if (card.IsMorphing || card.ActiveView is not AgyPet.Controls.PillContentView layer || layer.ViewModel.Approval?.Id != target.Id) return;
                 Check(layer.ViewModel.CanAnswerApproval, "UI Allow button enabled");
                 window.UpdateLayout();
                 var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)window.Width, (int)window.Height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
@@ -256,7 +255,6 @@ static class Program
         var closing = (System.ComponentModel.CancelEventHandler)typeof(AgyPet.MainWindow).GetMethod("MainWindow_Closing", privateInstance)!.CreateDelegate(typeof(System.ComponentModel.CancelEventHandler), window);
         window.Loaded -= loaded;
         window.Closing -= closing;
-        PetStateManager.Instance.PropertyChanged += (System.ComponentModel.PropertyChangedEventHandler)typeof(AgyPet.MainWindow).GetMethod("StateManager_PropertyChanged", privateInstance)!.CreateDelegate(typeof(System.ComponentModel.PropertyChangedEventHandler), window);
         window.IsHitTestVisible = false; // Keep physical cursor hover from changing a scripted preview.
         var host = (System.Windows.Controls.Grid)window.FindName("PodHost");
         var menu = host.ContextMenu!;
@@ -282,7 +280,7 @@ static class Program
             }
         }
         var shellBorder = (System.Windows.Controls.Border)window.FindName("ShellBorder");
-        var cardBorder = (System.Windows.Controls.Border)window.FindName("CardBorder");
+        var cardBorder = window.GetCard("antigravity")!;
         void Save(string name)
         {
             window.UpdateLayout();
@@ -290,8 +288,7 @@ static class Program
             Check(cardBorder.CornerRadius == new System.Windows.CornerRadius(20), "Card capsule radius");
             Check(cardBorder.Width == 200 || cardBorder.Width == 40, "No content-derived Antigravity widths");
             Check(shellBorder.Width == cardBorder.Width + 6, "Three-DIP shell inset");
-            var active = (AgyPet.Controls.PillContentView)window.FindName("LayerA");
-            if (active.Opacity < .99) active = (AgyPet.Controls.PillContentView)window.FindName("LayerB");
+            var active = (AgyPet.Controls.PillContentView)cardBorder.ActiveView;
             if (PetStateManager.Instance.IsApproval && active.ViewModel.VisibilityApprovalButtons == System.Windows.Visibility.Visible)
             {
                 var allow = (System.Windows.Controls.Button)active.FindName("AllowButton");
@@ -318,7 +315,7 @@ static class Program
         int phase = 0;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
-        bool MorphSettled() => !(bool)typeof(AgyPet.MainWindow).GetField("_isMorphing", privateInstance)!.GetValue(window)! || clock.Elapsed.TotalSeconds > 1.2;
+        bool MorphSettled() => !window.IsAnimating || clock.Elapsed.TotalSeconds > 1.2;
         timer.Tick += (_, _) =>
         {
             switch (phase)
@@ -368,8 +365,7 @@ static class Program
                     phase = 42; clock.Restart(); break;
                 case 42 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
                     Save("approval-long-title-demo");
-                    var layer = (AgyPet.Controls.PillContentView)window.FindName("LayerA");
-                    if (layer.Opacity < .99) layer = (AgyPet.Controls.PillContentView)window.FindName("LayerB");
+                    var layer = (AgyPet.Controls.PillContentView)cardBorder.ActiveView;
                     ((System.Windows.Controls.Button)layer.FindName("AllowButton")).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                     Check(PetStateManager.Instance.IsReady && !PetStateManager.Instance.IsApprovalDemo, "Demo button resets without native submission");
                     Click(6); // Quota Reached
@@ -423,6 +419,134 @@ static class Program
         timer.Start(); app.Run(window);
         Check(phase == 14, "UI preview completed");
         Console.WriteLine("Menu, safe Approval demo, quota reached, shell/card geometry, and repeating demo cycle smoke checks passed; previews saved.");
+    }
+
+    static System.Windows.Application CreateTestApp()
+    {
+        var app = new System.Windows.Application();
+        var xaml = System.Xml.Linq.XDocument.Load("App.xaml");
+        var resources = xaml.Root!.Elements().Single();
+        resources.Name = System.Xml.Linq.XName.Get("ResourceDictionary", "http://schemas.microsoft.com/winfx/2006/xaml/presentation");
+        resources.SetAttributeValue(System.Xml.Linq.XNamespace.Xmlns + "x", "http://schemas.microsoft.com/winfx/2006/xaml");
+        resources.SetAttributeValue(System.Xml.Linq.XNamespace.Xmlns + "controls", "clr-namespace:AgyPet.Controls;assembly=AgyPet");
+        app.Resources = (System.Windows.ResourceDictionary)System.Windows.Markup.XamlReader.Parse(resources.ToString()
+            .Replace("pack://application:,,,/Assets/", "pack://application:,,,/AgyPet;component/Assets/"));
+        return app;
+    }
+
+    // Creates the pod without starting monitors, hooks, tray or saving placement.
+    static AgyPet.MainWindow CreateQuietPod()
+    {
+        var window = new AgyPet.MainWindow();
+        const System.Reflection.BindingFlags privateInstance = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var loaded = (System.Windows.RoutedEventHandler)typeof(AgyPet.MainWindow).GetMethod("MainWindow_Loaded", privateInstance)!.CreateDelegate(typeof(System.Windows.RoutedEventHandler), window);
+        var closing = (System.ComponentModel.CancelEventHandler)typeof(AgyPet.MainWindow).GetMethod("MainWindow_Closing", privateInstance)!.CreateDelegate(typeof(System.ComponentModel.CancelEventHandler), window);
+        window.Loaded -= loaded;
+        window.Closing -= closing;
+        window.IsHitTestVisible = false; // Keep physical cursor hover from changing a scripted run.
+        return window;
+    }
+
+    sealed class ProbeCardModule : AgyPet.Modules.IPodCardModule
+    {
+        public string Id => "probe";
+        public string Name => "Probe";
+        public string Description => "Test card";
+        public bool IsEnabled { get; set; } = true;
+        public bool HasSettings => false;
+        public AgyPet.Controls.NormalPodSize NormalSize => AgyPet.Controls.NormalPodSize.Medium;
+        public AgyPet.Modules.CardVisibility Visibility { get; private set; } = AgyPet.Modules.CardVisibility.Hidden;
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
+        public event EventHandler? PresentationChanged;
+        public AgyPet.Modules.CardPresentation Presentation => Visibility == AgyPet.Modules.CardVisibility.Hidden
+            ? AgyPet.Modules.CardPresentation.Hidden
+            : new(Visibility, System.Windows.Media.Color.FromRgb(0x9F, 0xEE, 0xFF), Visibility.ToString());
+        public void Set(AgyPet.Modules.CardVisibility visibility) { Visibility = visibility; PresentationChanged?.Invoke(this, EventArgs.Empty); }
+        public System.Windows.FrameworkElement CreateContentView() => new System.Windows.Controls.Border { MinHeight = 120 };
+        public void ApplyContent(System.Windows.FrameworkElement view) { }
+        public void SetHovered(bool hovered) { }
+        public void OnCardClicked() { }
+    }
+
+    static void RunUiHostTest()
+    {
+        var app = CreateTestApp();
+        var probe = new ProbeCardModule();
+        AgyPet.Modules.ModuleRegistry.Modules.Add(probe);
+        var settings = AgyPet.Config.SettingsService.Instance;
+        bool agWasEnabled = settings.EnableAntigravity;
+        if (!agWasEnabled) settings.EnableAntigravity = true;
+        PetStateManager.Instance.ResetToReady();
+
+        var window = CreateQuietPod();
+        var shell = (System.Windows.Controls.Border)window.FindName("ShellBorder");
+        var ag = window.GetCard("antigravity")!;
+        var pc = window.GetCard("probe")!;
+        double ScreenX(System.Windows.FrameworkElement e) => System.Windows.Controls.Canvas.GetLeft(e) + window.Left;
+        double agX = 0;
+        int phase = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        bool Settled() => clock.Elapsed.TotalSeconds > 0.45 && !window.IsAnimating;
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        timer.Tick += (_, _) =>
+        {
+            if (clock.Elapsed.TotalSeconds > 6) { timer.Stop(); window.Close(); return; }
+            switch (phase)
+            {
+                case 0 when Settled():
+                    Check(pc.Visibility == System.Windows.Visibility.Collapsed && ag.Width == 40, "Antigravity Mini alone");
+                    Check(shell.Width == 46, "Mini shell is 46 wide");
+                    probe.Set(AgyPet.Modules.CardVisibility.Normal);
+                    phase = 1; clock.Restart(); break;
+                case 1 when Settled():
+                    Check(pc.Width == 150 && pc.Height == 40, "Probe uses the Medium preset");
+                    Check(shell.Width == 40 + 3 + 150 + 6, "Mini + M shell is 199 wide");
+                    Check(Math.Abs(ScreenX(pc) - (ScreenX(ag) + 40 + 3)) < .01, "Cards sit side by side with a 3-DIP gap");
+                    PetStateManager.Instance.ShowApprovalDemo();
+                    phase = 2; clock.Restart(); break;
+                case 2 when Settled():
+                    Check(ag.Width == 200 && shell.Width == 200 + 3 + 150 + 6, "L + M shell is 359 wide");
+                    agX = ScreenX(ag);
+                    probe.Set(AgyPet.Modules.CardVisibility.Expanded);
+                    phase = 3; clock.Restart(); break;
+                case 3 when Settled():
+                    Check(Math.Abs(ScreenX(ag) - agX) < .01, "Approval card stays still while another card expands");
+                    Check(pc.Height >= 120 && ag.Height >= 61, "Both cards can be expanded at once");
+                    Check(window.Height >= pc.Height + 19, "Host is tall enough for the tallest card");
+                    probe.Set(AgyPet.Modules.CardVisibility.Hidden);
+                    phase = 4; clock.Restart(); break;
+                case 4 when Settled():
+                    Check(Math.Abs(ScreenX(ag) - agX) < .01, "Approval card stays still while another card hides");
+                    Check(shell.Width == 206, "Shell shrinks to the remaining card");
+                    PetStateManager.Instance.ResetToReady();
+                    phase = 5; clock.Restart(); break;
+                case 5 when Settled():
+                    double shellCenter = System.Windows.Controls.Canvas.GetLeft(shell) + window.Left + shell.Width / 2;
+                    var wa = System.Windows.SystemParameters.WorkArea;
+                    Check(Math.Abs(shellCenter - (wa.Left + wa.Width / 2)) < 1, $"Shell re-centres after the approval resolves (centre {shellCenter}, expected {wa.Left + wa.Width / 2}, shell {shell.Width}, ag {ag.Width}, winLeft {window.Left}, winW {window.Width})");
+                    settings.EnableAntigravity = false;
+                    phase = 6; clock.Restart(); break;
+                case 6 when Settled():
+                    Check(window.Visibility == System.Windows.Visibility.Hidden, "Pod hides when no card is visible");
+                    probe.Set(AgyPet.Modules.CardVisibility.Normal);
+                    phase = 7; clock.Restart(); break;
+                case 7 when Settled():
+                    Check(window.Visibility == System.Windows.Visibility.Visible && shell.Width == 156, "Pod reappears with the M card alone");
+                    timer.Stop(); window.Close(); phase = 8; break;
+            }
+        };
+        try
+        {
+            timer.Start();
+            app.Run(window);
+        }
+        finally
+        {
+            settings.EnableAntigravity = agWasEnabled;
+            AgyPet.Modules.ModuleRegistry.Modules.Remove(probe);
+        }
+        Check(phase == 8, $"Host test completed (stopped at phase {phase})");
+        Console.WriteLine("Multi-card host: side-by-side widths, approval anchoring, re-centring and hide-when-empty checks passed.");
     }
 
     static void RunSettingsMemoryTest()

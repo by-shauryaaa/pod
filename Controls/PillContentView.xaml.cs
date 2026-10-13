@@ -265,7 +265,7 @@ public partial class PillContentView : UserControl
         // Estimate wrapped visual lines (deterministic wrapping heuristic based on character width)
         // Geist Mono at 8 DIP is approximately 4.8 DIP per character. Keep preview
         // wrapping aligned with the module preset instead of the former 240px card.
-        var moduleSize = AgyPet.Modules.ModuleRegistry.Modules[0].NormalSize;
+        var moduleSize = AgyPet.Modules.ModuleRegistry.Get(AgyPet.Modules.AntigravityModule.ModuleId)?.NormalSize ?? NormalPodSize.Large;
         double textWidth = PodVisualSpec.GetNormalCardWidth(moduleSize) - 16 - 8;
         int maxCharsPerLine = Math.Max(1, (int)(textWidth / 4.8));
         var visualLines = new List<string>();

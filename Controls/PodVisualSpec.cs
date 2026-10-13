@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Media;
 using AgyPet.Models;
+using AgyPet.Modules;
 
 namespace AgyPet.Controls;
 
@@ -68,31 +69,17 @@ public static class PodVisualSpec
     public static double GetNormalShellWidth(NormalPodSize size) =>
         GetNormalCardWidth(size) + 2 * CardInsetX;
 
-    public static double GetShellWidth(PetState state, bool isExpanded, NormalPodSize size = NormalPodSize.Large)
-    {
-        if (state == PetState.Ready && !isExpanded) return ShellWidthCollapsedIdle;
-        return GetNormalShellWidth(size);
-    }
+    // Black shell visible between side-by-side module cards; equal to the shell inset.
+    public const double CardGap = 3.0;
 
-    public static double GetCardWidth(PetState state, bool isExpanded, NormalPodSize size = NormalPodSize.Large)
+    public static double GetCardWidth(CardVisibility visibility, NormalPodSize size) => visibility switch
     {
-        if (state == PetState.Ready && !isExpanded) return CardWidthCollapsedIdle;
-        return GetNormalCardWidth(size);
-    }
+        CardVisibility.Hidden => 0.0,
+        CardVisibility.Mini => CardWidthCollapsedIdle,
+        _ => GetNormalCardWidth(size)
+    };
 
-    public static double GetCardBaseHeight(PetState state, bool isExpanded, bool isTruncatedApproval = false)
-    {
-        if (state == PetState.NeedsApproval) return CardHeightExpandedMinimum;
-        return isExpanded && state != PetState.Ready
-            ? CardHeightExpandedMinimum
-            : CardHeightCollapsed;
-    }
-
-    public static CornerRadius GetCardCornerRadius(PetState state, bool isExpanded)
-    {
-        return CardCorners;
-    }
-
+    // Antigravity's semantic state palette.
     public static Color GetCardColor(PetState state) => state switch
     {
         PetState.Ready => Color.FromRgb(237, 237, 237),        // #EDEDED

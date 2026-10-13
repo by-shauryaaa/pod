@@ -1,20 +1,23 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using AgyPet.Config;
 using AgyPet.Controls;
 using AgyPet.Install;
 using AgyPet.Ipc;
 using AgyPet.Models;
+using AgyPet.Modules;
 using AgyPet.State;
 using AgyPet.Native;
 using AgyPet.Utils;
@@ -76,34 +79,41 @@ public partial class MainWindow : Window
     private const int GWL_EXSTYLE = -20;
     private const int WS_EX_NOACTIVATE = 0x08000000;
     private const int WS_EX_TOOLWINDOW = 0x00000080;
+    private const double EdgeMargin = 8.0;
 
     public static MainWindow? Instance { get; private set; }
 
     private readonly NamedPipeServer _pipeServer = new();
     private readonly NativeApprovalMonitor _nativeApprovals = new();
     public Task<bool> AnswerNativeApprovalAsync(NativeApproval approval, bool allow) => _nativeApprovals.RespondAsync(approval, allow);
+
+    // Desired shell centre in screen DIPs; the shell is clamped to the work area around it.
     private double _currentPillCenterX;
+    private Rect _workArea;
+    private double _windowLeft;
     private bool _isDragging;
     private Point _dragStartMousePos;
     private double _dragStartPillCenterX;
     private bool _hasMovedBeyondThreshold;
+    private PodCardHost? _pressedCard;
     private UserPreferenceChangedEventHandler? _userPreferenceChangedHandler;
 
-    // Morph engine state
-    private PillContentView _activeLayer = null!;
-    private PillContentView _incomingLayer = null!;
-    private bool _isMorphing;
-    private Stopwatch _morphStopwatch = new();
-    private double _morphDurationMs = 300.0;
-    private double _morphStartShellW, _morphTargetShellW;
-    private double _morphStartCardW, _morphTargetCardW;
-    private double _morphStartCardH, _morphTargetCardH;
-    private double _morphStartCardR_Top, _morphTargetCardR_Top;
-    private double _morphStartCardR_Bottom, _morphTargetCardR_Bottom;
-    private Color _morphStartCardColor, _morphTargetCardColor;
+    // Module cards, left to right in registry order.
+    private readonly List<PodCardHost> _cards = new();
+    public IReadOnlyList<PodCardHost> Cards => _cards;
+    public PodCardHost? GetCard(string moduleId) => _cards.FirstOrDefault(c => c.Module.Id == moduleId);
 
-    private PetState _lastState = PetState.Ready;
-    private bool _lastExpanded = false;
+    // Animation loop shared by all cards.
+    private bool _isRendering;
+    private readonly Stopwatch _frameClock = new();
+    public bool IsAnimating => _isRendering;
+
+    // Anchoring: while a card shows pointer-critical UI (an approval), it keeps its screen
+    // position and the shell grows or shrinks on the other side.
+    private PodCardHost? _anchorCard;
+    private int _anchorIndex = -1;
+    private double _anchorRelX; // Anchored card's left edge relative to _currentPillCenterX.
+    private double _anchorBlend; // 0 = centred layout, 1 = anchored layout.
 
     // Demo cycling
     private DispatcherTimer? _demoTimer;
@@ -154,42 +164,49 @@ public partial class MainWindow : Window
         catch { }
     }
 
-    // Hover expansion timers: 180ms open delay, 300ms close delay
-    private bool _isHovering;
-    private readonly DispatcherTimer _hoverExpandTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
-    private readonly DispatcherTimer _hoverCollapseTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
-
     public MainWindow()
     {
         Instance = this;
         if (Application.Current != null) Application.Current.MainWindow = this;
         InitializeComponent();
 
-        _activeLayer = LayerA;
-        _incomingLayer = LayerB;
+        _workArea = SystemParameters.WorkArea;
+        _currentPillCenterX = _workArea.Left + _workArea.Width / 2.0;
+        Width = Math.Ceiling(2 * GetMaxShellWidth() + 32.0);
+        _windowLeft = _currentPillCenterX - Width / 2.0;
+        Left = _windowLeft;
+        Top = _workArea.Top;
 
-        _hoverExpandTimer.Tick += (s, e) =>
+        foreach (var module in ModuleRegistry.Modules.OfType<IPodCardModule>())
         {
-            _hoverExpandTimer.Stop();
-            if (PetStateManager.Instance.IsApproval) return; // Approval pills stay expanded
-            if (PetStateManager.Instance.CurrentState == PetState.Ready && !PetStateManager.Instance.HasPreviousTask) return;
-            if (_demoTimer?.IsEnabled != true && !PetStateManager.Instance.IsExpanded)
-            {
-                PetStateManager.Instance.IsExpanded = true;
-            }
-        };
-        _hoverCollapseTimer.Tick += (s, e) =>
+            var card = new PodCardHost(module, () => _demoTimer?.IsEnabled != true && !_isDragging);
+            card.Gate = MayApplyPresentation;
+            card.MorphStarted += (s, e) => OnCardMorphStarted();
+            card.AppliedChanged += (s, e) => OnCardCriticalChanged((PodCardHost)s!);
+            _cards.Add(card);
+            PodCanvas.Children.Add(card);
+        }
+
+        foreach (var card in _cards)
         {
-            _hoverCollapseTimer.Stop();
-            if (PetStateManager.Instance.IsApproval) return; // Approval pills stay expanded
-            if (!_isHovering && _demoTimer?.IsEnabled != true && PetStateManager.Instance.IsExpanded && !_isDragging)
-            {
-                PetStateManager.Instance.IsExpanded = false;
-            }
-        };
+            card.Initialize();
+            if (card.Applied.HoldsPointerCriticalUi) OnCardCriticalChanged(card);
+        }
+        UpdateShellLayout();
+        UpdateHostHeight(false);
 
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
+    }
+
+    // Widest possible shell: every card module at its normal width.
+    private static double GetMaxShellWidth()
+    {
+        var cards = ModuleRegistry.Modules.OfType<IPodCardModule>().ToList();
+        if (cards.Count == 0) return PodVisualSpec.ShellWidthCollapsedIdle;
+        return cards.Sum(m => PodVisualSpec.GetNormalCardWidth(m.NormalSize))
+            + PodVisualSpec.CardGap * (cards.Count - 1)
+            + 2 * PodVisualSpec.CardInsetX;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -211,35 +228,32 @@ public partial class MainWindow : Window
         const int HTTRANSPARENT = -1;
         const int HTCLIENT = 1;
 
-        if (msg == WM_NCHITTEST)
+        if (msg == WM_NCHITTEST && ShellBorder.IsLoaded)
         {
             int screenX = unchecked((short)(long)lParam);
             int screenY = unchecked((short)((long)lParam >> 16));
             Point clientPt = PointFromScreen(new Point(screenX, screenY));
-
-            if (ShellBorder.IsLoaded && CardBorder.IsLoaded)
-            {
-                Point shellPos = ShellBorder.TranslatePoint(new Point(0, 0), this);
-                Rect shellRect = new Rect(shellPos.X, shellPos.Y, ShellBorder.ActualWidth, ShellBorder.ActualHeight);
-                bool inShell = IsPointInsideRoundedRect(clientPt, shellRect, ShellBorder.CornerRadius);
-
-                Point cardPos = CardBorder.TranslatePoint(new Point(0, 0), this);
-                Rect cardRect = new Rect(cardPos.X, cardPos.Y, CardBorder.ActualWidth, CardBorder.ActualHeight);
-                bool inCard = IsPointInsideRoundedRect(clientPt, cardRect, CardBorder.CornerRadius);
-
-                if (!inShell && !inCard)
-                {
-                    handled = true;
-                    return (IntPtr)HTTRANSPARENT; // Let clicks pass through empty window space
-                }
-                else
-                {
-                    handled = true;
-                    return (IntPtr)HTCLIENT;
-                }
-            }
+            handled = true;
+            return IsPointOnPod(clientPt) ? (IntPtr)HTCLIENT : (IntPtr)HTTRANSPARENT; // Let clicks pass through empty window space.
         }
         return IntPtr.Zero;
+    }
+
+    private bool IsPointOnPod(Point clientPt)
+    {
+        if (ShellBorder.Visibility == Visibility.Visible && IsInside(ShellBorder, clientPt)) return true;
+        foreach (var card in _cards)
+        {
+            if (card.Visibility == Visibility.Visible && IsInside(card, clientPt)) return true;
+        }
+        return false;
+    }
+
+    private bool IsInside(Border border, Point clientPt)
+    {
+        Point pos = border.TranslatePoint(new Point(0, 0), this);
+        var rect = new Rect(pos.X, pos.Y, border.ActualWidth, border.ActualHeight);
+        return IsPointInsideRoundedRect(clientPt, rect, border.CornerRadius);
     }
 
     private static bool IsPointInsideRoundedRect(Point pt, Rect rect, CornerRadius cr)
@@ -291,39 +305,20 @@ public partial class MainWindow : Window
         SystemEvents.UserPreferenceChanged += _userPreferenceChangedHandler;
 
         var config = PetConfig.Load();
-        var workArea = SystemParameters.WorkArea;
+        _workArea = SystemParameters.WorkArea;
 
         if (config.XFraction >= 0.0 && config.XFraction <= 1.0)
         {
-            _currentPillCenterX = workArea.Left + workArea.Width * config.XFraction;
+            _currentPillCenterX = _workArea.Left + _workArea.Width * config.XFraction;
         }
         else
         {
-            _currentPillCenterX = workArea.Left + workArea.Width / 2.0;
+            _currentPillCenterX = _workArea.Left + _workArea.Width / 2.0;
         }
 
-        ClampPillPosition(workArea);
-        PositionHostWindow(workArea.Top);
-
-        // Initialize layers
-        _activeLayer.ApplySnapshot(PetStateManager.Instance);
-        _activeLayer.Opacity = 1;
-        _incomingLayer.Opacity = 0;
-        _activeLayer.IsHitTestVisible = true;
-        _incomingLayer.IsHitTestVisible = false;
-
-        // Apply initial specs
-        var specs = GetTargetSpecs(PetState.Ready, false, _activeLayer);
-        ShellBorder.Width = specs.shellWidth;
-        ShellBorder.Height = PodVisualSpec.ShellHeight;
-        ShellBorder.CornerRadius = new CornerRadius(PodVisualSpec.ShellCornerRadius);
-        CardBorder.Width = specs.cardWidth;
-        CardBorder.Height = specs.cardHeight;
-        CardBorder.CornerRadius = specs.cardCornerRadius;
-        CardBorder.Background = new SolidColorBrush(specs.cardColor);
-
-        // Subscribe to state changes
-        PetStateManager.Instance.PropertyChanged += StateManager_PropertyChanged;
+        ClampPillPosition(_workArea);
+        PositionHostWindow(_workArea.Top);
+        UpdateWindowVisibility();
 
         // Start Named Pipe listener for Antigravity hooks
         _pipeServer.Start();
@@ -367,14 +362,15 @@ public partial class MainWindow : Window
 
     public void SnapToPreset(string preset)
     {
-        var pt = new POINT { X = (int)Left, Y = (int)Top };
+        var pt = new POINT { X = (int)(_currentPillCenterX), Y = (int)Top };
         IntPtr hMon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
         var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
         Rect workArea = GetMonitorInfo(hMon, ref mi)
             ? new Rect(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right - mi.rcWork.Left, mi.rcWork.Bottom - mi.rcWork.Top)
             : SystemParameters.WorkArea;
+        _workArea = workArea;
 
-        double pillHalfWidth = (ShellBorder.ActualWidth > 0 ? ShellBorder.ActualWidth : PodVisualSpec.ShellWidthDefault) / 2.0;
+        double pillHalfWidth = CurrentShellHalfWidth();
         if (preset == "Top centre")
         {
             _currentPillCenterX = workArea.Left + workArea.Width / 2.0;
@@ -404,189 +400,164 @@ public partial class MainWindow : Window
         }
         _trayIconManager?.Dispose();
         _settingsWindow?.Close();
-        PetStateManager.Instance.PropertyChanged -= StateManager_PropertyChanged;
-        CompositionTarget.Rendering -= OnRendering;
+        StopRendering();
         _pipeServer.Dispose();
         _nativeApprovals.Dispose();
     }
 
-    private void StateManager_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    #region Shell layout and animation
+
+    private void OnCardMorphStarted()
     {
-        Dispatcher.Invoke(() =>
-        {
-            var state = PetStateManager.Instance;
-            bool stateChanged = state.CurrentState != _lastState || state.IsExpanded != _lastExpanded;
-
-            if (stateChanged)
-            {
-                _lastState = state.CurrentState;
-                _lastExpanded = state.IsExpanded;
-                StartMorphTransition(state.CurrentState, state.IsExpanded);
-            }
-            else
-            {
-                // Just text or queue badge updated within current state
-                _activeLayer.ApplySnapshot(state);
-                if (_isMorphing) _incomingLayer.ApplySnapshot(state);
-
-                // If in an expandable/dynamic height state, check if content height changed
-                if (state.CurrentState == PetState.NeedsApproval || state.IsExpanded)
-                {
-                    _activeLayer.UpdateLayout();
-                    var specs = GetTargetSpecs(state.CurrentState, state.IsExpanded, _activeLayer);
-                    if (Math.Abs(CardBorder.Height - specs.cardHeight) > 1.0)
-                    {
-                        if (!_isMorphing)
-                        {
-                            StartMorphTransition(state.CurrentState, state.IsExpanded);
-                        }
-                        else
-                        {
-                            _morphTargetCardH = specs.cardHeight;
-                            _morphTargetCardW = specs.cardWidth;
-                            _morphTargetShellW = specs.shellWidth;
-                            Height = Math.Max(Height, specs.cardHeight + 19.0);
-                        }
-                    }
-                }
-            }
-        });
+        UpdateHostHeight(true);
+        UpdateWindowVisibility();
+        StartRendering();
     }
 
-    #region Morph Engine
-
-    private (double shellWidth, double cardWidth, double cardHeight, CornerRadius cardCornerRadius, Color cardColor) GetTargetSpecs(PetState state, bool isExpanded, PillContentView? layer = null)
+    private void OnCardCriticalChanged(PodCardHost card)
     {
-        var moduleSize = AgyPet.Modules.ModuleRegistry.Modules[0].NormalSize;
-        double shellWidth = PodVisualSpec.GetShellWidth(state, isExpanded, moduleSize);
-        double cardWidth = PodVisualSpec.GetCardWidth(state, isExpanded, moduleSize);
-        CornerRadius cornerRadius = PodVisualSpec.GetCardCornerRadius(state, isExpanded);
-        Color color = PodVisualSpec.GetCardColor(state);
-
-        bool isTruncated = layer?.ViewModel.VisibilityTruncationBadge == Visibility.Visible;
-        double baseHeight = PodVisualSpec.GetCardBaseHeight(state, isExpanded, isTruncated);
-
-        double height;
-        if (state == PetState.NeedsApproval || isExpanded)
+        if (card.Applied.HoldsPointerCriticalUi)
         {
-            if (layer != null)
-            {
-                layer.UpdateLayout();
-                layer.Measure(new Size(cardWidth, double.PositiveInfinity));
-                double measured = Math.Ceiling(layer.DesiredSize.Height);
-                height = Math.Max(baseHeight, measured);
-            }
-            else
-            {
-                height = baseHeight;
-            }
+            if (_anchorCard != null) return;
+            _anchorCard = card;
+            _anchorIndex = _cards.IndexOf(card);
+            // Anchor where the centred layout will settle, then hold it there.
+            var (offsets, shellWidth) = ComputeOffsets(c => c.Applied.Visibility == CardVisibility.Hidden ? 0.0 : c.TargetWidth);
+            double settledLeft = CenteredLeft(shellWidth);
+            _anchorRelX = settledLeft + PodVisualSpec.CardInsetX + offsets[_anchorIndex] - _currentPillCenterX;
         }
-        else
+        else if (_anchorCard == card)
         {
-            height = PodVisualSpec.CardHeightCollapsed;
+            _anchorCard = null;
+            // Apply anything held back while anchored; the release animates back to centred.
+            foreach (var other in _cards.Where(c => c.HasPendingChange)) other.Refresh();
         }
-
-        return (shellWidth, cardWidth, height, cornerRadius, color);
+        StartRendering();
     }
 
-    private void StartMorphTransition(PetState targetState, bool isExpanded)
+    // Holds back a card change that cannot fit while another card is anchored.
+    private bool MayApplyPresentation(PodCardHost card, CardPresentation presentation)
     {
-        // Prepare incoming layer with target data before measuring
-        _incomingLayer.ApplySnapshot(PetStateManager.Instance);
-        _incomingLayer.UpdateLayout();
+        if (_anchorCard == null || card == _anchorCard) return true;
+        var (offsets, shellWidth) = ComputeOffsets(c => c == card
+            ? PodVisualSpec.GetCardWidth(presentation.Visibility, c.Module.NormalSize)
+            : c.Applied.Visibility == CardVisibility.Hidden ? 0.0 : c.TargetWidth);
+        double left = _currentPillCenterX + _anchorRelX - PodVisualSpec.CardInsetX - offsets[_anchorIndex];
+        return left >= _workArea.Left + EdgeMargin - 0.5 && left + shellWidth <= _workArea.Right - EdgeMargin + 0.5;
+    }
 
-        var specs = GetTargetSpecs(targetState, isExpanded, _incomingLayer);
-
-        _morphStartShellW = ShellBorder.ActualWidth > 0 ? ShellBorder.ActualWidth : ShellBorder.Width;
-        _morphStartCardW = CardBorder.ActualWidth > 0 ? CardBorder.ActualWidth : CardBorder.Width;
-        _morphStartCardH = CardBorder.ActualHeight > 0 ? CardBorder.ActualHeight : CardBorder.Height;
-        _morphStartCardR_Top = CardBorder.CornerRadius.TopLeft;
-        _morphStartCardR_Bottom = CardBorder.CornerRadius.BottomLeft;
-        _morphStartCardColor = (CardBorder.Background as SolidColorBrush)?.Color ?? PodVisualSpec.GetCardColor(_lastState);
-
-        _morphTargetShellW = specs.shellWidth;
-        _morphTargetCardW = specs.cardWidth;
-        _morphTargetCardH = specs.cardHeight;
-        _morphTargetCardR_Top = specs.cardCornerRadius.TopLeft;
-        _morphTargetCardR_Bottom = specs.cardCornerRadius.BottomLeft;
-        _morphTargetCardColor = specs.cardColor;
-
-        // Expanded content can grow below the fixed shell without window clipping.
-        Height = Math.Max(220.0, Math.Max(_morphStartCardH, specs.cardHeight) + 19.0);
-
-        _activeLayer.IsHitTestVisible = false;
-        _incomingLayer.IsHitTestVisible = false;
-
-        if (!_isMorphing)
+    // Card offsets from the shell's inner left edge; gaps fade in with each card's width.
+    private (double[] offsets, double shellWidth) ComputeOffsets(Func<PodCardHost, double> widthOf)
+    {
+        var offsets = new double[_cards.Count];
+        double x = 0;
+        bool any = false;
+        for (int i = 0; i < _cards.Count; i++)
         {
-            _isMorphing = true;
-            CompositionTarget.Rendering += OnRendering;
+            double w = Math.Max(0.0, widthOf(_cards[i]));
+            if (any && w > 0) x += PodVisualSpec.CardGap * Math.Min(1.0, w / PodVisualSpec.CardWidthCollapsedIdle);
+            offsets[i] = x;
+            x += w;
+            if (w > 0.01) any = true;
+        }
+        return (offsets, any ? x + 2 * PodVisualSpec.CardInsetX : 0.0);
+    }
+
+    private double ClampCenter(double center, double shellWidth)
+    {
+        double min = _workArea.Left + EdgeMargin + shellWidth / 2.0;
+        double max = _workArea.Right - EdgeMargin - shellWidth / 2.0;
+        return min > max ? _workArea.Left + _workArea.Width / 2.0 : Math.Clamp(center, min, max);
+    }
+
+    private double CenteredLeft(double shellWidth) => ClampCenter(_currentPillCenterX, shellWidth) - shellWidth / 2.0;
+
+    private double CurrentShellHalfWidth() =>
+        (ShellBorder.Width > 0 && !double.IsNaN(ShellBorder.Width) ? ShellBorder.Width : PodVisualSpec.ShellWidthDefault) / 2.0;
+
+    private void UpdateShellLayout()
+    {
+        var (offsets, shellWidth) = ComputeOffsets(c => c.Visibility == Visibility.Visible ? c.Width : 0.0);
+        double left = CenteredLeft(shellWidth);
+        if (_anchorBlend > 0 && _anchorIndex >= 0)
+        {
+            double anchoredLeft = _currentPillCenterX + _anchorRelX - PodVisualSpec.CardInsetX - offsets[_anchorIndex];
+            double t = _anchorBlend * _anchorBlend * (3 - 2 * _anchorBlend); // Smoothstep.
+            left += (anchoredLeft - left) * t;
         }
 
-        _morphStopwatch.Restart();
+        double local = left - _windowLeft;
+        ShellBorder.Visibility = shellWidth > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShellBorder.Width = Math.Max(0.0, shellWidth);
+        Canvas.SetLeft(ShellBorder, local);
+        for (int i = 0; i < _cards.Count; i++)
+        {
+            Canvas.SetLeft(_cards[i], local + PodVisualSpec.CardInsetX + offsets[i]);
+            Canvas.SetTop(_cards[i], PodVisualSpec.CardInsetY);
+        }
+    }
+
+    // Expanded cards overflow below the fixed shell, so the transparent host grows to fit.
+    private void UpdateHostHeight(bool includeCurrent)
+    {
+        double tallest = PodVisualSpec.CardHeightCollapsed;
+        foreach (var card in _cards.Where(c => c.Visibility == Visibility.Visible))
+        {
+            tallest = Math.Max(tallest, card.TargetHeight);
+            if (includeCurrent) tallest = Math.Max(tallest, card.Height);
+        }
+        Height = Math.Max(220.0, tallest + 19.0);
+    }
+
+    // With nothing to show (e.g. Antigravity disabled and no calendar event) the pod hides.
+    private void UpdateWindowVisibility()
+    {
+        if (!IsLoaded) return;
+        bool anyVisible = _cards.Any(c => c.Visibility == Visibility.Visible);
+        if (anyVisible && Visibility != Visibility.Visible) Show();
+        else if (!anyVisible && Visibility == Visibility.Visible) Hide();
+    }
+
+    private void StartRendering()
+    {
+        if (_isRendering) return;
+        _isRendering = true;
+        _frameClock.Restart();
+        CompositionTarget.Rendering += OnRendering;
+    }
+
+    private void StopRendering()
+    {
+        if (!_isRendering) return;
+        _isRendering = false;
+        CompositionTarget.Rendering -= OnRendering;
     }
 
     private void OnRendering(object? sender, EventArgs e)
     {
-        double elapsed = _morphStopwatch.Elapsed.TotalMilliseconds;
-        double progress = Math.Clamp(elapsed / _morphDurationMs, 0.0, 1.0);
+        double dt = _frameClock.Elapsed.TotalMilliseconds;
+        _frameClock.Restart();
 
-        // Ease-out cubic: 1 - (1 - t)^3
-        double ease = 1.0 - Math.Pow(1.0 - progress, 3);
+        bool animating = false;
+        foreach (var card in _cards) animating |= card.Tick();
 
-        ShellBorder.Width = _morphStartShellW + (_morphTargetShellW - _morphStartShellW) * ease;
-        ShellBorder.Height = PodVisualSpec.ShellHeight;
-
-        CardBorder.Width = _morphStartCardW + (_morphTargetCardW - _morphStartCardW) * ease;
-        CardBorder.Height = _morphStartCardH + (_morphTargetCardH - _morphStartCardH) * ease;
-
-        double rTop = _morphStartCardR_Top + (_morphTargetCardR_Top - _morphStartCardR_Top) * ease;
-        double rBottom = _morphStartCardR_Bottom + (_morphTargetCardR_Bottom - _morphStartCardR_Bottom) * ease;
-        CardBorder.CornerRadius = new CornerRadius(rTop, rTop, rBottom, rBottom);
-
-        Color currentColor = LerpColor(_morphStartCardColor, _morphTargetCardColor, ease);
-        CardBorder.Background = new SolidColorBrush(currentColor);
-
-        // Cross fade layers: Active layer fades out fast (0..0.4), incoming fades in (0.25..1.0)
-        double fadeOutProgress = Math.Clamp(progress / 0.4, 0.0, 1.0);
-        _activeLayer.Opacity = 1.0 - fadeOutProgress;
-
-        double fadeInProgress = Math.Clamp((progress - 0.25) / 0.75, 0.0, 1.0);
-        _incomingLayer.Opacity = fadeInProgress;
-
-        if (progress >= 1.0)
+        double blendTarget = _anchorCard != null ? 1.0 : 0.0;
+        if (_anchorBlend != blendTarget)
         {
-            _isMorphing = false;
-            CompositionTarget.Rendering -= OnRendering;
-            _morphStopwatch.Stop();
-
-            // Settle target values explicitly
-            ShellBorder.Width = _morphTargetShellW;
-            ShellBorder.Height = PodVisualSpec.ShellHeight;
-            CardBorder.Width = _morphTargetCardW;
-            CardBorder.Height = _morphTargetCardH;
-            Height = Math.Max(220.0, _morphTargetCardH + 19.0);
-            CardBorder.CornerRadius = new CornerRadius(_morphTargetCardR_Top, _morphTargetCardR_Top, _morphTargetCardR_Bottom, _morphTargetCardR_Bottom);
-            CardBorder.Background = new SolidColorBrush(_morphTargetCardColor);
-
-            // Swap layer pointers
-            _incomingLayer.Opacity = 1.0;
-            _activeLayer.Opacity = 0.0;
-            _incomingLayer.IsHitTestVisible = true;
-            _activeLayer.IsHitTestVisible = false;
-            var temp = _activeLayer;
-            _activeLayer = _incomingLayer;
-            _incomingLayer = temp;
+            double step = dt / PodCardHost.MorphDurationMs;
+            _anchorBlend = blendTarget > _anchorBlend ? Math.Min(1.0, _anchorBlend + step) : Math.Max(0.0, _anchorBlend - step);
+            animating |= _anchorBlend != blendTarget;
         }
-    }
+        if (_anchorCard == null && _anchorBlend == 0) _anchorIndex = -1;
 
-    private static Color LerpColor(Color c1, Color c2, double t)
-    {
-        byte a = (byte)(c1.A + (c2.A - c1.A) * t);
-        byte r = (byte)(c1.R + (c2.R - c1.R) * t);
-        byte g = (byte)(c1.G + (c2.G - c1.G) * t);
-        byte b = (byte)(c1.B + (c2.B - c1.B) * t);
-        return Color.FromArgb(a, r, g, b);
+        UpdateShellLayout();
+
+        if (!animating)
+        {
+            StopRendering();
+            UpdateHostHeight(false);
+            UpdateWindowVisibility();
+        }
     }
 
     #endregion
@@ -595,12 +566,13 @@ public partial class MainWindow : Window
 
     private void Pill_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        // Ignore if clicking a button inside PillContentView
-        if (e.OriginalSource is DependencyObject dep && FindParent<Button>(dep) != null)
+        // Ignore if clicking a button inside a card
+        if (e.OriginalSource is DependencyObject dep && FindParent<ButtonBase>(dep) != null)
         {
             return;
         }
 
+        _pressedCard = e.OriginalSource is DependencyObject source ? FindParent<PodCardHost>(source) : null;
         _isDragging = true;
         _dragStartMousePos = PointToScreen(e.GetPosition(this));
         _dragStartPillCenterX = _currentPillCenterX;
@@ -631,6 +603,7 @@ public partial class MainWindow : Window
         Rect workArea = GetMonitorInfo(hMon, ref mi)
             ? new Rect(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right - mi.rcWork.Left, mi.rcWork.Bottom - mi.rcWork.Top)
             : SystemParameters.WorkArea;
+        _workArea = workArea;
 
         // Magnetic center: ease to exact monitor center within 24px
         double monitorCenter = workArea.Left + workArea.Width / 2.0;
@@ -640,8 +613,8 @@ public partial class MainWindow : Window
         }
 
         // Clamp pill so it stays on screen with 8px margin
-        double pillHalfWidth = (ShellBorder.ActualWidth > 0 ? ShellBorder.ActualWidth : PodVisualSpec.ShellWidthDefault) / 2.0;
-        targetCenterX = Math.Clamp(targetCenterX, workArea.Left + 8.0 + pillHalfWidth, workArea.Right - 8.0 - pillHalfWidth);
+        double pillHalfWidth = CurrentShellHalfWidth();
+        targetCenterX = Math.Clamp(targetCenterX, workArea.Left + EdgeMargin + pillHalfWidth, workArea.Right - EdgeMargin - pillHalfWidth);
 
         _currentPillCenterX = targetCenterX;
         PositionHostWindow(workArea.Top);
@@ -656,22 +629,14 @@ public partial class MainWindow : Window
 
         if (!_hasMovedBeyondThreshold)
         {
-            string project = PetStateManager.Instance.CurrentProject;
-            string projectPath = PetStateManager.Instance.CurrentProjectPath;
-            int preferredPid = PetStateManager.Instance.ActiveApproval?.Native?.WindowProcessId ?? 0;
-            AntigravityWindow.FocusProjectOrRecent(project, projectPath, preferredPid);
-
-            if (PetStateManager.Instance.CurrentState == PetState.Done ||
-                PetStateManager.Instance.CurrentState == PetState.Error ||
-                PetStateManager.Instance.CurrentState == PetState.QuotaReached)
-            {
-                PetStateManager.Instance.ResetToReady();
-            }
+            // A click on the shell itself goes to the first visible card, as before.
+            var target = _pressedCard ?? _cards.FirstOrDefault(c => c.Visibility == Visibility.Visible);
+            target?.Module.OnCardClicked();
         }
         else
         {
             SavePillPosition();
-            var workArea = SystemParameters.WorkArea;
+            var workArea = _workArea;
             double center = workArea.Left + workArea.Width / 2.0;
             if (Math.Abs(_currentPillCenterX - center) < 24.0)
                 SettingsService.Instance.PositionPreset = "Top centre";
@@ -682,65 +647,21 @@ public partial class MainWindow : Window
             else
                 SettingsService.Instance.PositionPreset = "Custom";
         }
-    }
-
-    private void Pill_MouseEnter(object sender, MouseEventArgs e)
-    {
-        _isHovering = true;
-        _hoverCollapseTimer.Stop();
-        if (PetStateManager.Instance.IsApproval) return; // Approval pills stay expanded
-        if (PetStateManager.Instance.CurrentState == PetState.Ready && !PetStateManager.Instance.HasPreviousTask) return;
-        if (_demoTimer?.IsEnabled != true && !PetStateManager.Instance.IsExpanded)
-        {
-            _hoverExpandTimer.Start();
-        }
-    }
-
-    private void Pill_MouseLeave(object sender, MouseEventArgs e)
-    {
-        _isHovering = false;
-        _hoverExpandTimer.Stop();
-        if (PetStateManager.Instance.IsApproval) return; // Approval pills stay expanded while an approval is pending, regardless of hover.
-        if (_demoTimer?.IsEnabled != true && PetStateManager.Instance.IsExpanded && !_isDragging)
-        {
-            _hoverCollapseTimer.Start();
-        }
-    }
-
-    private async void Pill_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        // Double-click resets to monitor top-center
-        var workArea = GetCurrentWorkArea();
-        double targetCenter = workArea.Left + workArea.Width / 2.0;
-
-        double startX = _currentPillCenterX;
-        var sw = Stopwatch.StartNew();
-        const double duration = 200.0;
-
-        while (sw.ElapsedMilliseconds < duration)
-        {
-            double progress = sw.ElapsedMilliseconds / duration;
-            double ease = 1.0 - Math.Pow(1.0 - progress, 3);
-            _currentPillCenterX = startX + (targetCenter - startX) * ease;
-            PositionHostWindow(workArea.Top);
-            await Task.Delay(10);
-        }
-
-        _currentPillCenterX = targetCenter;
-        PositionHostWindow(workArea.Top);
-        SavePillPosition();
+        _pressedCard = null;
     }
 
     private void PositionHostWindow(double workAreaTop)
     {
-        Left = _currentPillCenterX - Width / 2.0;
+        _windowLeft = _currentPillCenterX - Width / 2.0;
+        Left = _windowLeft;
         Top = workAreaTop;
+        UpdateShellLayout();
     }
 
     private void ClampPillPosition(Rect workArea)
     {
-        double pillHalfWidth = (ShellBorder.ActualWidth > 0 ? ShellBorder.ActualWidth : PodVisualSpec.ShellWidthDefault) / 2.0;
-        _currentPillCenterX = Math.Clamp(_currentPillCenterX, workArea.Left + 8.0 + pillHalfWidth, workArea.Right - 8.0 - pillHalfWidth);
+        double pillHalfWidth = CurrentShellHalfWidth();
+        _currentPillCenterX = Math.Clamp(_currentPillCenterX, workArea.Left + EdgeMargin + pillHalfWidth, workArea.Right - EdgeMargin - pillHalfWidth);
     }
 
     private Rect GetCurrentWorkArea()
@@ -762,12 +683,14 @@ public partial class MainWindow : Window
 
     private static T? FindParent<T>(DependencyObject child) where T : DependencyObject
     {
-        DependencyObject? parent = VisualTreeHelper.GetParent(child);
-        while (parent != null && parent is not T)
+        DependencyObject? current = child;
+        while (current != null && current is not T)
         {
-            parent = VisualTreeHelper.GetParent(parent);
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
         }
-        return parent as T;
+        return current as T;
     }
 
     #endregion

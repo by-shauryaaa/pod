@@ -11,6 +11,7 @@
         Background="{x:Null}"
         Topmost="True"
         ShowInTaskbar="False"
+        ShowActivated="False"
         ResizeMode="NoResize"
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType"
@@ -21,17 +22,15 @@
         Height="220">
 
     <Grid x:Name="RootGrid" Background="{x:Null}">
-        <!-- Top-Docked Pod Host Container -->
+        <!-- Top-docked pod host: cards are laid out left to right inside one black shell. -->
         <Grid x:Name="PodHost"
-              HorizontalAlignment="Center"
+              HorizontalAlignment="Stretch"
               VerticalAlignment="Top"
               Margin="0, 8, 0, 0"
               Cursor="Hand"
               MouseLeftButtonDown="Pill_MouseLeftButtonDown"
               MouseLeftButtonUp="Pill_MouseLeftButtonUp"
-              MouseMove="Pill_MouseMove"
-              MouseEnter="Pill_MouseEnter"
-              MouseLeave="Pill_MouseLeave">
+              MouseMove="Pill_MouseMove">
 
             <Grid.ContextMenu>
                 <ContextMenu x:Name="PillContextMenu" Opened="ContextMenu_Opened">
@@ -44,33 +43,16 @@
                 </ContextMenu>
             </Grid.ContextMenu>
 
-            <!-- Fixed 46-high capsule shell; width follows the module's preset + 6. -->
-            <Border x:Name="ShellBorder"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Top"
-                    Width="46"
-                    Height="46"
-                    CornerRadius="{x:Static controls:PodVisualSpec.ShellCorners}"
-                    Background="#000000" />
-
-            <!-- Mini is 40 square; module widths are 100/150/200 in either state. -->
-            <Border x:Name="CardBorder"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Top"
-                    Margin="0, 3, 0, 0"
-                    Width="40"
-                    Height="40"
-                    CornerRadius="{x:Static controls:PodVisualSpec.CardCorners}"
-                    Background="#EDEDED"
-                    ClipToBounds="True">
-
-                <!-- Inner content layer host with cross-fading support -->
-                <Grid x:Name="ContentHost">
-                    <controls:PillContentView x:Name="LayerA" Opacity="1" />
-                    <controls:PillContentView x:Name="LayerB" Opacity="0" />
-                </Grid>
-            </Border>
+            <Canvas x:Name="PodCanvas" Height="{x:Static controls:PodVisualSpec.ShellHeight}">
+                <!-- Fixed 46-high capsule shell; width = module cards + 3-DIP gaps + 6. -->
+                <Border x:Name="ShellBorder"
+                        Canvas.Top="0"
+                        Width="46"
+                        Height="{x:Static controls:PodVisualSpec.ShellHeight}"
+                        CornerRadius="{x:Static controls:PodVisualSpec.ShellCorners}"
+                        Background="#000000" />
+                <!-- Module cards (PodCardHost) are added in code, in registry order. -->
+            </Canvas>
         </Grid>
     </Grid>
 </Window>
-
