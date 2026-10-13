@@ -6,6 +6,15 @@
 
 **Status:** decisions D-01 to D-34 were approved by the owner on 13 October 2026, and their outcomes are written into this plan (§15). D-35 (publishing URLs) is open.
 
+**Implementation status (13 October 2026):** M1–M6 implemented on `main`, behind the Calendar switch (off by default).
+- Code: `Modules/PodCardModule.cs`, `Controls/PodCardHost.cs`, `MainWindow` (shell); `Modules/Calendar/*` (engine, Google client, sync, cache, module, setup guide); `Controls/CalendarCardView.xaml`, `Views/EventDetailsWindow.xaml`, `Views/SettingsWindow.Calendar.cs`; `Security/*`; `Utils/GlobalHotkeys.cs`, `Utils/UserActivity.cs`.
+- Tests: the default run includes `CalendarTests` (phase, birthday, DST, formatting, links, mapper, OAuth client, presenter, DPAPI cache, Credential Manager, loopback sign-in with PKCE, sync, and a module run with reminders, auto-expand, restart, Join/More, privacy, cancellation, disconnect and secret hygiene). UI modes: `--ui-host`, `--ui-calendar` (previews in `obj/calendar-*.png`), `--settings-preview`. Tests use a temporary config file.
+- Deviations from the text below:
+  - Provider join boilerplate is dropped from descriptions whenever a meeting link is detected, not only when it came from conference data.
+  - Blank lines are collapsed in descriptions, because the box is four lines tall.
+- Verified by tests: §16 #6 (IANA zone IDs resolve on this Windows build) and #7 in part (the loopback listener works without a URL ACL).
+- Not yet verified: live Google calls with your project, toast activation when agPod is closed, the hotkey in the running app, and a firewall prompt on first sign-in.
+
 **Legend**
 - **[V]**: verified by reading the repo. A file reference is given.
 - **[A]**: an assumption or external fact (often Google's behaviour) that was not verified here. Check it before relying on it.

@@ -409,6 +409,33 @@
                                     AutomationProperties.Name="Antigravity module settings" />
                         </Grid>
                     </Border>
+
+                    <!-- Calendar Module Card -->
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="Calendar" FontWeight="SemiBold" Foreground="{DynamicResource SettingsTextPrimary}" />
+                                <TextBlock Text="Your upcoming Google Calendar events, with one-click Join" FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 0" />
+                            </StackPanel>
+
+                            <CheckBox x:Name="SwitchModuleCalendar" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}"
+                                      VerticalAlignment="Center" Margin="0, 0, 12, 0" Click="SwitchModuleCalendar_Click"
+                                      AutomationProperties.Name="Enable Calendar module" />
+
+                            <Button x:Name="BtnModuleSettingsCalendar" Grid.Column="2" Style="{StaticResource SettingsActionBtnStyle}"
+                                    Content="⚙" ToolTip="Module settings" Width="32" Height="30" Padding="0"
+                                    Click="BtnOpenCalendarModule_Click"
+                                    AutomationProperties.Name="Calendar module settings" />
+                        </Grid>
+                    </Border>
+                    <TextBlock x:Name="TextPodHiddenNote" FontSize="11" TextWrapping="Wrap" Margin="2, 4, 0, 0" Visibility="Collapsed"
+                               Foreground="{DynamicResource SettingsTextSecondary}"
+                               Text="When there's nothing to show, the pod hides. Launch agPod again to open Settings." />
                 </StackPanel>
 
                 <!-- 4. MODULES > ANTIGRAVITY PAGE -->
@@ -477,6 +504,273 @@
                     </Border>
                 </StackPanel>
 
+                <!-- 4b. MODULES > CALENDAR PAGE -->
+                <StackPanel x:Name="PageCalendarModule" Visibility="Collapsed">
+                    <Button Style="{StaticResource SettingsActionBtnStyle}" Content="← Back to Modules"
+                            HorizontalAlignment="Left" Margin="0, 0, 0, 12" Click="BtnBackToModules_Click"
+                            AutomationProperties.Name="Back to modules list" />
+
+                    <TextBlock Text="Calendar Module" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SettingsTextPrimary}" Margin="0, 0, 0, 4" />
+                    <TextBlock Text="Read-only: agPod never creates, edits or deletes events." FontSize="11"
+                               Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 16" />
+
+                    <!-- Enable switch -->
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Enable module" FontWeight="SemiBold" />
+                                <TextBlock Text="Shows events that start soon or are in progress, next to Antigravity in the pod"
+                                           FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 0" />
+                            </StackPanel>
+                            <CheckBox x:Name="SwitchCalendarDetail" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}"
+                                      VerticalAlignment="Center" Click="SwitchModuleCalendar_Click"
+                                      AutomationProperties.Name="Enable Calendar module" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Google access setup (user's own Google Cloud project) -->
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Set up Google access" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="TextSetupStatus" Text="Not set up" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 0" />
+                                </StackPanel>
+                                <Button x:Name="BtnToggleGuide" Grid.Column="1" Style="{StaticResource SettingsActionBtnStyle}"
+                                        Content="Show steps" VerticalAlignment="Center" Click="BtnToggleGuide_Click"
+                                        AutomationProperties.Name="Show or hide Google setup steps" />
+                            </Grid>
+
+                            <StackPanel x:Name="PanelSetupGuide" Margin="0, 12, 0, 0">
+                                <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 8"
+                                           Text="agPod connects through your own Google Cloud project, so your calendar data goes only between your PC and Google. These credentials belong to your project; agPod sends them only to Google." />
+                                <StackPanel x:Name="PanelGuideSteps" />
+
+                                <!-- Values to copy into Google -->
+                                <Border BorderBrush="{DynamicResource SettingsCardBorder}" BorderThickness="1" CornerRadius="4" Padding="10, 8" Margin="0, 4, 0, 12">
+                                    <StackPanel x:Name="PanelCopyValues" />
+                                </Border>
+
+                                <!-- Step 5: client -->
+                                <TextBlock Text="Client ID" FontSize="11" FontWeight="SemiBold" Margin="0, 0, 0, 2" />
+                                <TextBox x:Name="TextClientId" FontSize="12" Padding="6, 4" Margin="0, 0, 0, 8"
+                                         AutomationProperties.Name="Google OAuth client ID" />
+                                <TextBlock Text="Client secret" FontSize="11" FontWeight="SemiBold" Margin="0, 0, 0, 2" />
+                                <PasswordBox x:Name="TextClientSecret" FontSize="12" Padding="6, 4" Margin="0, 0, 0, 8"
+                                             AutomationProperties.Name="Google OAuth client secret" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource SettingsAccentBtnStyle}" Content="Save client" Margin="0, 0, 8, 0"
+                                            Click="BtnSaveClient_Click" AutomationProperties.Name="Save Google client" />
+                                    <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Import client file…" Margin="0, 0, 8, 0"
+                                            Click="BtnImportClient_Click" AutomationProperties.Name="Import Google client file" />
+                                    <Button x:Name="BtnRemoveClient" Style="{StaticResource SettingsActionBtnStyle}" Content="Remove client…"
+                                            Click="BtnRemoveClient_Click" AutomationProperties.Name="Remove Google client" />
+                                </StackPanel>
+                                <TextBlock x:Name="TextClientMessage" FontSize="11" TextWrapping="Wrap" Margin="0, 6, 0, 0" Visibility="Collapsed"
+                                           Foreground="{DynamicResource SettingsTextSecondary}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Google accounts -->
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Google accounts" FontWeight="SemiBold" />
+                            <TextBlock Text="Connect one or more accounts, such as personal and school." FontSize="11"
+                                       Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 8" />
+                            <StackPanel x:Name="PanelAccounts" />
+                            <StackPanel Orientation="Horizontal" Margin="0, 4, 0, 0">
+                                <Button x:Name="BtnConnectAccount" Style="{StaticResource SettingsAccentBtnStyle}" Content="Connect Google account"
+                                        Click="BtnConnectAccount_Click" AutomationProperties.Name="Connect Google account" />
+                                <Button x:Name="BtnCancelConnect" Style="{StaticResource SettingsActionBtnStyle}" Content="Cancel" Margin="8, 0, 0, 0"
+                                        Visibility="Collapsed" Click="BtnCancelConnect_Click" AutomationProperties.Name="Cancel Google sign-in" />
+                            </StackPanel>
+                            <TextBlock x:Name="TextConnectMessage" FontSize="11" TextWrapping="Wrap" Margin="0, 6, 0, 0" Visibility="Collapsed"
+                                       Foreground="{DynamicResource SettingsTextSecondary}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Calendars -->
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Calendars" FontWeight="SemiBold" />
+                                    <TextBlock Text="Names and colours come from Google Calendar. Order breaks ties between events that start together."
+                                               FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 12, 0" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Style="{StaticResource SettingsActionBtnStyle}" Content="Refresh list" VerticalAlignment="Center"
+                                        Click="BtnRefreshCalendars_Click" AutomationProperties.Name="Refresh calendar list" />
+                            </Grid>
+                            <StackPanel x:Name="PanelCalendars" Margin="0, 8, 0, 0" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Timing -->
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Timing" FontWeight="SemiBold" Margin="0, 0, 0, 8" />
+                            <Grid Margin="0, 0, 0, 8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Show events starting within" />
+                                    <TextBlock Text="How far ahead an upcoming event appears in the pod" FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" />
+                                </StackPanel>
+                                <ComboBox x:Name="ComboLookAhead" Grid.Column="1" Width="140" VerticalAlignment="Center"
+                                          SelectionChanged="CalendarCombo_SelectionChanged" AutomationProperties.Name="Look-ahead time" />
+                            </Grid>
+                            <Grid Margin="0, 0, 0, 8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Remind me" />
+                                    <TextBlock Text="When the notification appears before an event" FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" />
+                                </StackPanel>
+                                <ComboBox x:Name="ComboReminderLead" Grid.Column="1" Width="140" VerticalAlignment="Center"
+                                          SelectionChanged="CalendarCombo_SelectionChanged" AutomationProperties.Name="Reminder lead time" />
+                            </Grid>
+                            <Grid Margin="0, 0, 0, 8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Open meetings automatically" />
+                                    <TextBlock Text="Expands the card before a meeting so Join is one click away" FontSize="11" TextWrapping="Wrap"
+                                               Margin="0, 0, 12, 0" Foreground="{DynamicResource SettingsTextSecondary}" />
+                                </StackPanel>
+                                <ComboBox x:Name="ComboAutoExpandLead" Grid.Column="1" Width="140" VerticalAlignment="Center" Margin="0, 0, 12, 0"
+                                          SelectionChanged="CalendarCombo_SelectionChanged" AutomationProperties.Name="Auto-expand lead time" />
+                                <CheckBox x:Name="SwitchAutoExpand" Grid.Column="2" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
+                                          Click="CalendarSwitch_Click" AutomationProperties.Name="Open meetings automatically" />
+                            </Grid>
+                            <Grid Margin="0, 0, 0, 8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Show all-day events" />
+                                    <TextBlock Text="Only when no timed event is showing; no reminders" FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" />
+                                </StackPanel>
+                                <CheckBox x:Name="SwitchShowAllDay" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
+                                          Click="CalendarSwitch_Click" AutomationProperties.Name="Show all-day events" />
+                            </Grid>
+                            <Grid Margin="0, 0, 0, 8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Show birthdays in the morning" />
+                                    <TextBlock Text="Once a day, the first time you use your PC between 8:00 and 12:00" FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" />
+                                </StackPanel>
+                                <CheckBox x:Name="SwitchShowBirthdays" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
+                                          Click="CalendarSwitch_Click" AutomationProperties.Name="Show birthdays in the morning" />
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Hide events I declined" />
+                                </StackPanel>
+                                <CheckBox x:Name="SwitchHideDeclined" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
+                                          Click="CalendarSwitch_Click" AutomationProperties.Name="Hide events I declined" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Notifications -->
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Reminder notifications" FontWeight="SemiBold" />
+                                <TextBlock x:Name="TextToastNote" Text="A Windows notification with Join at the reminder time" FontSize="11" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 12, 0" />
+                            </StackPanel>
+                            <CheckBox x:Name="SwitchCalendarToasts" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
+                                      Click="CalendarSwitch_Click" AutomationProperties.Name="Calendar reminder notifications" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Privacy -->
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Privacy mode" FontWeight="SemiBold" />
+                                    <TextBlock Text="Shows &quot;Busy&quot; instead of titles and details, for screen sharing" FontSize="11"
+                                               Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 0" />
+                                </StackPanel>
+                                <CheckBox x:Name="SwitchPrivacy" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
+                                          Click="CalendarSwitch_Click" AutomationProperties.Name="Privacy mode" />
+                            </Grid>
+                            <Grid Margin="0, 10, 0, 0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Shortcut" />
+                                    <TextBlock x:Name="TextHotkeyStatus" Text="Click the box and press a key combination" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 12, 0" />
+                                </StackPanel>
+                                <TextBox x:Name="TextHotkey" Grid.Column="1" Width="160" Padding="6, 4" IsReadOnly="True" VerticalAlignment="Center"
+                                         PreviewKeyDown="TextHotkey_PreviewKeyDown" AutomationProperties.Name="Privacy mode shortcut" />
+                                <Button Grid.Column="2" Style="{StaticResource SettingsActionBtnStyle}" Content="Clear" Margin="8, 0, 0, 0"
+                                        VerticalAlignment="Center" Click="BtnClearHotkey_Click" AutomationProperties.Name="Clear privacy shortcut" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Sync -->
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Sync" FontWeight="SemiBold" />
+                                <TextBlock x:Name="TextSyncStatus" Text="Not synced yet" FontSize="11" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 12, 0" />
+                            </StackPanel>
+                            <Button x:Name="BtnSyncNow" Grid.Column="1" Style="{StaticResource SettingsActionBtnStyle}" Content="Sync now"
+                                    VerticalAlignment="Center" Click="BtnSyncNow_Click" AutomationProperties.Name="Sync calendars now" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
                 <!-- 5. DEMO PAGE -->
                 <StackPanel x:Name="PageDemo" Visibility="Collapsed">
                     <TextBlock Text="Demo Modes" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SettingsTextPrimary}" Margin="0, 0, 0, 4" />
@@ -526,6 +820,20 @@
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Task Failed (Expanded)" Width="158" Margin="3" Click="DemoErrorExpanded_Click" />
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Model Quota (Collapsed)" Width="158" Margin="3" Click="DemoQuotaCollapsed_Click" />
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Model Quota (Expanded)" Width="158" Margin="3" Click="DemoQuotaExpanded_Click" />
+                    </WrapPanel>
+
+                    <TextBlock Text="Calendar States" FontWeight="Bold" Foreground="{DynamicResource SettingsTextPrimary}" Margin="0, 16, 0, 2" />
+                    <TextBlock Text="Sample events only: no Google account needed, and no reminders are sent." FontSize="11"
+                               Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 8" />
+                    <WrapPanel x:Name="PanelCalendarDemos" Margin="-3">
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Upcoming" Width="158" Margin="3" Tag="Upcoming" Click="DemoCalendar_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Starting now" Width="158" Margin="3" Tag="StartingNow" Click="DemoCalendar_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="In person (Expanded)" Width="158" Margin="3" Tag="InPersonExpanded" Click="DemoCalendar_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Meeting (Expanded)" Width="158" Margin="3" Tag="MeetingExpanded" Click="DemoCalendar_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Long event (Mini)" Width="158" Margin="3" Tag="LongEventMini" Click="DemoCalendar_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Birthday" Width="158" Margin="3" Tag="Birthday" Click="DemoCalendar_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Privacy mode" Width="158" Margin="3" Tag="Privacy" Click="DemoCalendar_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Two events" Width="158" Margin="3" Tag="Overlap" Click="DemoCalendar_Click" />
                     </WrapPanel>
                 </StackPanel>
 

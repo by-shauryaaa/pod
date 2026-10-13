@@ -24,6 +24,9 @@ The companion docks to the top edge of your screen, mirroring Antigravity's real
   - **`Deny`**: Rejects the tool call.
   - **Safe Offline Fallback**: If the pet app is closed, requests automatically fall back to the native Antigravity IDE prompt (`ask`).
 - **Global Integration**: Configured globally in `~/.gemini/config/hooks.json` so it works automatically across all your projects and workspaces.
+- **Calendar module (optional, Google Calendar)**: A read-only card beside Antigravity showing what's next (`in 5 min`, `Starting now`, `Ends in 25 min`). Hover for details; meetings (Meet, Zoom, Teams, Webex) open automatically shortly before they start so **Join Now** is one click away. Reminder notifications with Join, privacy mode (`Ctrl+Alt+Shift+B`) for screen sharing, and birthdays once in the morning.
+  - Turn it on in **Settings → Modules → Calendar ⚙**. It connects through **your own** Google Cloud project; the page walks you through creating it. Sign-ins are stored in Windows Credential Manager and upcoming events in an encrypted cache; nothing goes anywhere except Google. See [privacy policy](https://by-shauryaaa.github.io/pod/privacy.html) and [docs/calendar-module-plan.md](docs/calendar-module-plan.md).
+  - `agPod.exe purge-calendar-data` revokes Google access and deletes calendar credentials and cache (the installer runs it on uninstall).
 
 ---
 

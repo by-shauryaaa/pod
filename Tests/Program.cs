@@ -41,6 +41,7 @@ static class Program
         if (args.Contains("--settings-memory")) { RunSettingsMemoryTest(); return; }
         if (args.Contains("--ui-host")) { RunUiHostTest(); return; }
         if (args.Contains("--ui-calendar")) { RunUiCalendarTest(); return; }
+        if (args.Contains("--settings-preview")) { RunSettingsPreview(); return; }
         if (args.Contains("--generate-icon")) { GenerateAppIcon("Assets/app.ico"); return; }
         RunAsync(args).GetAwaiter().GetResult();
         CalendarTests.Run();
@@ -277,7 +278,7 @@ static class Program
         var host = (System.Windows.Controls.Grid)window.FindName("PodHost");
         var menu = host.ContextMenu!;
         var top = menu.Items.OfType<System.Windows.Controls.MenuItem>().ToArray();
-        Check(top.Select(i => i.Header.ToString()).SequenceEqual(new[] { "Settings", "Reset to Top-Center", "Uninstall Global Hooks", "Exit" }), "Compact top-level menu order");
+        Check(top.Select(i => i.Header.ToString()).SequenceEqual(new[] { "Settings", "Privacy mode", "Reset to Top-Center", "Uninstall Global Hooks", "Exit" }), "Compact top-level menu order");
         void Click(int index)
         {
             var p = PetStateManager.Instance.DemoPresets;
@@ -682,6 +683,42 @@ static class Program
         Console.WriteLine("Calendar card: Medium/Mini geometry beside Antigravity, expanded rows, 65 × 24 actions and privacy checks passed; previews saved to obj/calendar-*.png.");
     }
 
+    // Renders the Calendar settings page (with a sample account) to obj/settings-calendar*.png.
+    static void RunSettingsPreview()
+    {
+        var app = CreateTestApp();
+        AgyPet.Config.SettingsService.Instance.UpdateCalendar(c =>
+        {
+            c.Enabled = true;
+            c.Accounts = new() { new AgyPet.Config.CalendarAccountConfig { Id = "acc", Label = "you@example.com" } };
+            c.Calendars = new()
+            {
+                new AgyPet.Config.CalendarSelection { AccountId = "acc", CalendarId = "you@example.com", Name = "Personal", ColorHex = "#D084E7", Enabled = true, IsPrimary = true, Order = 0 },
+                new AgyPet.Config.CalendarSelection { AccountId = "acc", CalendarId = "classes", Name = "Classes", ColorHex = "#6CECFA", Enabled = true, Order = 1 },
+                new AgyPet.Config.CalendarSelection { AccountId = "acc", CalendarId = "boss", Name = "Manager", ColorHex = "#3F51B5", Enabled = false, FreeBusyOnly = true, Order = 2 }
+            };
+        });
+        var window = new AgyPet.Views.SettingsWindow();
+        window.NavigateTo("calendar");
+        window.Show();
+        window.UpdateLayout();
+        // Render the whole page (not just the visible scroll area), on the window's background.
+        var page = (System.Windows.FrameworkElement)window.FindName("PageCalendarModule");
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)page.ActualWidth + 48, (int)page.ActualHeight + 40, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        var visual = new System.Windows.Media.DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(window.Background, null, new System.Windows.Rect(0, 0, page.ActualWidth + 48, page.ActualHeight + 40));
+            dc.DrawRectangle(new System.Windows.Media.VisualBrush(page), null, new System.Windows.Rect(24, 20, page.ActualWidth, page.ActualHeight));
+        }
+        bitmap.Render(visual);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using (var file = File.Create("obj/settings-calendar.png")) encoder.Save(file);
+        window.Close();
+        Console.WriteLine("Calendar settings preview saved to obj/settings-calendar.png.");
+    }
+
     static void RunSettingsMemoryTest()
     {
         var app = new System.Windows.Application();
@@ -719,6 +756,8 @@ static class Program
         settingsWin.NavigateTo("Modules");
         settingsWin.UpdateLayout();
         settingsWin.NavigateTo("Antigravity");
+        settingsWin.UpdateLayout();
+        settingsWin.NavigateTo("Calendar");
         settingsWin.UpdateLayout();
         settingsWin.NavigateTo("Demo");
         settingsWin.UpdateLayout();

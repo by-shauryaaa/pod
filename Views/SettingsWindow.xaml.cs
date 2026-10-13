@@ -50,6 +50,7 @@ public partial class SettingsWindow : Window
         SettingsService.Instance.ConfigChanged += _configChangedHandler;
 
         ApplySettingsTheme(ThemeHelper.IsDarkTheme());
+        InitializeCalendarPage();
         LoadAllSettings();
         _isInitializing = false;
     }
@@ -64,6 +65,7 @@ public partial class SettingsWindow : Window
     {
         SystemEvents.UserPreferenceChanged -= _userPrefChangedHandler;
         SettingsService.Instance.ConfigChanged -= _configChangedHandler;
+        DisposeCalendarPage();
         base.OnClosed(e);
     }
 
@@ -144,6 +146,9 @@ public partial class SettingsWindow : Window
         SwitchModuleAntigravity.IsChecked = settings.EnableAntigravity;
         SwitchAntigravityDetail.IsChecked = settings.EnableAntigravity;
 
+        // Calendar Module
+        LoadCalendarSettings();
+
         // Antigravity Module Details
         RefreshHookStatus();
         SwitchNativeApprovals.IsChecked = settings.EnableNativeApprovals;
@@ -165,6 +170,7 @@ public partial class SettingsWindow : Window
         PageAppearance.Visibility = Visibility.Collapsed;
         PageModules.Visibility = Visibility.Collapsed;
         PageAntigravityModule.Visibility = Visibility.Collapsed;
+        PageCalendarModule.Visibility = Visibility.Collapsed;
         PageDemo.Visibility = Visibility.Collapsed;
         PageAbout.Visibility = Visibility.Collapsed;
 
@@ -189,6 +195,11 @@ public partial class SettingsWindow : Window
                 NavModules.IsChecked = true;
                 RefreshHookStatus();
                 RefreshApprovalStatus();
+                break;
+            case "calendar":
+                PageCalendarModule.Visibility = Visibility.Visible;
+                NavModules.IsChecked = true;
+                LoadCalendarSettings();
                 break;
             case "demo":
                 PageDemo.Visibility = Visibility.Visible;
@@ -332,6 +343,7 @@ public partial class SettingsWindow : Window
         bool enable = (sender as CheckBox)?.IsChecked == true;
         SettingsService.Instance.EnableAntigravity = enable;
         SwitchModuleAntigravity.IsChecked = enable;
+        TextPodHiddenNote.Visibility = !enable && !SettingsService.Instance.ShowTrayIcon ? Visibility.Visible : Visibility.Collapsed;
         SwitchAntigravityDetail.IsChecked = enable;
     }
 
@@ -434,6 +446,7 @@ public partial class SettingsWindow : Window
         var mw = GetMainWindow();
         mw?.StopDemoCycle();
         PetStateManager.Instance.ResetToReady();
+        CalendarModule?.StopDemo();
         UpdateDemoActiveBanner();
     }
     #endregion

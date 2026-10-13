@@ -183,6 +183,12 @@ public sealed class TrayIconManager : IDisposable
         exitItem.Click += (s, e) => _exitApp();
 
         menu.Items.Add(settingsItem);
+        if (AgyPet.Config.SettingsService.Instance.CalendarEnabled)
+        {
+            var privacyItem = new MenuItem { Header = "Privacy mode", IsCheckable = true, IsChecked = AgyPet.Config.SettingsService.Instance.Calendar.PrivacyMode };
+            privacyItem.Click += (s, e) => AgyPet.Config.SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = privacyItem.IsChecked);
+            menu.Items.Add(privacyItem);
+        }
         menu.Items.Add(new Separator());
         menu.Items.Add(exitItem);
 

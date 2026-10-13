@@ -711,6 +711,14 @@ public partial class MainWindow : Window
     {
         ThemeHelper.ApplyTheme(Application.Current.Resources);
         GlobalHooksMenuItem.Header = HookInstaller.IsInstalled() ? "Uninstall Global Hooks" : "Install Global Hooks";
+        PrivacyMenuItem.Visibility = SettingsService.Instance.CalendarEnabled ? Visibility.Visible : Visibility.Collapsed;
+        PrivacyMenuItem.IsChecked = SettingsService.Instance.Calendar.PrivacyMode;
+    }
+
+    private void MenuPrivacy_Click(object sender, RoutedEventArgs e)
+    {
+        bool on = PrivacyMenuItem.IsChecked;
+        SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = on);
     }
 
     private void MenuTestReady_Click(object sender, RoutedEventArgs e)
