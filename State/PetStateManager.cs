@@ -68,6 +68,10 @@ public class PetStateManager : INotifyPropertyChanged
     public string ApprovalNoticeText => ApprovalCoordinator.ApprovalNoticeText;
 
     private readonly DispatcherTimer _autoResetTimer;
+    // Ready with no activity for this long makes the Antigravity card go idle (hidden).
+    internal static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(2);
+    private readonly DispatcherTimer _idleTimer;
+    private bool _isIdle = true; // Nothing has happened yet at startup.
 
     public ConversationTracker ConversationTracker { get; }
     public ObservableCollection<ConversationModel> Conversations => ConversationTracker.Conversations;
@@ -87,6 +91,7 @@ public class PetStateManager : INotifyPropertyChanged
         {
             if (SetField(ref _currentState, value))
             {
+                ArmIdleTimer();
                 OnPropertyChanged(nameof(IsWorkingCollapsed));
                 OnPropertyChanged(nameof(IsWorkingExpanded));
                 OnPropertyChanged(nameof(IsApproval));
@@ -118,6 +123,13 @@ public class PetStateManager : INotifyPropertyChanged
                 OnPropertyChanged(nameof(VisibilityWorkingExpanded));
             }
         }
+    }
+
+    // True once the pod has sat at Ready for IdleAfter; any new activity clears it.
+    public bool IsIdle
+    {
+        get => _isIdle;
+        private set => SetField(ref _isIdle, value);
     }
 
     public bool IsReady => CurrentState == PetState.Ready;
@@ -266,6 +278,33 @@ public class PetStateManager : INotifyPropertyChanged
                 ResetToReady();
             }
         };
+        _idleTimer = new DispatcherTimer { Interval = IdleAfter };
+        _idleTimer.Tick += (s, e) =>
+        {
+            _idleTimer.Stop();
+            if (CurrentState != PetState.Ready || PendingApprovals.Count > 0 || IsDemoMode) return;
+            // Never pull the card away from under the pointer; check again later.
+            if (IsExpanded) { _idleTimer.Start(); return; }
+            IsIdle = true;
+        };
+    }
+
+    // Leaves idle and, while Ready, restarts the countdown back to idle.
+    internal void ArmIdleTimer()
+    {
+        RunOnUi(() =>
+        {
+            IsIdle = false;
+            _idleTimer.Stop();
+            if (CurrentState == PetState.Ready) _idleTimer.Start();
+        });
+    }
+
+    // Test hook: skips the idle countdown.
+    public void GoIdleNow()
+    {
+        _idleTimer.Stop();
+        if (CurrentState == PetState.Ready) IsIdle = true;
     }
 
     internal void RunOnUiAction(Action action) => RunOnUi(action);
@@ -329,6 +368,7 @@ public class PetStateManager : INotifyPropertyChanged
             CurrentExtraText = "";
             IsExpanded = false;
             FilteredPreviousSteps.Clear();
+            ArmIdleTimer();
         });
     }
 

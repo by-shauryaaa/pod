@@ -89,6 +89,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
     private bool _active;
     private PhaseResult? _result;
     private bool _hovered;
+    private IReadOnlyList<PhaseItem> _hoverEvents = Array.Empty<PhaseItem>();
     private bool _pinned;
     private string? _autoExpandKey;
     private DateTimeOffset _autoExpandUntil;
@@ -209,6 +210,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
         GlobalHotkeys.Unregister(PrivacyHotkeyId);
         _registeredHotkey = "";
         _hovered = _pinned = false;
+        _hoverEvents = Array.Empty<PhaseItem>();
         _autoExpandKey = null;
         _result = _demoEvents != null ? _result : null;
         if (_demoEvents == null) RaisePresentation();
@@ -313,6 +315,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
             _cache.Save(_data, now);
             result = PhaseEngine.Evaluate(Input(new BirthdayState(today, now, birthdayHovered)));
         }
+        result = PreserveHoveredEvents(result, events, now, zone);
         _result = result;
 
         if (_active && _demoEvents == null) ProcessReminders(now, events, result);
@@ -325,6 +328,37 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
         if (_active && !IsSyncing && now >= _nextSyncUtc) _ = SyncAsync(refreshLists: false);
         ScheduleTimer(now, events, result);
         RaisePresentation();
+    }
+
+    // Notification windows can expire during the hover delay or while reading. Keep the
+    // events the card advertised, using current data, until they end, move or disappear.
+    private PhaseResult PreserveHoveredEvents(PhaseResult result, IReadOnlyList<CalendarEvent> events,
+        DateTimeOffset now, TimeZoneInfo zone)
+    {
+        if (!_hovered || _hoverEvents.Count == 0) return result;
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
+        var current = events.ToDictionary(e => e.InstanceKey, StringComparer.Ordinal);
+        var eligible = (result.Primary == null ? result.Others : new[] { result.Primary }.Concat(result.Others))
+            .ToDictionary(p => p.Event.InstanceKey, StringComparer.Ordinal);
+        var held = new List<PhaseItem>();
+        foreach (var previous in _hoverEvents)
+        {
+            if (!current.TryGetValue(previous.Event.InstanceKey, out var e)) continue;
+            if (e.StartUtc != previous.Event.StartUtc || e.IsAllDay != previous.Event.IsAllDay
+                || e.IsBirthday != previous.Event.IsBirthday || (Settings.HideDeclined && e.Self == SelfResponse.Declined)) continue;
+            if (e.IsAllDay || e.IsBirthday)
+            {
+                if (!e.CoversDate(today) || (e.IsBirthday ? !Settings.ShowBirthdays : !Settings.ShowAllDay)) continue;
+            }
+            else if (e.EndUtc <= now) continue;
+            held.Add(eligible.TryGetValue(e.InstanceKey, out var item) ? item
+                : new PhaseItem(e, e.StartUtc > now ? CalendarPhase.Upcoming : CalendarPhase.InProgress));
+        }
+        if (held.Count == 0) return result;
+        var keys = held.Select(p => p.Event.InstanceKey).ToHashSet(StringComparer.Ordinal);
+        held.AddRange(eligible.Values.Where(p => !keys.Contains(p.Event.InstanceKey)));
+        _hoverEvents = held.ToArray();
+        return result with { Primary = held[0], Others = held.Skip(1).ToArray(), Form = CalendarCardForm.Normal };
     }
 
     private IReadOnlyList<CalendarEvent> CurrentEvents()
@@ -473,6 +507,9 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
 
     public void SetHovered(bool hovered)
     {
+        if (hovered && !_hovered && _result?.Primary is { } primary)
+            _hoverEvents = new[] { primary }.Concat(_result.Others).ToArray();
+        if (!hovered) _hoverEvents = Array.Empty<PhaseItem>();
         _hovered = hovered;
         if (hovered && _autoExpandKey != null) _autoExpandEntered = true;
         if (!hovered)
@@ -840,6 +877,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
         _demoPrivacy = false;
         _demoWholeDuration = false;
         _pinned = false;
+        _hoverEvents = Array.Empty<PhaseItem>();
         if (_active) Evaluate();
         else
         {

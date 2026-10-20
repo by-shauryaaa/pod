@@ -378,6 +378,13 @@ static class CalendarTests
         Check(open.AlsoText == "Also: 5:35pm Database Systems Lab" && open.ShowJoin && open.ShowMore, "also row and actions");
         Check(open.MeetingText == "meet.google.com/abc-pqr-xyz" && open.Location == "Lab 204", "detail rows");
 
+        var third = Timed("third", s + TimeSpan.FromMinutes(7), TimeSpan.FromHours(1), title: "Third event");
+        var multiple = result with { Others = new[] { new PhaseItem(other, CalendarPhase.Upcoming), new PhaseItem(third, CalendarPhase.Upcoming) } };
+        var expandedMultiple = CalendarPresenter.Build(new PresenterInput(multiple, s - TimeSpan.FromMinutes(5), Ist, Us,
+            CardLayout.Expanded, false, _ => calendar))!;
+        Check(expandedMultiple.PhaseText == "in 5 min +2" && expandedMultiple.AlsoText == "Also: 5:35pm Database Systems Lab\nAlso: 5:37pm Third event",
+            "expanded overlap text includes every event counted by the normal card");
+
         var busy = Build(true);
         Check(busy.Title == "Busy" && busy.HeaderCalendar == "Busy" && !busy.ShowChip && !busy.ShowSwatch, "privacy hides title and calendar");
         Check(busy.Location == null && busy.Description == null && busy.MeetingText == null && busy.AttendeeCount == 0 && busy.AlsoText == null, "privacy hides details");

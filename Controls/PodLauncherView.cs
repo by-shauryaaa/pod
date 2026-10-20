@@ -12,8 +12,6 @@ public sealed class PodLauncherView : Border
     private readonly ScrollViewer _scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
         VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false };
     private readonly StackPanel _frame = new();
-    private readonly StackPanel _navigation = new() { Orientation = Orientation.Horizontal, Height = 24 };
-    private readonly Button _back;
     private readonly Border _accessSurface = new() { CornerRadius = PodVisualSpec.CardCorners };
     private readonly ScrollViewer _accessScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
@@ -22,20 +20,16 @@ public sealed class PodLauncherView : Border
     private string[] _catalogueIds = Array.Empty<string>();
 
     public event Action<string>? ModuleSelected;
-    public event Action? BackRequested;
-    public event Action? CloseRequested;
     public bool IsExpanded { get; private set; }
     public bool HasTooltipOpen { get; private set; }
     public FrameworkElement? AccessView => _accessView;
 
     public PodLauncherView()
     {
-        Background = Brushes.Black;
+        // The main window owns the single black shell. This is its interchangeable content.
+        Background = Brushes.Transparent;
         CornerRadius = PodVisualSpec.ShellCorners;
         Padding = new Thickness(3);
-        _back = NavButton("‹", "All modules", () => BackRequested?.Invoke());
-        _navigation.Children.Add(_back);
-        _navigation.Children.Add(NavButton("×", "Close modules", () => CloseRequested?.Invoke()));
         _scroll.Content = _row;
         var catalogue = new DockPanel();
         var previous = NavButton("‹", "Previous modules", () => _scroll.ScrollToHorizontalOffset(_scroll.HorizontalOffset - 43));
@@ -49,7 +43,6 @@ public sealed class PodLauncherView : Border
         catalogue.Children.Add(_scroll);
         Catalogue = catalogue;
         _accessSurface.Child = _accessScroll;
-        _frame.Children.Add(_navigation);
         _frame.Children.Add(catalogue);
         _frame.Children.Add(_accessSurface);
         Child = _frame;
@@ -84,11 +77,11 @@ public sealed class PodLauncherView : Border
 
     public void ShowCatalogue(IReadOnlyList<IPodCardModule> modules, double maxWidth)
     {
+        Height = double.NaN;
         _selectedId = null;
         _accessView = null;
         _accessScroll.Content = null;
         IsExpanded = false;
-        _navigation.Visibility = Visibility.Collapsed;
         _accessSurface.Visibility = Visibility.Collapsed;
         Catalogue.Visibility = Visibility.Visible;
         double idealWidth = 6 + 40 * modules.Count + 3 * Math.Max(0, modules.Count - 1);
@@ -136,9 +129,9 @@ public sealed class PodLauncherView : Border
 
     public void ShowModule(IPodCardModule module, bool expanded, double maxWidth, double maxHeight)
     {
+        Height = double.NaN;
         IsExpanded = expanded;
         Catalogue.Visibility = Visibility.Collapsed;
-        _navigation.Visibility = Visibility.Visible;
         _accessSurface.Visibility = Visibility.Visible;
         Width = Math.Min(PodVisualSpec.GetNormalShellWidth(module.NormalSize), maxWidth);
         _accessSurface.Background = new SolidColorBrush((module as IPodModuleAccess)?.LauncherColor ?? Color.FromRgb(237, 237, 237));
@@ -152,7 +145,7 @@ public sealed class PodLauncherView : Border
         else if (_accessView is ModuleAccessView fallback)
             fallback.Apply(MaterialSymbols.Today, module.Name, "Open module settings", module.Description, expanded,
                 ("Settings", () => MainWindow.Instance?.OpenSettingsWindow("modules")));
-        _accessScroll.MaxHeight = Math.Max(40, maxHeight - 30);
+        _accessScroll.MaxHeight = Math.Max(40, maxHeight - 6);
         _accessView.Measure(new Size(Math.Max(1, Width - 6), double.PositiveInfinity));
         _accessSurface.Height = expanded ? double.NaN : 40;
         _accessScroll.VerticalScrollBarVisibility = expanded ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;

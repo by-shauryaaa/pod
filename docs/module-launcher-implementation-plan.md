@@ -1,6 +1,6 @@
 # Pod corner launcher: implementation plan
 
-Date: 2026-10-14 (Asia/Calcutta). Status: implemented in the working tree.
+Date: 2026-10-16 (Asia/Calcutta). Status: implemented in the working tree; corrected to transform the main pod in place.
 
 ## Intended experience
 
@@ -22,13 +22,13 @@ Both bottom corners are implemented, with only the nearest corner changing shape
 
 ## Interaction specification
 
-1. **Existing view.** Leave the current notification/activity cards and all automatic visibility rules unchanged. The drawer is an additional access surface, not a replacement for activity handling.
+1. **Existing view.** Leave notification/activity presentations and automatic visibility rules unchanged. Browsing temporarily replaces their visuals in the main pod; notifications and services keep updating in the background.
 2. **Corner reveal.** Entering a lower-corner proximity zone animates only that shell corner from 23 to 6. Keep both top corners and the other bottom corner at 23. Preserve the inner cards' existing 20 radius. The revealed black wedge is the launcher cue; add an “All modules” tooltip and automation name.
-3. **All modules.** Clicking the cue opens a strip containing one 40 × 40 mini per enabled card module, in registry order. Include active and inactive modules, without duplicate entries. Minis use each module's identity and surface colour. Hovering a drawer mini shows its name; it does not expand before selection. Use an auxiliary drawer surface positioned below the current pod so its notification cards remain intact.
-4. **Temporary selection.** Clicking a mini opens that module's normal access view temporarily in the drawer surface. This view is separate from its automatic notification card and does not make the module active. Opening a mini does not invoke the module's existing notification-card click action, launch an app, start a timer or toggle a pin.
+3. **All modules.** Clicking the cue transforms the main pod into a strip containing one 40 × 40 mini per enabled card module, in registry order. Include active and inactive modules, without duplicate entries. Minis use each module's identity and surface colour. Hovering a mini shows its name; it does not expand before selection. There is one black shell at the original pod position, with no additional capsule below it.
+4. **Temporary selection.** Clicking a mini replaces the strip with that module's normal access view in the same shell. This view is separate from its automatic notification presentation and does not make the module active. Opening a mini does not invoke the module's existing notification-card click action, launch an app, start a timer or toggle a pin. The shell remains 46 high, without a navigation row; expanded content overflows below it like regular cards.
 5. **Controls.** After the selection morph settles, hovering the selected access view reveals its controls, following the existing 180/300-ms hover timing. Reset the hover delay after selection so a stationary pointer cannot turn the selection click into an immediate expansion during the morph. Actions in this access view remain explicit module actions.
-6. **Dismissal.** Clicking the launcher again toggles the drawer closed. Leaving the complete pod/drawer interaction area for 300 ms closes the drawer or temporary selection. Re-entry cancels dismissal. Context menus, tooltips and module-owned transient UI suspend dismissal while in use. Dismissal removes only access UI; the existing pod continues to reflect current notifications throughout.
-7. **Urgent activity.** An approval always remains expanded and accessible. If it arrives while browsing modules, dismiss access UI and let the existing approval path handle it immediately. A drawer opened during an approval stays below the full visible approval footprint. Do not shrink, cover or reposition the approval to make room.
+6. **Dismissal.** Clicking the corner on a selected card returns to minis; clicking it on the mini strip closes browsing. Leaving the visible pod for 300 ms also closes browsing. Re-entry cancels dismissal. Context menus, tooltips and module-owned transient UI suspend dismissal while in use. Dismissal restores the latest automatic notification presentation and visibility.
+7. **Urgent activity.** An approval always remains expanded and accessible. If it arrives while browsing modules, dismiss access UI and let the existing approval path handle it immediately. Browsing cannot open while a pointer-critical approval is pending. Do not shrink, cover or reposition the approval to make room.
 
 Proposed tuning values: a roughly 20-DIP zone at each lower shell corner, a short 100-ms reveal delay, a 150-ms radius animation, existing 180/300-ms card hover delays and the existing 300-ms card morph. These are implementation defaults to tune in the live app, not measurements from the sketch. Keep the active corner latched during a click/morph so geometry changes cannot change the target mid-gesture.
 
@@ -36,7 +36,7 @@ The proximity zone is inside the visible pod. Transparent desktop space outside 
 
 ## What the current code already provides
 
-- `Modules/ModuleRegistry.cs` registers Antigravity and Calendar, with `IsEnabled`, stable IDs and normal width presets. **Pomodoro is not implemented in this checkout.** The launcher should support its future registration without special casing it.
+- `Modules/ModuleRegistry.cs` registers Antigravity, Calendar, Pomodoro and Downloads, with `IsEnabled`, stable IDs and normal width presets. The launcher supports new card modules without special casing them.
 - `Modules/PodCardModule.cs` defines automatic Hidden/Mini/Normal/Expanded presentations and module lifecycle hooks.
 - `Controls/PodCardHost.cs` handles the two content layers, colour/size morphs, content refresh and hover delays.
 - `Controls/PodVisualSpec.cs` defines the 46-high shell, shell radius 23, inner radius 20, mini size 40, inset 3 and gap 3.
@@ -78,9 +78,9 @@ Use the existing outer capsule and shared mini geometry for the strip. Width for
 
 ### 4. Integrate window layout and input
 
-Update `MainWindow.xaml` and `.xaml.cs` to host the corner affordance and position the drawer separately from notification cards. Leave notification `ComputeOffsets`, presentation gating and automatic hide/show decisions intact. Account for drawer bounds when sizing the transparent host and native hit testing. Explicit tray access may show a temporary drawer; closing it returns the window to whatever visibility its existing notification logic requires.
+Use the existing main shell for both automatic cards and manual browsing. Hide automatic card visuals and input during browsing while retaining their presentations, morphs and services. Animate the shared shell width and access height over 300 ms, centred at the existing pod position and clamped to the work area. Explicit tray access may show this same shell temporarily; closing it restores the latest automatic visibility.
 
-The pointer interaction area is the union of the visible shell, overflowing expanded cards and any auxiliary strip. Crossing from a corner into a mini or an expanded action must not trigger collapse. Keep all other transparent window space click-through.
+The pointer interaction area is the visible shell and its currently displayed overflowing content. Hidden automatic cards do not intercept input during browsing. Crossing from a corner into a mini or an expanded action must not trigger collapse. Keep all other transparent window space click-through.
 
 Use dedicated button routing for corner and mini activation. Prevent their mouse gestures from entering the pod drag handler or falling through to the first visible module's `OnCardClicked`. Preserve drag from ordinary pod backgrounds and stop reveal/hover timers during actual dragging. Handle lost capture, closure and settings changes by clearing stale interaction state.
 
@@ -115,10 +115,10 @@ Implementation checks: `dotnet build AgyPet.csproj`, the default `Tests/Approval
 
 Implemented entry points: `MainWindow.Launcher.cs` integrates corner animation, drawer bounds, input, dismissal and Settings subscriptions; `State/PodLauncherController.cs` holds independent access state; `Controls/PodLauncherView.cs` renders the mini catalogue and access surface; `Modules/PodModuleAccess.cs` defines the manual-access contract. Calendar implements access separately in `Modules/Calendar/CalendarModule.Access.cs`.
 
-Implementation details: notification cards remain in place with the drawer below their full visible footprint. Drawer transitions fade over 300 ms; corner radii animate over 150 ms. A selected view waits for its selection animation before arming the hover delay. Explicit tray opening gives the pointer up to two seconds to reach the pod before normal 300-ms dismissal applies. Overflow minis use previous/next controls and a horizontal scroll extent. Mouse input and automation labels are supported; keyboard navigation is not added to the nonactivating window.
+Implementation details: automatic cards, enabled minis and selected access content alternate inside one main shell. Width, access height and content fade transition over 300 ms; corner radii animate over 150 ms. A selected view waits for its selection animation before arming the hover delay. Explicit tray opening gives the pointer up to two seconds to reach the pod before normal 300-ms dismissal applies. Overflow minis use previous/next controls and a horizontal scroll extent. Mouse input and automation labels are supported; keyboard navigation is not added to the nonactivating window.
 
 ## Scope and remaining decisions
 
 This feature adds a drawer of all enabled modules and temporary access views, with an extension path for Pomodoro. Settings enablement and notification activity are independent. Existing activity detection, notification card presentation and automatic visibility are explicitly outside the change.
 
-Both corners, the separate drawer placement and the documented dismissal timing are implemented defaults. The all-inactive fallback proposal is withdrawn to respect the instruction to preserve current pod behaviour. No new persistent pin setting or per-module “always show” setting is introduced. Pomodoro remains a separate module feature.
+Both corners, the shared-shell transformation and the documented dismissal timing are implemented defaults. The all-inactive fallback proposal is withdrawn to respect the instruction to preserve current pod behaviour. No new persistent pin setting or per-module “always show” setting is introduced. Pomodoro and Downloads register through the same module-access contract.

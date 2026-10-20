@@ -132,7 +132,10 @@
                 <TextBlock x:Name="DescriptionText" Style="{StaticResource PodBodyTextStyle}" TextWrapping="Wrap" MaxHeight="52" />
             </Border>
 
-            <TextBlock x:Name="AlsoText" Style="{StaticResource PodBodyTextStyle}" Margin="{x:Static controls:PodVisualSpec.SectionTopMargin}" />
+            <ScrollViewer x:Name="AdditionalEventsScroll" MaxHeight="130" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled" Margin="{x:Static controls:PodVisualSpec.SectionTopMargin}">
+                <TextBlock x:Name="AlsoText" Style="{StaticResource PodBodyTextStyle}" TextWrapping="Wrap" />
+            </ScrollViewer>
             <TextBlock x:Name="StatusText" Style="{StaticResource PodBodyTextStyle}" Margin="{x:Static controls:PodVisualSpec.SectionTopMargin}" />
 
             <Grid x:Name="ActionsRow" Height="{x:Static controls:PodVisualSpec.ButtonHeight}" Margin="{x:Static controls:PodVisualSpec.SectionTopMargin}">
