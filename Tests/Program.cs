@@ -41,6 +41,7 @@ static partial class Program
         if (args.Contains("--settings-memory")) { RunSettingsMemoryTest(); return; }
         if (args.Contains("--ui-host")) { RunUiHostTest(); return; }
         if (args.Contains("--ui-calendar")) { RunUiCalendarTest(); return; }
+        if (args.Contains("--ui-calendar-overlap")) { RunUiCalendarOverlapTest(); return; }
         if (args.Contains("--ui-pomodoro")) { RunUiPomodoroTest(); return; }
         if (args.Contains("--ui-downloads")) { RunUiDownloadsTest(); return; }
         if (args.Contains("--ui-music")) { RunUiMusicTest(); return; }

@@ -379,7 +379,7 @@ Ranking:
 6. All-day
 7. Long event in Mini form
 
-Ties are broken by: has a meeting link → accepted over tentative → calendar order → title. The normal card shows the top item, with `+N` in row 1. The expanded card adds an "Also:" row. The selection is frozen while hovered.
+Ties are broken by: has a meeting link → accepted over tentative → calendar order → title. The normal card shows the top item, with `+N` in row 1. The expanded card lists every additional event with its time and title. Titles wrap; the list scrolls after 130 DIP instead of replacing remaining events with another count. While hovered, keep the advertised selection and events readable even if a notification phase expires. Re-resolve current event data on each update, removing cancelled, moved, declined or ended items. Leaving hover resumes the normal phase/visibility rules. Privacy hides all additional titles.
 
 ### 6.7 Cancellation and changes
 If a sync shows the displayed event cancelled, declined, moved out of the window or deleted: the card cross-fades to the next selection, or to Hidden (and the pod hides if nothing else is visible). The pending toast is cancelled, and a delivered toast is removed. The pre-reminder refresh (§5.4) catches most last-minute changes.

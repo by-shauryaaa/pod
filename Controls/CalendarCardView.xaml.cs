@@ -70,6 +70,7 @@ public partial class CalendarCardView : UserControl
         DescriptionBox.Visibility = string.IsNullOrEmpty(vm.Description) ? Visibility.Collapsed : Visibility.Visible;
         DescriptionText.Text = vm.Description ?? "";
         SetText(AlsoText, vm.AlsoText);
+        AdditionalEventsScroll.Visibility = string.IsNullOrEmpty(vm.AlsoText) ? Visibility.Collapsed : Visibility.Visible;
         SetText(StatusText, vm.StatusText);
 
         // Actions: equal halves when both are present, full width when alone.
@@ -86,7 +87,7 @@ public partial class CalendarCardView : UserControl
         JoinLabel.Text = MeasureLabel("Join Now") + ButtonPadding <= joinWidth ? "Join Now" : "Join";
 
         // Tooltips reveal full text, except in privacy mode.
-        foreach (var tb in new[] { NormalTitle, ExpandedTitle, NormalChipText, HeaderCalendar, LocationText, AttendeesText, MeetingText, ZoneText, AlsoText })
+        foreach (var tb in new[] { NormalTitle, ExpandedTitle, NormalChipText, HeaderCalendar, LocationText, AttendeesText, MeetingText, ZoneText })
         {
             ToolTipService.SetIsEnabled(tb, vm.AllowTooltips);
             if (tb != NormalTitle && tb != ExpandedTitle) tb.ToolTip = vm.AllowTooltips && !string.IsNullOrEmpty(tb.Text) ? tb.Text : null;

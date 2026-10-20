@@ -98,9 +98,12 @@ public static class CalendarPresenter
         string? also = null;
         if (!privacy && others > 0)
         {
-            var next = input.Result.Others[0];
-            string when = next.Event.IsAllDay ? "All day" : TimeFormatter.FormatTime(next.Event.StartUtc, input.Zone, input.Culture);
-            also = $"Also: {when} {next.Event.Title}" + (others > 1 ? $" +{others - 1} more" : "");
+            also = string.Join("\n", input.Result.Others.Select(next =>
+            {
+                string when = next.Event.IsBirthday ? "Birthday" : next.Event.IsAllDay ? "All day"
+                    : TimeFormatter.FormatTime(next.Event.StartUtc, input.Zone, input.Culture);
+                return $"Also: {when} {next.Event.Title}";
+            }));
         }
 
         bool trimmedContent = e.Description != null || e.AttendeeCount > 2;
