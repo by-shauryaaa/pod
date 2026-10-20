@@ -131,6 +131,20 @@ static partial class Program
         Check(AgyPet.Modules.ModuleRegistry.Modules.Count > 0, "Modules registered");
         Check(AgyPet.Modules.ModuleRegistry.Modules[0].Id == "antigravity", "Antigravity module present");
 
+        // The Antigravity card goes idle after sitting at Ready, and wakes when work starts.
+        bool oldAgy = settings.EnableAntigravity;
+        settings.EnableAntigravity = true;
+        var agy = AgyPet.Modules.ModuleRegistry.Modules[0] as AgyPet.Modules.IPodCardModule;
+        var pet = PetStateManager.Instance;
+        pet.ResetToReady();
+        Check(!pet.IsIdle && agy!.Presentation.Visibility != AgyPet.Modules.CardVisibility.Hidden, "Antigravity stays visible right after Ready");
+        pet.GoIdleNow();
+        Check(pet.IsIdle && agy!.Presentation.Visibility == AgyPet.Modules.CardVisibility.Hidden, "Antigravity hides once idle");
+        pet.CurrentState = PetState.Working;
+        Check(!pet.IsIdle && agy!.Presentation.Visibility != AgyPet.Modules.CardVisibility.Hidden, "Antigravity wakes when work starts");
+        pet.ResetToReady();
+        settings.EnableAntigravity = oldAgy;
+
         // Test change notifications and atomic save with unknown keys preservation
         bool notified = false;
         double notifiedVal = 0.0;

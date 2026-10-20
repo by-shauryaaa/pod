@@ -37,6 +37,7 @@ public class DemoPresetProvider
             _manager.IsDemoMode = true;
             _manager.SetApprovalDemoState(false);
             _manager.CurrentState = PetState.Ready;
+            _manager.ArmIdleTimer();
             _manager.CurrentTitle = "Ready";
             _manager.CurrentProject = "pod";
             _manager.CurrentChatName = "UI Redesign";

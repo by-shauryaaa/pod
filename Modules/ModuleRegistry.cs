@@ -85,6 +85,8 @@ public class AntigravityModule : IPodCardModule, IPodModuleAccess
             if (!IsEnabled) return CardPresentation.Hidden;
             var state = PetStateManager.Instance;
             var current = state.CurrentState;
+            // After a task settles back to Ready, the card stays briefly then goes idle until work resumes.
+            if (current == PetState.Ready && state.IsIdle) return CardPresentation.Hidden;
             bool expanded = state.IsExpanded;
             var visibility = current switch
             {
