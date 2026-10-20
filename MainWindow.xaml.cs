@@ -375,12 +375,7 @@ public partial class MainWindow : Window
 
     public void SnapToPreset(string preset)
     {
-        var pt = new POINT { X = (int)(_currentPillCenterX), Y = (int)Top };
-        IntPtr hMon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
-        var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        Rect workArea = GetMonitorInfo(hMon, ref mi)
-            ? new Rect(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right - mi.rcWork.Left, mi.rcWork.Bottom - mi.rcWork.Top)
-            : SystemParameters.WorkArea;
+        Rect workArea = WorkAreaAt(new Point(_currentPillCenterX, Top));
         _workArea = workArea;
 
         double pillHalfWidth = CurrentShellHalfWidth();
@@ -394,7 +389,8 @@ public partial class MainWindow : Window
         }
         else if (preset == "Top right")
         {
-            _currentPillCenterX = workArea.Right - 16.0 - pillHalfWidth;
+            // Flush with the right edge; ClampCenter keeps it there as the shell resizes.
+            _currentPillCenterX = workArea.Right - pillHalfWidth;
         }
 
         ClampPillPosition(workArea);
@@ -459,7 +455,7 @@ public partial class MainWindow : Window
             ? PodVisualSpec.GetCardWidth(presentation.Visibility, c.Module.NormalSize)
             : c.Applied.Visibility == CardVisibility.Hidden ? 0.0 : c.TargetWidth);
         double left = _currentPillCenterX + _anchorRelX - PodVisualSpec.CardInsetX - offsets[_anchorIndex];
-        return left >= _workArea.Left + EdgeMargin - 0.5 && left + shellWidth <= _workArea.Right - EdgeMargin + 0.5;
+        return left >= _workArea.Left + EdgeMargin - 0.5 && left + shellWidth <= _workArea.Right - RightMargin + 0.5;
     }
 
     // Card offsets from the shell's inner left edge; gaps fade in with each card's width.
@@ -482,9 +478,12 @@ public partial class MainWindow : Window
     private double ClampCenter(double center, double shellWidth)
     {
         double min = _workArea.Left + EdgeMargin + shellWidth / 2.0;
-        double max = _workArea.Right - EdgeMargin - shellWidth / 2.0;
+        double max = _workArea.Right - RightMargin - shellWidth / 2.0;
         return min > max ? _workArea.Left + _workArea.Width / 2.0 : Math.Clamp(center, min, max);
     }
+
+    // The Top right preset sits flush against the screen's right edge.
+    private static double RightMargin => SettingsService.Instance.PositionPreset == "Top right" ? 0.0 : EdgeMargin;
 
     private double CenteredLeft(double shellWidth) => ClampCenter(_currentPillCenterX, shellWidth) - shellWidth / 2.0;
 
@@ -594,7 +593,7 @@ public partial class MainWindow : Window
 
         _pressedCard = e.OriginalSource is DependencyObject source ? FindParent<PodCardHost>(source) : null;
         _isDragging = true;
-        _dragStartMousePos = PointToScreen(e.GetPosition(this));
+        _dragStartMousePos = ScreenPointDips(e.GetPosition(this));
         _dragStartPillCenterX = _currentPillCenterX;
         _hasMovedBeyondThreshold = false;
         PodHost.CaptureMouse();
@@ -606,7 +605,7 @@ public partial class MainWindow : Window
         if (!_isDragging) return;
         if (!SettingsService.Instance.AllowDragging) return;
 
-        Point currentMouse = PointToScreen(e.GetPosition(this));
+        Point currentMouse = ScreenPointDips(e.GetPosition(this));
         double deltaX = currentMouse.X - _dragStartMousePos.X;
         double deltaY = currentMouse.Y - _dragStartMousePos.Y;
 
@@ -622,12 +621,7 @@ public partial class MainWindow : Window
         double targetCenterX = _dragStartPillCenterX + deltaX;
 
         // Determine current monitor under cursor
-        var pt = new POINT { X = (int)currentMouse.X, Y = (int)currentMouse.Y };
-        IntPtr hMon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
-        var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        Rect workArea = GetMonitorInfo(hMon, ref mi)
-            ? new Rect(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right - mi.rcWork.Left, mi.rcWork.Bottom - mi.rcWork.Top)
-            : SystemParameters.WorkArea;
+        Rect workArea = WorkAreaAt(currentMouse);
         _workArea = workArea;
 
         // Magnetic center: ease to exact monitor center within 24px
@@ -686,17 +680,32 @@ public partial class MainWindow : Window
     private void ClampPillPosition(Rect workArea)
     {
         double pillHalfWidth = CurrentShellHalfWidth();
-        _currentPillCenterX = Math.Clamp(_currentPillCenterX, workArea.Left + EdgeMargin + pillHalfWidth, workArea.Right - EdgeMargin - pillHalfWidth);
+        _currentPillCenterX = Math.Clamp(_currentPillCenterX, workArea.Left + EdgeMargin + pillHalfWidth, workArea.Right - RightMargin - pillHalfWidth);
     }
 
-    private Rect GetCurrentWorkArea()
+    private Rect GetCurrentWorkArea() => WorkAreaAt(new Point(_currentPillCenterX, Top + 10));
+
+    // Win32 monitor rects are physical pixels; the pod is laid out in WPF units (DIPs).
+    // Mixing them pushed presets right (and "Top right" off-screen) whenever display scaling was above 100%.
+    private Rect WorkAreaAt(Point dips)
     {
-        var pt = new POINT { X = (int)_currentPillCenterX, Y = (int)(Top + 10) };
+        var target = PresentationSource.FromVisual(this)?.CompositionTarget;
+        if (target == null) return SystemParameters.WorkArea;
+        Point device = target.TransformToDevice.Transform(dips);
+        var pt = new POINT { X = (int)Math.Round(device.X), Y = (int)Math.Round(device.Y) };
         IntPtr hMon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
         var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        return GetMonitorInfo(hMon, ref mi)
-            ? new Rect(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right - mi.rcWork.Left, mi.rcWork.Bottom - mi.rcWork.Top)
-            : SystemParameters.WorkArea;
+        if (!GetMonitorInfo(hMon, ref mi)) return SystemParameters.WorkArea;
+        var fromDevice = target.TransformFromDevice;
+        return new Rect(fromDevice.Transform(new Point(mi.rcWork.Left, mi.rcWork.Top)),
+            fromDevice.Transform(new Point(mi.rcWork.Right, mi.rcWork.Bottom)));
+    }
+
+    private Point ScreenPointDips(Point local)
+    {
+        Point device = PointToScreen(local);
+        var target = PresentationSource.FromVisual(this)?.CompositionTarget;
+        return target == null ? device : target.TransformFromDevice.Transform(device);
     }
 
     private void SavePillPosition()
