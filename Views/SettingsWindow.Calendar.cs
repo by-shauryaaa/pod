@@ -439,7 +439,7 @@ public partial class SettingsWindow
         {
             Title = "Import Google OAuth client",
             Filter = "Google client file (*.json)|*.json",
-            InitialDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")
+            InitialDirectory = AgyPet.Native.KnownFolders.Downloads
         };
         if (dialog.ShowDialog(this) != true) return;
         string json;

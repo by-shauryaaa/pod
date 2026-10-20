@@ -40,6 +40,7 @@ public class AppConfigData
 
     // Pomodoro module
     public PomodoroSettings Pomodoro { get; set; } = new();
+    public DownloadsSettings Downloads { get; set; } = new();
 
     // Preserve unknown keys from older or newer versions
     [JsonExtensionData]
@@ -82,7 +83,7 @@ public static class PetConfig
             {
                 string json = File.ReadAllText(path);
                 var data = JsonSerializer.Deserialize<AppConfigData>(json);
-                if (data != null) return data;
+                if (data != null) { data.Downloads ??= new(); return data; }
             }
         }
         catch

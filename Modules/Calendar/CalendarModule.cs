@@ -150,7 +150,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
     public string? ClientId => OAuthClientStore.Load(Services.Secrets)?.ClientId;
 
     private static CalendarSettings Settings => SettingsService.Instance.Calendar;
-    private bool Privacy => Settings.PrivacyMode || _demoPrivacy;
+    private bool Privacy => PodPrivacy.IsOn || _demoPrivacy;
 
     #region Lifecycle
 

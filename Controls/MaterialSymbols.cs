@@ -7,6 +7,9 @@ namespace AgyPet.Controls;
 // Viewbox 0 -960 960 960; draw with Stretch="Uniform". F1 = SVG's nonzero fill rule.
 public static class MaterialSymbols
 {
+    // Locally drawn 24-DIP download glyphs, matching the outlined icon family.
+    public static Geometry Download { get; } = Create("M11 3H13V12.6L16.6 9L18 10.4L12 16.4L6 10.4L7.4 9L11 12.6ZM4 17H6V20H18V17H20V22H4Z");
+    public static Geometry DownloadDone { get; } = Create("M5 9L6.4 7.6L10 11.2L17.6 3.6L19 5L10 14ZM4 17H6V20H18V17H20V22H4Z");
     // Existing bundled Antigravity mark, also used by PillContentView.
     public static Geometry Antigravity { get; } = Create("M89.754 92.75c4.667 3.5 11.667 1.167 5.25-5.25-19.25-18.667-15.167-70-39.083-70-23.917 0-19.834 51.333-39.084 70-7 7 .584 8.75 5.25 5.25C40.171 80.5 39.004 58.917 55.921 58.917c16.916 0 15.75 21.583 33.833 33.833Z");
     public static Geometry EventUpcoming { get; } = Create("F1 M600-80v-80h160v-400H200v160h-80v-320q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H600ZM320 0l-56-56 103-104H40v-80h327L264-344l56-56 200 200L320 0ZM200-640h560v-80H200v80Zm0 0v-80 80Z");

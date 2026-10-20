@@ -180,7 +180,8 @@ public partial class MainWindow : Window
         foreach (var module in ModuleRegistry.Modules.OfType<IPodCardModule>())
         {
             var card = new PodCardHost(module, () => _demoTimer?.IsEnabled != true && !_isDragging
-                && !_launcher.IsOpen && _launcher.Corner == PodLauncherCorner.None && _pendingCorner == PodLauncherCorner.None);
+                && !_launcher.IsOpen && _launcher.Corner == PodLauncherCorner.None && _pendingCorner == PodLauncherCorner.None,
+                () => _demoTimer?.IsEnabled != true && !_isDragging);
             card.Gate = MayApplyPresentation;
             card.MorphStarted += (s, e) => OnCardMorphStarted();
             card.AppliedChanged += (s, e) => OnCardCriticalChanged((PodCardHost)s!);

@@ -19,6 +19,7 @@ public sealed class PodCardHost : Border
     private FrameworkElement _active;
     private FrameworkElement _incoming;
     private readonly Func<bool> _canHover;
+    private readonly Func<bool> _canCollapseHover;
     private readonly DispatcherTimer _hoverExpandTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
     private readonly DispatcherTimer _hoverCollapseTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private bool _isHovering;
@@ -42,10 +43,11 @@ public sealed class PodCardHost : Border
     public event EventHandler? MorphStarted;
     public event EventHandler? AppliedChanged;
 
-    public PodCardHost(IPodCardModule module, Func<bool> canHover)
+    public PodCardHost(IPodCardModule module, Func<bool> canHover, Func<bool>? canCollapseHover = null)
     {
         Module = module;
         _canHover = canHover;
+        _canCollapseHover = canCollapseHover ?? canHover;
 
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Top;
@@ -73,7 +75,7 @@ public sealed class PodCardHost : Border
         _hoverCollapseTimer.Tick += (s, e) =>
         {
             _hoverCollapseTimer.Stop();
-            if (!_isHovering && _canHover()) Module.SetHovered(false);
+            if (!_isHovering && _canCollapseHover()) Module.SetHovered(false);
         };
 
         module.PresentationChanged += (s, e) =>
@@ -225,7 +227,7 @@ public sealed class PodCardHost : Border
         base.OnMouseLeave(e);
         _isHovering = false;
         _hoverExpandTimer.Stop();
-        if (_canHover()) _hoverCollapseTimer.Start();
+        if (_canCollapseHover()) _hoverCollapseTimer.Start();
     }
 
     public bool IsHovering => _isHovering;
