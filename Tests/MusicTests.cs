@@ -1,0 +1,565 @@
+using System;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using AgyPet.Modules.Music;
+using MediaTimeline = AgyPet.Modules.Music.MediaTimeline;
+
+static class MusicTests
+{
+    private static void Check(bool value, string message) { if (!value) throw new Exception("Music: " + message); }
+    public static void Run()
+    {
+        Models(); Positions(); Paused(); Transitions(); Selection(); AppNames(); AppMatching(); Palette(); ArtLoader(); Module(); ModuleControls(); RunDispatcher(ModuleArt);
+        Console.WriteLine("Music: text cleaning, track identity, timeline, tracker (positions, pause grace, transitions, session choice), app matching, palette, album art loader, module and controls tests passed.");
+    }
+
+    private static readonly DateTimeOffset W0 = new(2026, 10, 21, 12, 0, 0, TimeSpan.Zero);
+    private static TimeSpan S(double seconds) => TimeSpan.FromSeconds(seconds);
+    private static DateTimeOffset Wall(TimeSpan now) => W0 + now;
+
+    // A session snapshot whose timeline was reported at wall time `reported` (default: the start).
+    private static MediaSessionSnapshot Snap(string id, string title, MediaPlaybackState state = MediaPlaybackState.Playing,
+        double position = 0, double duration = 200, double reported = 0, string app = "Spotify.exe", bool seek = true) =>
+        new(id, app, MediaTrack.Create(title, "Artist", "Album"), state, MediaKind.Music, 1.0,
+            duration > 0 ? new MediaTimeline(TimeSpan.Zero, S(duration), S(position), W0 + S(reported)) : MediaTimeline.Unknown with { LastUpdated = W0 + S(reported) },
+            new MediaControls(true, true, true, seek));
+
+    private static NowPlayingState Up(NowPlayingTracker tracker, double now, params MediaSessionSnapshot[] sessions) =>
+        tracker.Update(sessions, sessions.FirstOrDefault()?.SessionId, S(now), Wall(S(now)));
+
+    private static bool Near(TimeSpan actual, double seconds) => Math.Abs(actual.TotalSeconds - seconds) < 0.01;
+
+    private static void Positions()
+    {
+        var tracker = new NowPlayingTracker();
+        Check(tracker.Update(Array.Empty<MediaSessionSnapshot>(), null, S(0), W0).Form == NowPlayingForm.Hidden && tracker.NextTick(S(0)) == null, "nothing playing: hidden, no timer");
+        var state = Up(tracker, 0, Snap("s1", "A", position: 10));
+        Check(state.Form == NowPlayingForm.Playing && state.Progress is { } p && Math.Abs(p - 0.05) < 0.001, "progress from the timeline");
+        Check(tracker.NextTick(S(0)) == S(1), "one-second tick while the arc moves");
+        Check(Near(tracker.Tick(S(5)).Position, 15), "position extrapolates while playing");
+
+        tracker = new NowPlayingTracker();
+        Check(Near(Up(tracker, 20, Snap("s1", "A", position: 10, reported: 0)).Position, 30), "a stale report is aged by wall time");
+        Check(Near(tracker.Tick(S(500)).Position, 200), "position clamps to the duration");
+
+        tracker = new NowPlayingTracker();
+        Up(tracker, 0, Snap("s1", "A", position: 10, seek: true));
+        state = Up(tracker, 5, Snap("s1", "A", duration: 0, reported: 5));
+        Check(state.Progress == null && !state.CanSeek, "a lost timeline hides the arc and disables seeking");
+        state = Up(tracker, 6, Snap("s1", "A", position: 16, reported: 6));
+        Check(state.Progress == null, "the arc stays hidden for the rest of the song once its timeline was lost");
+        state = Up(tracker, 7, Snap("s1", "B", position: 0, reported: 7));
+        Check(state.Progress != null && state.CanSeek, "the next song starts with a fresh timeline");
+
+        tracker = new NowPlayingTracker();
+        state = Up(tracker, 0, Snap("s1", "Live", duration: 0));
+        Check(state.Progress == null && !state.CanSeek && tracker.NextTick(S(0)) == null, "unknown duration: no arc, no seek, no tick");
+    }
+
+    private static void Paused()
+    {
+        var tracker = new NowPlayingTracker();
+        Up(tracker, 0, Snap("s1", "A", position: 10));
+        var state = Up(tracker, 10, Snap("s1", "A", MediaPlaybackState.Paused, position: 10, reported: 0));
+        Check(state.Form == NowPlayingForm.Paused && Near(state.Position, 20), "pause freezes the extrapolated position when the report is unchanged");
+        Check(Near(tracker.Tick(S(25)).Position, 20), "paused position does not move");
+        Check(tracker.NextTick(S(25)) == S(40), "next tick is the paused-hide deadline");
+        Check(tracker.Tick(S(40)).Form == NowPlayingForm.Hidden, "paused media hides after 30 s");
+        state = Up(tracker, 50, Snap("s1", "A", MediaPlaybackState.Playing, position: 10, reported: 0));
+        Check(state.Form == NowPlayingForm.Playing && Near(state.Position, 20), "resume continues from the frozen position");
+
+        tracker = new NowPlayingTracker();
+        Up(tracker, 0, Snap("s1", "A"));
+        Up(tracker, 1, Snap("s1", "A", MediaPlaybackState.Paused, reported: 1));
+        tracker.SetHovered(true, S(2));
+        Check(tracker.Tick(S(100)).Form == NowPlayingForm.Paused && tracker.NextTick(S(100)) == null, "hover holds paused media");
+        tracker.SetHovered(false, S(100));
+        Check(tracker.Tick(S(129)).Form == NowPlayingForm.Paused && tracker.Tick(S(130)).Form == NowPlayingForm.Hidden, "grace restarts after hover");
+
+        tracker = new NowPlayingTracker();
+        Check(Up(tracker, 100, Snap("s1", "A", MediaPlaybackState.Paused, reported: 0)).Form == NowPlayingForm.Hidden, "media paused long before it was first seen stays hidden");
+        Check(Up(tracker, 101, Snap("s2", "B", MediaPlaybackState.Paused, reported: 90)).SessionId == "s2" && tracker.NextTick(S(101)) == S(120), "recently paused media gets the rest of its grace");
+
+        tracker = new NowPlayingTracker { PausedHide = null };
+        Up(tracker, 0, Snap("s1", "A", MediaPlaybackState.Paused));
+        Check(tracker.Tick(S(3600)).Form == NowPlayingForm.Paused, "never hide keeps paused media");
+
+        tracker = new NowPlayingTracker();
+        Up(tracker, 0, Snap("s1", "A"));
+        Check(Up(tracker, 1, Snap("s1", "A", MediaPlaybackState.Changing)).Form == NowPlayingForm.Playing, "a short Changing keeps playing");
+        Check(tracker.Tick(S(3)).Form == NowPlayingForm.Paused, "a long Changing counts as paused");
+        Check(Up(tracker, 4, Snap("s1", "A", MediaPlaybackState.Stopped)).Form == NowPlayingForm.Hidden, "stopped hides at once");
+    }
+
+    private static void Transitions()
+    {
+        var tracker = new NowPlayingTracker();
+        Up(tracker, 0, Snap("s1", "A"));
+        var state = Up(tracker, 10, Snap("s1", "B", reported: 10));
+        Check(state.Form == NowPlayingForm.Playing && state.Track.Title == "A" && state.Progress == 1.0, "settling keeps the old song with a full arc");
+        Check(tracker.NextTick(S(10)) == S(10.25), "settle deadline");
+        Check(tracker.Tick(S(10.25)).Form == NowPlayingForm.Playing, "waits for the album art");
+        tracker.ArtReady("x", S(10.3));
+        state = tracker.ArtReady(Snap("s1", "B").TrackKey, S(10.3));
+        Check(state.Form == NowPlayingForm.Next && state.Track.Title == "A" && state.NextTrack?.Title == "B" && state.NextTrackKey != null, "split shows old and new");
+        Check(tracker.NextTick(S(10.3)) == S(11.6), "split lasts 1.3 s");
+        state = tracker.Tick(S(11.6));
+        Check(state.Form == NowPlayingForm.Playing && state.Track.Title == "B" && state.NextTrack == null && state.Progress < 0.02, "swap to the new song");
+
+        tracker = new NowPlayingTracker();
+        Up(tracker, 0, Snap("s1", "A"));
+        Up(tracker, 10, Snap("s1", "B", reported: 10));
+        Check(tracker.Tick(S(11.2)).Form == NowPlayingForm.Next, "art wait gives up after 1.2 s");
+
+        tracker = new NowPlayingTracker();
+        Up(tracker, 0, Snap("s1", "A"));
+        Check(Up(tracker, 5, Snap("s1", "") with { Track = MediaTrack.Empty }).Track.Title == "A" && tracker.NextTick(S(5)) == S(6), "an empty partial update keeps the song without starting a transition");
+        Up(tracker, 5.1, Snap("s1", "B")); tracker.ArtReady(Snap("s1", "B").TrackKey, S(5.2));
+        Check(tracker.Tick(S(5.35)).Form == NowPlayingForm.Next, "the full update then transitions");
+
+        tracker = new NowPlayingTracker();
+        Up(tracker, 0, Snap("s1", "A"));
+        Up(tracker, 10, Snap("s1", "B")); tracker.ArtReady(Snap("s1", "B").TrackKey, S(10.3));
+        Up(tracker, 10.5, Snap("s1", "C"));
+        Check(tracker.State.Form == NowPlayingForm.Playing && tracker.State.Track.Title == "A", "a change mid-split restarts the transition once");
+        tracker.ArtReady(Snap("s1", "C").TrackKey, S(10.8));
+        Check(tracker.State.Form == NowPlayingForm.Next && tracker.State.NextTrack?.Title == "C", "restarted split shows the latest song");
+        state = Up(tracker, 11, Snap("s1", "D"));
+        Check(state.Form == NowPlayingForm.Playing && state.Track.Title == "D", "a second mid-split change stops animating");
+
+        foreach (var (name, setup) in new (string, Action<NowPlayingTracker>)[]
+        {
+            ("hovered", t => t.SetHovered(true, S(1))),
+            ("transition setting off", t => t.ShowTransition = false),
+        })
+        {
+            tracker = new NowPlayingTracker();
+            Up(tracker, 0, Snap("s1", "A"));
+            setup(tracker);
+            Check(Up(tracker, 10, Snap("s1", "B")).Track.Title == "B", "no transition when " + name);
+        }
+        tracker = new NowPlayingTracker();
+        Up(tracker, 0, Snap("s1", "A", MediaPlaybackState.Paused));
+        Check(Up(tracker, 1, Snap("s1", "B", MediaPlaybackState.Paused)).Track.Title == "B", "no transition while paused");
+        tracker = new NowPlayingTracker();
+        Check(Up(tracker, 0, Snap("s1", "A")).Form == NowPlayingForm.Playing, "first appearance is not a transition");
+    }
+
+    private static void Selection()
+    {
+        var tracker = new NowPlayingTracker();
+        var one = Snap("s1", "One"); var two = Snap("s2", "Two", app: "Brave");
+        tracker.Update(new[] { one }, null, S(0), W0);
+        var state = tracker.Update(new[] { one, two }, "s2", S(5), Wall(S(5)));
+        Check(state.SessionId == "s2" && state.SessionCount == 2 && state.SessionIndex == 1, "Windows' current session when it is playing");
+        state = tracker.Update(new[] { one, two }, null, S(6), Wall(S(6)));
+        Check(state.SessionId == "s2", "else the most recently started");
+        state = tracker.CycleSession(S(7));
+        Check(state.SessionId == "s1", "cycling picks the next session");
+        state = tracker.Update(new[] { one, two }, "s2", S(8), Wall(S(8)));
+        Check(state.SessionId == "s1", "a manual pick sticks over Windows' choice");
+        state = tracker.Update(new[] { one with { State = MediaPlaybackState.Stopped }, two }, "s2", S(9), Wall(S(9)));
+        Check(state.SessionId == "s2" && state.SessionCount == 1, "the pick is released when its session stops");
+
+        tracker = new NowPlayingTracker();
+        tracker.Update(new[] { Snap("s1", "One", MediaPlaybackState.Paused) }, null, S(0), W0);
+        state = tracker.Update(new[] { Snap("s1", "One", MediaPlaybackState.Paused), Snap("s2", "Two", MediaPlaybackState.Paused, reported: 5) }, null, S(5), Wall(S(5)));
+        Check(state.SessionId == "s2" && state.Form == NowPlayingForm.Paused, "no current session: the latest paused");
+        Check(tracker.Tick(S(31)).SessionCount == 1, "sessions paused past the grace are not counted");
+
+        tracker = new NowPlayingTracker();
+        tracker.SetIgnored(new[] { "brave" });
+        Check(tracker.Update(new[] { Snap("s2", "Two", app: "Brave") }, "s2", S(0), W0).Form == NowPlayingForm.Hidden, "ignored apps are not shown");
+    }
+
+    private static void AppNames()
+    {
+        Check(AgyPet.Modules.Music.MusicModule.AppName("Spotify.exe") == "Spotify", "exe AUMID");
+        Check(MusicModule.AppName("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify") == "Spotify", "packaged AUMID");
+        Check(MusicModule.AppName("Brave") == "Brave" && MusicModule.AppName("chrome") == "Chrome", "browser AUMID");
+        Check(MusicModule.AppName("F0DC299D809B9700") == "Media" && MusicModule.AppName("") == "Media", "hashed or empty AUMID");
+    }
+
+    private static void Module()
+    {
+        var settings = AgyPet.Config.SettingsService.Instance;
+        settings.UpdateMusic(m => { m.Enabled = true; m.IgnoredApps = new(); m.PausedHideSeconds = 30; m.ShowTransition = true; });
+        var now = TimeSpan.Zero; var fake = new FakeMediaSource(); var activated = new List<string>();
+        var module = new MusicModule(new MusicServices { Clock = () => now, WallClock = () => Wall(now), UseSystemEvents = false,
+            CreateSource = _ => Task.FromResult<IMediaSource?>(fake), Activate = (app, _) => activated.Add(app),
+            ResolveAudioApp = (_, _) => null });
+        int changes = 0; module.PresentationChanged += (_, _) => changes++;
+        module.Start();
+        Check(module.Presentation.Visibility == AgyPet.Modules.CardVisibility.Hidden && module.Status == "No media playing", "hidden with no sessions");
+
+        fake.Sessions = new[] { Snap("s1", "Motorcycle Boy", position: 10) }; fake.CurrentSessionId = "s1"; fake.Raise();
+        var presentation = module.Presentation;
+        Check(presentation.Visibility == AgyPet.Modules.CardVisibility.Normal && module.IsTimerRunning && module.Status == "Spotify · Playing", "appears while playing");
+        now = S(3); changes = 0; module.Evaluate();
+        Check(changes == 1 && module.Presentation.ContentKey == presentation.ContentKey, "ticks refresh in place");
+        module.Evaluate();
+        Check(changes == 1, "no refresh without a visible change");
+
+        var view = (AgyPet.Controls.MusicCardView)module.CreateContentView(); module.ApplyContent(view);
+        Check(view.Title == "Motorcycle Boy" && view.Artist == "Artist" && view.Time.StartsWith("0:13 / 3:20"), "plain view text");
+
+        module.SetHovered(true);
+        Check(module.Presentation.Visibility == AgyPet.Modules.CardVisibility.Expanded, "hover expands");
+        module.SetHovered(false);
+
+        module.TogglePlayPause(); module.Next(); module.Previous(); module.Seek(0.5); module.OnCardClicked();
+        Check(string.Join(",", fake.Commands) == "toggle s1,next s1,previous s1,seek s1 100" && activated.SingleOrDefault() == "Spotify.exe", "commands route to the shown session");
+        fake.Commands.Clear();
+        fake.Sessions = new[] { Snap("s1", "Live", duration: 0, seek: true) with { Controls = new MediaControls(true, false, false, true) } }; fake.Raise();
+        module.Next(); module.Seek(0.5);
+        Check(fake.Commands.Count == 0, "unsupported commands are not sent");
+
+        fake.Sessions = new[] { Snap("s1", "Live", MediaPlaybackState.Paused, duration: 0) }; fake.Raise();
+        Check(module.Presentation.ContentKey.StartsWith("Paused|"), "pausing changes the content key");
+        settings.UpdateMusic(m => m.IgnoredApps = new() { "Spotify.exe" });
+        Check(module.Presentation.Visibility == AgyPet.Modules.CardVisibility.Hidden, "ignoring the app hides it at once");
+        settings.UpdateMusic(m => m.IgnoredApps = new());
+
+        settings.MusicEnabled = false;
+        Check(module.Presentation.Visibility == AgyPet.Modules.CardVisibility.Hidden && fake.Disposed && !module.IsTimerRunning, "disabling drops the source");
+        module.Stop();
+    }
+
+    private static void Models()
+    {
+        Check(MediaText.Clean(null) == "" && MediaText.Clean("   ") == "", "empty text");
+        Check(MediaText.Clean("  Motorcycle \t Boy \n") == "Motorcycle Boy", "collapse whitespace");
+        Check(MediaText.Clean("Song‮⁦​\u0007Title") == "SongTitle", "strip bidi, zero-width and control characters");
+        string longText = MediaText.Clean(new string('x', 500));
+        Check(longText.Length == MediaText.MaxLength && longText.EndsWith("…"), "cap long text");
+        string emoji = MediaText.Clean(new string('x', MediaText.MaxLength - 2) + "😀😀😀");
+        Check(!char.IsHighSurrogate(emoji[^2]), "cap never splits a surrogate pair");
+
+        var track = MediaTrack.Create("Motorcycle Boy", "Fontaines D.C.", "Romance");
+        Check(!track.IsEmpty && MediaTrack.Empty.IsEmpty, "empty track");
+        var a = Snapshot("s1", "Spotify.exe", track, MediaPlaybackState.Playing);
+        Check(a.TrackKey == Snapshot("s9", "Spotify.exe", track, MediaPlaybackState.Paused).TrackKey, "track key ignores session and state");
+        Check(a.TrackKey != Snapshot("s1", "Chrome", track, MediaPlaybackState.Playing).TrackKey, "track key includes the app");
+        Check(a.TrackKey != Snapshot("s1", "Spotify.exe", track with { Album = "" }, MediaPlaybackState.Playing).TrackKey, "track key includes the album");
+        Check(a.IsActive && !Snapshot("s1", "x", track, MediaPlaybackState.Stopped).IsActive, "active states");
+
+        Check(!MediaTimeline.Unknown.HasDuration && MediaTimeline.Unknown.Duration == TimeSpan.Zero, "unknown duration");
+        var timeline = new MediaTimeline(TimeSpan.Zero, TimeSpan.FromSeconds(220), TimeSpan.FromSeconds(72), DateTimeOffset.Now);
+        Check(timeline.HasDuration && timeline.Duration == TimeSpan.FromSeconds(220), "known duration");
+    }
+
+    private static MediaSessionSnapshot Snapshot(string id, string app, MediaTrack track, MediaPlaybackState state) =>
+        new(id, app, track, state, MediaKind.Music, 1.0, MediaTimeline.Unknown, MediaControls.None);
+
+    private static void AppMatching()
+    {
+        Check(MediaAppMatch.Parse("Spotify.exe") == new MediaAppMatch.AppIdentity("Spotify", null, false), "exe AUMID");
+        Check(MediaAppMatch.Parse("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify") == new MediaAppMatch.AppIdentity(null, "SpotifyAB.SpotifyMusic_zpdnekdrzrea0", false), "packaged AUMID");
+        Check(MediaAppMatch.Parse("Brave").Exe == "brave" && MediaAppMatch.Parse("MSEdge").Exe == "msedge", "browser AUMIDs map to their exe");
+        Check(MediaAppMatch.Parse("F0DC299D809B9700").Hashed && MediaAppMatch.Parse("").Exe == null, "hashed and empty AUMIDs");
+
+        var spotify = new AppWindowInfo(1, 10, "Spotify", null, "Spotify Premium");
+        var braveOther = new AppWindowInfo(2, 20, "brave", null, "Inbox - Mail");
+        var braveSong = new AppWindowInfo(3, 20, "brave", null, "Motorcycle Boy - YouTube - Brave");
+        var firefox = new AppWindowInfo(4, 30, "firefox", null, "Mere Bina Full Video - YouTube — Mozilla Firefox");
+        var windows = new[] { spotify, braveOther, braveSong, firefox };
+        Check(MediaAppMatch.BestWindow("Spotify.exe", "Anything", windows) == spotify, "desktop app's window");
+        Check(MediaAppMatch.BestWindow("Brave", "Motorcycle Boy", windows) == braveSong, "the browser window naming the song wins");
+        Check(MediaAppMatch.BestWindow("Brave", "Unlisted", windows) == braveOther, "else the browser's first window");
+        Check(MediaAppMatch.BestWindow("F0DC299D809B9700", "Mere Bina Full Video", windows) == firefox, "a hashed AUMID is found by the song in a title");
+        Check(MediaAppMatch.BestWindow("FEDCBA9876543210", "Nowhere", windows) == null && MediaAppMatch.BestWindow("Other.exe", "x", windows) == null, "no window, no guess");
+
+        var hashed = MediaAppMatch.ProcessFilter("F0DC299D809B9700", "Mere Bina Full Video", windows)!;
+        Check(hashed("firefox", null) && !hashed("brave", null), "a hashed AUMID borrows the titled window's process for audio");
+        var packaged = MediaAppMatch.ProcessFilter("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "x", windows)!;
+        Check(packaged("Spotify", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0") && !packaged("Spotify", null), "packaged apps match by package family");
+        Check(MediaAppMatch.ProcessFilter("0123456789ABCDEF", "Nowhere", windows) == null, "unidentified app: no volume");
+        // Once found by title, a hashed AUMID's process is remembered for when its tab is in the background.
+        var remembered = MediaAppMatch.ProcessFilter("F0DC299D809B9700", "Background tab song", windows);
+        Check(remembered != null && remembered("firefox", null), "a hashed AUMID's process is remembered");
+        Check(MediaAppMatch.BestWindow("F0DC299D809B9700", "Background tab song", windows) == firefox, "and its window too");
+    }
+
+    // Expanded-only volume reads, cached app matching, and seeks relative to the timeline start.
+    private static void ModuleControls()
+    {
+        var settings = AgyPet.Config.SettingsService.Instance;
+        settings.UpdateMusic(m => { m.Enabled = true; m.IgnoredApps = new(); });
+        var now = TimeSpan.Zero; var fake = new FakeMediaSource();
+        int resolves = 0, reads = 0; AgyPet.Native.AppVolume? volume = new(55, false);
+        var module = new MusicModule(new MusicServices { Clock = () => now, WallClock = () => Wall(now), UseSystemEvents = false,
+            CreateSource = _ => Task.FromResult<IMediaSource?>(fake), Activate = (_, _) => { },
+            ResolveAudioApp = (_, _) => { resolves++; return (_, _) => true; }, ReadVolume = _ => { reads++; return volume; } });
+        module.Start();
+        var song = Snap("s1", "A", position: 50) with { Timeline = new MediaTimeline(S(10), S(210), S(60), W0) };
+        fake.Sessions = new[] { song }; fake.CurrentSessionId = "s1"; fake.Raise();
+        module.Evaluate();
+        Check(reads == 0 && module.Volume == null, "no volume reads while collapsed");
+        module.SetHovered(true);
+        Check(reads == 1 && module.Volume == new AgyPet.Native.AppVolume(55, false), "volume read on expanding");
+        now = S(1); module.Evaluate(); now = S(2); module.Evaluate();
+        Check(reads == 3 && resolves == 1, "volume re-read each tick; app matching cached");
+        volume = null; now = S(3); module.Evaluate();
+        Check(module.Volume == null, "an unmatched app has no volume ring");
+        module.SetHovered(false); now = S(4); module.Evaluate();
+        Check(reads == 4, "reads stop when collapsed");
+
+        module.Seek(0.5);
+        Check(fake.Commands.LastOrDefault() == "seek s1 110", $"seek adds the timeline start ({fake.Commands.LastOrDefault()})");
+        settings.MusicEnabled = false;
+        module.Stop();
+    }
+
+    private static void Palette()
+    {
+        Check(ArtPalette.FromPixels(Array.Empty<byte>()) == null, "no pixels, no colour");
+        Check(ArtPalette.FromPixels(Solid(Colors.Gray, 100)) == ArtPalette.Neutral, "greyscale art is neutral");
+        var red = ArtPalette.FromPixels(Solid(Color.FromRgb(200, 30, 40), 100))!.Value;
+        var (hue, _, lightness) = Hsl(red);
+        Check((hue < 10 || hue > 350) && lightness >= 0.75, $"red art gives a light red tint ({red})");
+        var design = ArtPalette.Tint(Color.FromRgb(143, 209, 246));
+        Check(Math.Abs(design.R - 143) <= 4 && Math.Abs(design.G - 209) <= 4 && Math.Abs(design.B - 246) <= 4, $"the design's blue survives ({design})");
+        for (int h = 0; h < 360; h += 15)
+            Check(ArtPalette.ContrastWithBlack(ArtPalette.Tint(ArtPalette.FromHsl(h, 1, 0.3))) >= ArtPalette.MinContrast, $"hue {h} stays readable with black text");
+        var mixed = Solid(Color.FromRgb(20, 160, 60), 30).Concat(Solid(Colors.White, 60)).Concat(Solid(Colors.Black, 10)).ToArray();
+        var (green, _, _) = Hsl(ArtPalette.FromPixels(mixed)!.Value);
+        Check(green > 120 && green < 150, "white and black backgrounds don't drown the art's colour");
+    }
+
+    private static (double H, double S, double L) Hsl(Color c) => ArtPalette.ToHsl(c.R / 255.0, c.G / 255.0, c.B / 255.0);
+
+    private static byte[] Solid(Color color, int count) =>
+        Enumerable.Range(0, count).SelectMany(_ => new[] { color.B, color.G, color.R, (byte)255 }).ToArray();
+
+    // A PNG for tests and previews: a two-colour image of the given size.
+    public static byte[] Png(int width, int height, Color background, Color accent)
+    {
+        var visual = new DrawingVisual();
+        using (var drawing = visual.RenderOpen())
+        {
+            drawing.DrawRectangle(new SolidColorBrush(background), null, new Rect(0, 0, width, height));
+            drawing.DrawEllipse(new SolidColorBrush(accent), null, new Point(width / 2.0, height / 2.0), Math.Min(width, height) * 0.35, Math.Min(width, height) * 0.3);
+        }
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var output = new MemoryStream();
+        encoder.Save(output);
+        return output.ToArray();
+    }
+
+    public static Func<CancellationToken, Task<Stream?>> Thumbnail(byte[] bytes, Action? opened = null) =>
+        _ => { opened?.Invoke(); return Task.FromResult<Stream?>(new MemoryStream(bytes)); };
+
+    private static void ArtLoader()
+    {
+        var art = AlbumArtLoader.Decode(new MemoryStream(Png(640, 360, Color.FromRgb(20, 60, 200), Color.FromRgb(240, 100, 160))));
+        Check(art.Image is { IsFrozen: true, PixelWidth: AlbumArtLoader.PixelSize, PixelHeight: AlbumArtLoader.PixelSize } && art.Tint != null,
+            "16:9 art becomes a frozen 96 px square with a tint");
+        var small = AlbumArtLoader.Decode(new MemoryStream(Png(40, 50, Colors.Orange, Colors.Purple)));
+        Check(small.Image?.PixelWidth == 40 && small.Image.PixelHeight == 40, "small art is cropped, never enlarged");
+        Check(AlbumArtLoader.Decode(new MemoryStream(new byte[] { 1, 2, 3, 4, 5 })).Image == null, "corrupt art gives none");
+
+        var loader = new AlbumArtLoader();
+        int opens = 0;
+        var png = Png(200, 200, Colors.Teal, Colors.HotPink);
+        var withArt = Snap("s1", "A") with { OpenThumbnail = Thumbnail(png, () => opens++) };
+        var first = loader.LoadAsync(withArt).GetAwaiter().GetResult();
+        var again = loader.LoadAsync(withArt).GetAwaiter().GetResult();
+        Check(first.Image != null && ReferenceEquals(first.Image, again.Image) && opens == 1, "one decode per song");
+        var noThumb = Snap("s1", "B");
+        Check(loader.LoadAsync(noThumb).GetAwaiter().GetResult().Image == null && loader.TryGet(noThumb.TrackKey, out _), "a song without art is remembered");
+        Check(loader.LoadAsync(noThumb with { OpenThumbnail = Thumbnail(png) }).GetAwaiter().GetResult().Image != null, "art that arrives later is loaded");
+        for (int i = 0; i < AlbumArtLoader.CacheSize + 2; i++) loader.LoadAsync(Snap("s1", "Song " + i)).GetAwaiter().GetResult();
+        Check(!loader.TryGet(withArt.TrackKey, out _), "the cache keeps only the last few songs");
+        Check(loader.LoadAsync(Snap("s1", "C") with { OpenThumbnail = _ => throw new IOException() }).GetAwaiter().GetResult().Image == null, "a failing thumbnail gives no art");
+    }
+
+    private static void RunDispatcher(Func<Task> body)
+    {
+        var dispatcher = Dispatcher.CurrentDispatcher; var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+        var frame = new DispatcherFrame(); Exception? error = null;
+        dispatcher.BeginInvoke(async () => { try { await body(); } catch (Exception ex) { error = ex; } finally { frame.Continue = false; } });
+        Dispatcher.PushFrame(frame); SynchronizationContext.SetSynchronizationContext(previous);
+        if (error != null) throw error;
+    }
+
+    // Art decodes in the background: the card picks up its tint, and a song change waits for the new art.
+    private static async Task ModuleArt()
+    {
+        var settings = AgyPet.Config.SettingsService.Instance;
+        settings.UpdateMusic(m => { m.Enabled = true; m.UseArtColours = true; m.ShowTransition = true; m.IgnoredApps = new(); });
+        var now = TimeSpan.Zero; var fake = new FakeMediaSource();
+        var module = new MusicModule(new MusicServices { Clock = () => now, WallClock = () => Wall(now), UseSystemEvents = false,
+            CreateSource = _ => Task.FromResult<IMediaSource?>(fake) });
+        module.Start();
+        var red = Png(120, 120, Color.FromRgb(200, 30, 40), Color.FromRgb(120, 10, 20));
+        var blue = Png(120, 120, Color.FromRgb(20, 60, 200), Color.FromRgb(10, 30, 120));
+        var a = Snap("s1", "A") with { OpenThumbnail = Thumbnail(red) };
+        fake.Sessions = new[] { a }; fake.CurrentSessionId = "s1"; fake.Raise();
+        Check(module.Presentation.CardColor == MusicModule.DefaultSurface, "default surface until the art decodes");
+        for (int i = 0; i < 100 && module.ArtFor(a.TrackKey).Image == null; i++) await Task.Delay(20);
+        var tint = module.Presentation.CardColor;
+        Check(module.ArtFor(a.TrackKey).Image != null && tint != MusicModule.DefaultSurface && tint.R > tint.B, $"the card takes the art's tint ({tint})");
+        settings.UpdateMusic(m => m.UseArtColours = false);
+        Check(module.Presentation.CardColor == MusicModule.DefaultSurface, "album colours can be turned off");
+        settings.UpdateMusic(m => m.UseArtColours = true);
+
+        now = S(10);
+        var b = Snap("s1", "B", reported: 10) with { OpenThumbnail = Thumbnail(blue) };
+        fake.Sessions = new[] { b }; fake.Raise();
+        now = S(10.3); module.Evaluate();
+        Check(module.State.Form == NowPlayingForm.Playing && module.State.Track.Title == "A", "settled but still waiting for the new art");
+        for (int i = 0; i < 100 && module.ArtFor(b.TrackKey).Image == null; i++) await Task.Delay(20);
+        Check(module.State.Form == NowPlayingForm.Next && module.Presentation.CardColor == tint, "the split starts once the art is in, in the old song's colour");
+        var split = (AgyPet.Controls.MusicCardView)module.CreateContentView(); module.ApplyContent(split);
+        Check(split.ShowsSplit && split.TextColumnWidth == AgyPet.Controls.MusicCardView.SplitTextWidth && split.Title == "A"
+            && split.NextArt != null && split.NextSurface == module.SurfaceFor(b.TrackKey) && split.Ring.ArcDegrees == 360,
+            "split view: old song with a full arc, new art in a circle of the new colour, 107 DIP text");
+        now = S(11.7); module.Evaluate();
+        var after = module.Presentation.CardColor;
+        Check(module.State.Track.Title == "B" && after.B > after.R, $"the swap recolours the card to the new art ({after})");
+        var incoming = (AgyPet.Controls.MusicCardView)module.CreateContentView(); module.ApplyContent(incoming);
+        var other = (AgyPet.Controls.MusicCardView)module.CreateContentView(); module.ApplyContent(other);
+        Check(module.Swaps == 1 && incoming.SlidesStarted == 1 && other.SlidesStarted == 0 && !incoming.ShowsSplit,
+            "the swap slides the art in once, on the first view applied");
+        now = S(12.7); module.Evaluate(); module.ApplyContent(incoming);
+        Check(incoming.SlidesStarted == 1, "later refreshes don't replay the slide");
+        settings.MusicEnabled = false;
+        Check(module.ArtFor(b.TrackKey).Image == null, "disabling drops cached art");
+        module.Stop();
+    }
+
+    // The whole module against real sessions (temporary config): prints what the card would show.
+    // dotnet run --project Tests -- --music-probe [seconds] --module
+    private static void ProbeModule(int seconds)
+    {
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+        AgyPet.Config.SettingsService.Instance.MusicEnabled = true;
+        var module = new MusicModule(new MusicServices { UseSystemEvents = false });
+        string last = "";
+        module.PresentationChanged += (_, _) =>
+        {
+            var p = module.Presentation; var s = module.State;
+            string line = $"{p.Visibility} key={p.ContentKey} | {s.Form} \"{s.Track.Title}\"" +
+                (s.NextTrack != null ? $" -> \"{s.NextTrack.Title}\"" : "") +
+                $" {(s.Progress is { } progress ? $"{progress:P0} ({AgyPet.Controls.MusicCardView.Format(s.Position)}/{AgyPet.Controls.MusicCardView.Format(s.Duration)})" : "no arc")}" +
+                $" sessions={s.SessionCount} volume={(module.Volume is { } v ? $"{v.Percent}{(v.Muted ? " muted" : "")}" : "none")} art={(module.ArtFor(s.TrackKey).Image is { } image ? $"{image.PixelWidth}px" : "none")} colour={p.CardColor} status={module.Status}";
+            if (line == last) return;
+            last = line;
+            Console.WriteLine($"[{DateTime.Now.ToString("HH:mm:ss.f", System.Globalization.CultureInfo.InvariantCulture)}] {line}");
+        };
+        var frame = new DispatcherFrame();
+        dispatcher.BeginInvoke(async () =>
+        {
+            module.Start();
+            Console.WriteLine($"Running the Music module for {seconds} s (expanded after 1 s, to read the app's volume).");
+            await Task.Delay(1000);
+            var shown = module.State;
+            var window = MediaAppMatch.BestWindow(shown.AppId, shown.Track.Title, AgyPet.Native.AppWindows.List());
+            Console.WriteLine($"App {shown.AppId} -> window: {(window == null ? "none" : $"{window.ProcessName} \"{window.Title}\"")}");
+            module.SetHovered(true);
+            await Task.Delay(TimeSpan.FromSeconds(seconds));
+            module.Stop();
+            frame.Continue = false;
+        });
+        Dispatcher.PushFrame(frame);
+    }
+
+    // Manual check against real apps: lists every session and each change for a while.
+    // dotnet run --project Tests -- --music-probe [seconds]
+    public static void Probe(string[] args)
+    {
+        int seconds = args.SkipWhile(a => a != "--music-probe").Skip(1).Select(a => int.TryParse(a, out int s) ? s : 0).FirstOrDefault();
+        if (seconds <= 0) seconds = 30;
+        if (args.Contains("--module")) { ProbeModule(seconds); return; }
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+        var frame = new DispatcherFrame();
+        dispatcher.BeginInvoke(async () =>
+        {
+            var source = await GsmtcMediaSource.CreateAsync(dispatcher);
+            if (source == null) { Console.WriteLine("Media sessions are unavailable on this system."); frame.Continue = false; return; }
+            Console.WriteLine($"Watching media sessions for {seconds} s. Play, pause and skip in any app.");
+            string last = "";
+            async void Dump()
+            {
+                var lines = new List<string> { $"[{DateTime.Now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)}] current={source.CurrentSessionId ?? "none"} sessions={source.Sessions.Count}" };
+                foreach (var s in source.Sessions)
+                {
+                    long art = -1;
+                    if (s.OpenThumbnail != null)
+                    {
+                        using var stream = await s.OpenThumbnail(CancellationToken.None);
+                        art = stream?.Length ?? 0;
+                    }
+                    var t = s.Timeline;
+                    lines.Add($"  {s.SessionId} {s.AppId} {s.State} {s.Kind} rate={s.PlaybackRate}");
+                    lines.Add($"    \"{s.Track.Title}\" / \"{s.Track.Artist}\" / \"{s.Track.Album}\" art={(art < 0 ? "none" : art + " B")}");
+                    lines.Add($"    {t.Position:m\\:ss} of {(t.HasDuration ? t.Duration.ToString(@"m\:ss") : "unknown")} updated {(t.LastUpdated == DateTimeOffset.MinValue ? "never" : t.LastUpdated.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture))}" +
+                        $" controls play/pause={s.Controls.PlayPause} next={s.Controls.Next} prev={s.Controls.Previous} seek={s.Controls.Seek}");
+                }
+                string text = string.Join(Environment.NewLine, lines.Skip(1));
+                if (text == last) return;
+                last = text;
+                Console.WriteLine(string.Join(Environment.NewLine, lines));
+            }
+            int changes = 0;
+            source.Changed += (_, _) => { changes++; Dump(); };
+            Dump();
+
+            // Independent check that bypasses the source's events: read Windows directly every 3 s.
+            var manager = await Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            var currentSession = manager.GetCurrentSession();
+            Console.WriteLine($"identity: wrappers reused={manager.GetSessions().FirstOrDefault() is { } w && ReferenceEquals(w, manager.GetSessions().FirstOrDefault())}" +
+                $", windows current={currentSession?.SourceAppUserModelId ?? "none"}, source current={source.CurrentSessionId ?? "none"}");
+            string polled = "";
+            var end = DateTime.UtcNow.AddSeconds(seconds);
+            while (DateTime.UtcNow < end)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(3));
+                var parts = new List<string> { "current=" + (manager.GetCurrentSession()?.SourceAppUserModelId ?? "none") };
+                foreach (var session in manager.GetSessions())
+                {
+                    try
+                    {
+                        var properties = await session.TryGetMediaPropertiesAsync();
+                        parts.Add($"{session.SourceAppUserModelId} {session.GetPlaybackInfo().PlaybackStatus} \"{properties.Title}\" at {session.GetTimelineProperties().Position:m\\:ss}");
+                    }
+                    catch (Exception ex) { parts.Add($"{session.SourceAppUserModelId} read failed: {ex.GetType().Name}"); }
+                }
+                string now = string.Join(" | ", parts);
+                if (now == polled) continue;
+                polled = now;
+                Console.WriteLine($"[{DateTime.Now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)}] poll: {now} (source events so far: {changes})");
+            }
+            source.Dispose();
+            frame.Continue = false;
+        });
+        Dispatcher.PushFrame(frame);
+    }
+}
+
+sealed class FakeMediaSource : IMediaSource
+{
+    public IReadOnlyList<MediaSessionSnapshot> Sessions { get; set; } = Array.Empty<MediaSessionSnapshot>();
+    public string? CurrentSessionId { get; set; }
+    public event EventHandler? Changed;
+    public List<string> Commands { get; } = new();
+    public bool Disposed { get; private set; }
+    public void Raise() => Changed?.Invoke(this, EventArgs.Empty);
+    public Task<bool> TogglePlayPauseAsync(string id) { Commands.Add("toggle " + id); return Task.FromResult(true); }
+    public Task<bool> NextAsync(string id) { Commands.Add("next " + id); return Task.FromResult(true); }
+    public Task<bool> PreviousAsync(string id) { Commands.Add("previous " + id); return Task.FromResult(true); }
+    public Task<bool> SeekAsync(string id, TimeSpan position) { Commands.Add($"seek {id} {position.TotalSeconds:0}"); return Task.FromResult(true); }
+    public void Dispose() => Disposed = true;
+}

@@ -1,0 +1,343 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Threading;
+using AgyPet.Config;
+using AgyPet.Controls;
+using AgyPet.Native;
+using Microsoft.Win32;
+
+namespace AgyPet.Modules.Music;
+
+public sealed class MusicServices
+{
+    private static readonly Stopwatch Monotonic = Stopwatch.StartNew();
+    public Func<TimeSpan> Clock { get; init; } = () => Monotonic.Elapsed;
+    public Func<DateTimeOffset> WallClock { get; init; } = () => DateTimeOffset.Now;
+    public Func<Dispatcher, Task<IMediaSource?>> CreateSource { get; init; } = async d => await GsmtcMediaSource.CreateAsync(d);
+    // Brings the session's app to the front (app ID, song title).
+    public Action<string, string> Activate { get; init; } = AppActivator.Activate;
+    // Which audio-session processes belong to the app (app ID, song title); null when it can't be told.
+    public Func<string, string, Func<string, string?, bool>?> ResolveAudioApp { get; init; } =
+        (appId, title) => MediaAppMatch.ProcessFilter(appId, title, AppWindows.List());
+    public Func<Func<string, string?, bool>, AppVolume?> ReadVolume { get; init; } = AppAudioVolume.Read;
+    public bool UseSystemEvents { get; init; } = true;
+}
+
+public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IModuleLifecycle
+{
+    public const string ModuleId = "music";
+    // Surface without album art (or with album colours off), sampled from the design.
+    public static readonly Color DefaultSurface = Color.FromRgb(143, 209, 246);
+    public MusicServices Services { get; private set; }
+    private readonly NowPlayingTracker _tracker = new();
+    private readonly AlbumArtLoader _art = new();
+    private IMediaSource? _source;
+    private DispatcherTimer? _timer;
+    private Dispatcher? _dispatcher;
+    private bool _started, _active, _hovered;
+    private int _generation;
+    private string? _lastSignature;
+    private AppVolume? _volume;
+    private string? _audioAppKey;
+    private Func<string, string?, bool>? _audioApp;
+    public AppVolume? Volume => _volume;
+    // The swap from the split back to a single song slides the new art in. Only the first view applied after
+    // it (the host's incoming cross-fade layer) gets the token, so the other layer never replays it.
+    private int _slideToken;
+    private bool _slidePending;
+    private NowPlayingForm _lastForm = NowPlayingForm.Hidden;
+    private string? _lastNextKey;
+    public int Swaps => _slideToken;
+    private static MusicSettings Settings => SettingsService.Instance.Music;
+
+    public MusicModule(MusicServices? services = null) => Services = services ?? new MusicServices();
+    public void UseServices(MusicServices services)
+    { if (_started) throw new InvalidOperationException("Set services before Start."); Services = services; }
+    public string Id => ModuleId;
+    public string Name => "Music";
+    public string Description => "Now playing from Windows media controls";
+    public bool HasSettings => true;
+    public NormalPodSize NormalSize => NormalPodSize.Large;
+    public bool IsEnabled { get => SettingsService.Instance.MusicEnabled; set => SettingsService.Instance.MusicEnabled = value; }
+    // A demo (Settings → Demo) overrides what the card shows without touching the live sessions.
+    public NowPlayingState State => _demo ?? _tracker.State;
+    // Apps that had a media session since the module started, for the ignore list in Settings.
+    private readonly SortedSet<string> _seenApps = new(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyCollection<string> SeenApps => _seenApps;
+    public bool IsTimerRunning => _timer?.IsEnabled == true;
+    public string Status { get; private set; } = "Disabled";
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public event EventHandler? PresentationChanged;
+    public event EventHandler? StatusChanged;
+
+    public void Start()
+    {
+        if (_started) return;
+        _started = true;
+        _dispatcher = Dispatcher.CurrentDispatcher;
+        SettingsService.Instance.PropertyChanged += SettingsChanged;
+        if (Services.UseSystemEvents) SystemEvents.PowerModeChanged += PowerChanged;
+        ApplySettings();
+        if (IsEnabled) Activate();
+    }
+
+    public void Stop()
+    {
+        if (!_started) return;
+        Deactivate(); StopDemo(); _started = false;
+        SettingsService.Instance.PropertyChanged -= SettingsChanged;
+        if (Services.UseSystemEvents) SystemEvents.PowerModeChanged -= PowerChanged;
+    }
+
+    private void SettingsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (nameof(SettingsService.MusicEnabled) or nameof(SettingsService.Music))) return;
+        ApplySettings();
+        if (_started && IsEnabled && !_active) Activate();
+        else if (!IsEnabled) { Deactivate(); StopDemo(); }
+        PropertyChanged?.Invoke(this, new(nameof(IsEnabled)));
+        Evaluate();
+    }
+
+    private void ApplySettings()
+    {
+        _tracker.PausedHide = Settings.PausedHideSeconds == 0 ? null : TimeSpan.FromSeconds(Settings.PausedHideSeconds);
+        _tracker.ShowTransition = Settings.ShowTransition;
+        _tracker.SetIgnored(Settings.IgnoredApps);
+    }
+
+    // Sessions can go stale across sleep: rebuild the source on resume.
+    private void PowerChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume)
+            _dispatcher?.BeginInvoke(() => { if (_started && _active) { Deactivate(); Activate(); } });
+    }
+
+    private async void Activate()
+    {
+        _active = true;
+        int generation = ++_generation;
+        SetStatus("Starting");
+        IMediaSource? source;
+        try { source = await Services.CreateSource(_dispatcher ?? Dispatcher.CurrentDispatcher); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { source = null; }
+        if (generation != _generation || !_active) { source?.Dispose(); return; }
+        if (source == null) { SetStatus("Media sessions are unavailable"); return; }
+        _source = source;
+        _source.Changed += SourceChanged;
+        SourceChanged(this, EventArgs.Empty);
+    }
+
+    private void Deactivate()
+    {
+        _active = _hovered = false;
+        _generation++;
+        if (_source != null) { _source.Changed -= SourceChanged; _source.Dispose(); _source = null; }
+        _timer?.Stop();
+        _tracker.Clear();
+        _art.Clear();
+        _volume = null; _audioAppKey = null; _audioApp = null;
+        _slidePending = false; _lastForm = NowPlayingForm.Hidden; _lastNextKey = null;
+        SetStatus("Disabled");
+        Publish(true);
+    }
+
+    private void SourceChanged(object? sender, EventArgs e)
+    {
+        if (_source == null) return;
+        var now = Services.Clock();
+        var state = _tracker.Update(_source.Sessions, _source.CurrentSessionId, now, Services.WallClock());
+        foreach (var session in _source.Sessions) RequestArt(session);
+        bool newApp = false;
+        foreach (var session in _source.Sessions) newApp |= session.AppId.Length > 0 && _seenApps.Add(session.AppId);
+        if (newApp) StatusChanged?.Invoke(this, EventArgs.Empty);
+        SetStatus(state.Form == NowPlayingForm.Hidden ? "No media playing" : $"{AppName(state.AppId)} · {state.Form}");
+        Publish(); Schedule();
+    }
+
+    // Art is decoded once per song; a song counts as ready for its transition once its thumbnail is decoded
+    // (or failed to decode). Without a thumbnail the tracker gives up waiting after 1.2 s.
+    private async void RequestArt(MediaSessionSnapshot snapshot)
+    {
+        var task = _art.LoadAsync(snapshot);
+        bool waited = !task.IsCompleted;
+        int generation = _generation;
+        await task;
+        if (generation != _generation || !_active) return;
+        if (snapshot.OpenThumbnail != null) _tracker.ArtReady(snapshot.TrackKey, Services.Clock());
+        if (waited) { Publish(); Schedule(); }
+    }
+
+    public AlbumArt ArtFor(string trackKey) =>
+        _demoArt.TryGetValue(trackKey, out var demo) ? demo : _art.TryGet(trackKey, out var art) ? art : new AlbumArt(null, null);
+
+    public Color SurfaceFor(string trackKey)
+    {
+        var art = ArtFor(trackKey);
+        return Settings.UseArtColours && art.Image != null && art.Tint is { } tint ? tint : DefaultSurface;
+    }
+
+    public void Evaluate()
+    {
+        if (_active) _tracker.Tick(Services.Clock());
+        if (_hovered) RefreshVolume();
+        Publish(); Schedule();
+    }
+
+    // Read once a second while expanded only. Matching the app to its audio processes can enumerate windows,
+    // so it is cached per app and song.
+    private void RefreshVolume()
+    {
+        var s = State;
+        if (s.Form == NowPlayingForm.Hidden || IsDemo) { _volume = null; return; }
+        string key = s.AppId + "\u001f" + s.Track.Title;
+        try
+        {
+            if (key != _audioAppKey) { _audioAppKey = key; _audioApp = Services.ResolveAudioApp(s.AppId, s.Track.Title); }
+            _volume = _audioApp == null ? null : Services.ReadVolume(_audioApp);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { _volume = null; }
+    }
+
+    private void SetStatus(string status)
+    {
+        if (Status == status) return;
+        Status = status;
+        StatusChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void Publish(bool force = false)
+    {
+        var s = State;
+        // Before notifying: the host applies the incoming view while handling PresentationChanged.
+        if (_lastForm == NowPlayingForm.Next && s.Form == NowPlayingForm.Playing && s.TrackKey == _lastNextKey)
+        { _slideToken++; _slidePending = true; }
+        else if (s.Form != _lastForm) _slidePending = false;
+        _lastForm = s.Form; _lastNextKey = s.NextTrackKey;
+        var art = ArtFor(s.TrackKey);
+        // Only what is visible: the arc moves in whole degrees (collapsed) and the seek thumb in whole DIPs
+        // (expanded), so a long song doesn't refresh the card every second for nothing.
+        bool expanded = Presentation.Visibility == CardVisibility.Expanded;
+        int step = s.Progress is { } p ? (int)Math.Round(p * (expanded ? MusicCardView.SeekTravel : 360)) : -1;
+        string signature = $"{Presentation.ContentKey}|{Presentation.Visibility}|{Presentation.CardColor}|{art.Image?.GetHashCode()}|{s.Track}|{s.NextTrack}|{step}|{s.Controls}|{s.SessionCount}|{s.SessionIndex}|{CurrentVolume}";
+        if (!force && signature == _lastSignature) return;
+        _lastSignature = signature;
+        PresentationChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void Schedule()
+    {
+        if (!_active || _source == null) { _timer?.Stop(); return; }
+        var now = Services.Clock();
+        var next = _tracker.NextTick(now);
+        // The volume ring follows the mixer once a second while expanded.
+        if (_hovered && (next == null || next > now + NowPlayingTracker.ProgressTick)) next = now + NowPlayingTracker.ProgressTick;
+        if (next is not { } target) { _timer?.Stop(); return; }
+        if (target - now < TimeSpan.FromMilliseconds(50)) target = now + TimeSpan.FromMilliseconds(50);
+        _timer?.Stop();
+        _timer ??= new DispatcherTimer();
+        if (_timer.Tag == null) { _timer.Tick += (_, _) => { _timer.Stop(); Evaluate(); }; _timer.Tag = this; }
+        _timer.Interval = target - now; _timer.Start();
+    }
+
+    public CardPresentation Presentation
+    {
+        get
+        {
+            var s = State;
+            if (_demo == null && (!IsEnabled || s.Form == NowPlayingForm.Hidden)) return CardPresentation.Hidden;
+            var visibility = _hovered || _demoExpanded ? CardVisibility.Expanded : CardVisibility.Normal;
+            // Position, play/pause glyph and volume stay out of the key so they update in place.
+            return new(visibility, SurfaceFor(s.TrackKey), $"{s.Form}|{s.SessionId}|{s.TrackKey}|{s.SessionCount > 1}");
+        }
+    }
+
+    public FrameworkElement CreateContentView()
+    {
+        var view = new MusicCardView();
+        view.PlayPausePressed += TogglePlayPause;
+        view.PreviousPressed += Previous;
+        view.NextPressed += Next;
+        view.ArtPressed += OnCardClicked;
+        view.SeekCommitted += Seek;
+        view.SwitchSourcePressed += CycleSession;
+        return view;
+    }
+    public void ApplyContent(FrameworkElement view)
+    {
+        if (view is not MusicCardView card) return;
+        var s = State;
+        string? next = s.NextTrackKey;
+        card.Apply(s, AppName(s.AppId), Presentation.Visibility == CardVisibility.Expanded, ArtFor(s.TrackKey).Image, CurrentVolume,
+            next == null ? null : ArtFor(next).Image, next == null ? null : SurfaceFor(next), _slidePending ? _slideToken : 0);
+        _slidePending = false;
+    }
+
+    public void SetHovered(bool hovered)
+    {
+        _hovered = hovered;
+        _tracker.SetHovered(hovered, Services.Clock());
+        if (hovered) RefreshVolume();
+        Publish(true); Schedule();
+    }
+
+    public void OnCardClicked()
+    {
+        if (State.Form == NowPlayingForm.Hidden || IsDemo) return;
+        try { Services.Activate(State.AppId, State.Track.Title); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+    }
+
+    public void TogglePlayPause() => Command(s => _source!.TogglePlayPauseAsync(s), State.Controls.PlayPause);
+    public void Next() => Command(s => _source!.NextAsync(s), State.Controls.Next);
+    public void Previous() => Command(s => _source!.PreviousAsync(s), State.Controls.Previous);
+    // The app expects an absolute position, so the timeline's start is added back.
+    public void Seek(double fraction)
+    {
+        var start = _source?.Sessions.FirstOrDefault(x => x.SessionId == State.SessionId)?.Timeline.Start ?? TimeSpan.Zero;
+        Command(s => _source!.SeekAsync(s, start + State.Duration * Math.Clamp(fraction, 0, 1)), State.CanSeek);
+    }
+    public void CycleSession() { if (IsDemo) return; _tracker.CycleSession(Services.Clock()); Publish(); Schedule(); }
+
+    private void Command(Func<string, Task<bool>> run, bool allowed)
+    {
+        if (_source == null || !allowed || State.Form == NowPlayingForm.Hidden || IsDemo) return;
+        _ = run(State.SessionId);
+    }
+
+    // Readable app name from a session's AppUserModelID; hashed IDs fall back to "Media" (plan §U0 notes).
+    public static string AppName(string appId)
+    {
+        if (string.IsNullOrEmpty(appId)) return "Media";
+        string name = appId;
+        int bang = name.IndexOf('!');
+        if (bang >= 0) name = name[(bang + 1)..];
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        int dot = name.LastIndexOf('.');
+        if (dot >= 0 && dot < name.Length - 1) name = name[(dot + 1)..];
+        bool hashed = name.Length >= 12 && name.All(Uri.IsHexDigit);
+        if (hashed || name.Length == 0) return "Media";
+        return char.ToUpperInvariant(name[0]) + name[1..];
+    }
+
+    public Geometry LauncherIcon => MaterialSymbols.MusicNote;
+    public Color LauncherColor => State.Form == NowPlayingForm.Hidden ? DefaultSurface : SurfaceFor(State.TrackKey);
+    public FrameworkElement CreateAccessView() => new ModuleAccessView { StackActions = true };
+    public void ApplyAccessContent(FrameworkElement view, bool expanded)
+    {
+        if (view is not ModuleAccessView access) return;
+        var s = State;
+        if (s.Form == NowPlayingForm.Hidden)
+        {
+            access.Apply(LauncherIcon, Name, "Nothing playing", "Shows what is playing in Windows media controls.", expanded,
+                ("Settings", () => MainWindow.Instance?.OpenSettingsWindow(ModuleId)));
+            return;
+        }
+        string detail = string.Join(" · ", new[] { s.Track.Artist, s.Track.Album }.Where(t => t.Length > 0));
+        access.Apply(LauncherIcon, AppName(s.AppId), s.Track.Title.Length > 0 ? s.Track.Title : "Playing", detail.Length > 0 ? detail : null, expanded,
+            (s.Form == NowPlayingForm.Paused ? "Play" : "Pause", TogglePlayPause),
+            ("Settings", () => MainWindow.Instance?.OpenSettingsWindow(ModuleId)));
+    }
+}

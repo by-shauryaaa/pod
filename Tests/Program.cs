@@ -42,13 +42,20 @@ static partial class Program
         if (args.Contains("--ui-host")) { RunUiHostTest(); return; }
         if (args.Contains("--ui-calendar")) { RunUiCalendarTest(); return; }
         if (args.Contains("--ui-pomodoro")) { RunUiPomodoroTest(); return; }
+        if (args.Contains("--ui-downloads")) { RunUiDownloadsTest(); return; }
+        if (args.Contains("--ui-music")) { RunUiMusicTest(); return; }
+        if (args.Contains("--music-resource")) { RunMusicResourceCheck(args); return; }
+        if (args.Contains("--music-cost")) { RunMusicCostProbe(); return; }
         if (args.Contains("--ui-launcher")) { RunUiLauncherTest(); return; }
+        if (args.Contains("--music-probe")) { MusicTests.Probe(args); return; }
         if (args.Contains("--settings-preview")) { RunSettingsPreview(); return; }
         if (args.Contains("--generate-icon")) { GenerateAppIcon("Assets/app.ico"); return; }
         RunAsync(args).GetAwaiter().GetResult();
         LauncherControllerTests();
         CalendarTests.Run();
         PomodoroTests.Run();
+        DownloadsTests.Run();
+        MusicTests.Run();
     }
 
     static async Task RunAsync(string[] args)

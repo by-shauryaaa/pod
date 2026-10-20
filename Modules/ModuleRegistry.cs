@@ -165,7 +165,9 @@ public static class ModuleRegistry
     {
         new AntigravityModule(),
         new Calendar.CalendarModule(),
-        new Pomodoro.PomodoroModule()
+        new Pomodoro.PomodoroModule(),
+        new Downloads.DownloadsModule(),
+        new Music.MusicModule()
     };
 
     public static IModule? Get(string id) => Modules.FirstOrDefault(m => m.Id == id);

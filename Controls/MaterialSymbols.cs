@@ -7,6 +7,9 @@ namespace AgyPet.Controls;
 // Viewbox 0 -960 960 960; draw with Stretch="Uniform". F1 = SVG's nonzero fill rule.
 public static class MaterialSymbols
 {
+    // Locally drawn 24-DIP download glyphs, matching the outlined icon family.
+    public static Geometry Download { get; } = Create("M11 3H13V12.6L16.6 9L18 10.4L12 16.4L6 10.4L7.4 9L11 12.6ZM4 17H6V20H18V17H20V22H4Z");
+    public static Geometry DownloadDone { get; } = Create("M5 9L6.4 7.6L10 11.2L17.6 3.6L19 5L10 14ZM4 17H6V20H18V17H20V22H4Z");
     // Existing bundled Antigravity mark, also used by PillContentView.
     public static Geometry Antigravity { get; } = Create("M89.754 92.75c4.667 3.5 11.667 1.167 5.25-5.25-19.25-18.667-15.167-70-39.083-70-23.917 0-19.834 51.333-39.084 70-7 7 .584 8.75 5.25 5.25C40.171 80.5 39.004 58.917 55.921 58.917c16.916 0 15.75 21.583 33.833 33.833Z");
     public static Geometry EventUpcoming { get; } = Create("F1 M600-80v-80h160v-400H200v160h-80v-320q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H600ZM320 0l-56-56 103-104H40v-80h327L264-344l56-56 200 200L320 0ZM200-640h560v-80H200v80Zm0 0v-80 80Z");
@@ -23,6 +26,16 @@ public static class MaterialSymbols
     public static Geometry Add { get; } = Create("F1 M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z");
     public static Geometry Remove { get; } = Create("F1 M200-440v-80h560v80H200Z");
     public static Geometry Timer { get; } = Create("F1 M360-840v-80h240v80H360Zm80 440h80v-240h-80v240Zm40 320q-74 0-139.5-28.5T226-186q-49-49-77.5-114.5T120-440q0-74 28.5-139.5T226-694q49-49 114.5-77.5T480-800q62 0 119 20t107 58l56-56 56 56-56 56q38 50 58 107t20 119q0 74-28.5 139.5T734-186q-49 49-114.5 77.5T480-80Zm0-80q116 0 198-82t82-198q0-116-82-198t-198-82q-116 0-198 82t-82 198q0 116 82 198t198 82Zm0-280Z");
+
+
+    // Filled (FILL 1) variants, matching the Music frames.
+    public static Geometry FastRewind { get; } = Create("F1 M860-240 500-480l360-240v480Zm-400 0L100-480l360-240v480Z");
+    public static Geometry FastForward { get; } = Create("F1 M100-240v-480l360 240-360 240Zm400 0v-480l360 240-360 240Z");
+    public static Geometry Artist { get; } = Create("F1 M629-189q-29-29-29-71t29-71q29-29 71-29 8 0 18 1.5t22 6.5v-208h140v80h-80v220q0 42-29 71t-71 29q-42 0-71-29ZM327-527q-47-47-47-113t47-113q47-47 113-47t113 47q47 47 47 113t-47 113q-47 47-113 47t-113-47ZM120-160v-112q0-35 17.5-63t46.5-43q62-31 126-46.5T440-440q42 0 83.5 6.5T607-414q-66 40-82 114.5T551-160H120Z");
+    public static Geometry Album { get; } = Create("F1 M480-300q75 0 127.5-52.5T660-480q0-75-52.5-127.5T480-660q-75 0-127.5 52.5T300-480q0 75 52.5 127.5T480-300Zm-28.5-151.5Q440-463 440-480t11.5-28.5Q463-520 480-520t28.5 11.5Q520-497 520-480t-11.5 28.5Q497-440 480-440t-28.5-11.5ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Z");
+    public static Geometry VolumeOff { get; } = Create("F1 M792-56 671-177q-25 16-53 27.5T560-131v-82q14-5 27.5-10t25.5-12L480-368v208L280-360H120v-240h128L56-792l56-56 736 736-56 56Zm-8-232-58-58q17-31 25.5-65t8.5-70q0-94-55-168T560-749v-82q124 28 202 125.5T840-481q0 53-14.5 102T784-288ZM650-422l-90-90v-130q47 22 73.5 66t26.5 96q0 15-2.5 29.5T650-422ZM480-592 376-696l104-104v208Z");
+    public static Geometry SwapHoriz { get; } = Create("F1 M280-160 80-360l200-200 56 57-103 103h287v80H233l103 103-56 57Zm400-240-56-57 103-103H440v-80h287L624-743l56-57 200 200-200 200Z");
+    public static Geometry MusicNote { get; } = Create("F1 M287-167q-47-47-47-113t47-113q47-47 113-47 23 0 42.5 5.5T480-418v-422h240v160H560v400q0 66-47 113t-113 47q-66 0-113-47Z");
 
     private static Geometry Create(string data)
     {

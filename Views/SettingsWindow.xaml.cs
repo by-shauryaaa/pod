@@ -52,6 +52,8 @@ public partial class SettingsWindow : Window
         ApplySettingsTheme(ThemeHelper.IsDarkTheme());
         InitializeCalendarPage();
         InitializePomodoroPage();
+        InitializeDownloadsPage();
+        InitializeMusicPage();
         LoadAllSettings();
         _isInitializing = false;
     }
@@ -68,6 +70,8 @@ public partial class SettingsWindow : Window
         SettingsService.Instance.ConfigChanged -= _configChangedHandler;
         DisposeCalendarPage();
         DisposePomodoroPage();
+        DisposeDownloadsPage();
+        DisposeMusicPage();
         base.OnClosed(e);
     }
 
@@ -151,6 +155,8 @@ public partial class SettingsWindow : Window
         // Calendar Module
         LoadCalendarSettings();
         LoadPomodoroSettings();
+        LoadDownloadsSettings();
+        LoadMusicSettings();
 
         // Antigravity Module Details
         RefreshHookStatus();
@@ -175,6 +181,8 @@ public partial class SettingsWindow : Window
         PageAntigravityModule.Visibility = Visibility.Collapsed;
         PageCalendarModule.Visibility = Visibility.Collapsed;
         PagePomodoroModule.Visibility = Visibility.Collapsed;
+        _downloadsPage.Visibility = Visibility.Collapsed;
+        _musicPage.Visibility = Visibility.Collapsed;
         PageDemo.Visibility = Visibility.Collapsed;
         PageAbout.Visibility = Visibility.Collapsed;
 
@@ -186,6 +194,17 @@ public partial class SettingsWindow : Window
 
         switch (pageName.ToLowerInvariant())
         {
+            case "music":
+                _musicPage.Visibility = Visibility.Visible;
+                NavModules.IsChecked = true;
+                LoadMusicSettings();
+                break;
+            case "downloads":
+                _downloadsPage.Visibility = Visibility.Visible;
+                NavModules.IsChecked = true;
+                DownloadsModule?.RetryFolder();
+                LoadDownloadsSettings();
+                break;
             case "appearance":
                 PageAppearance.Visibility = Visibility.Visible;
                 NavAppearance.IsChecked = true;
@@ -457,6 +476,8 @@ public partial class SettingsWindow : Window
         PetStateManager.Instance.ResetToReady();
         CalendarModule?.StopDemo();
         PomodoroModule?.StopDemo();
+        DownloadsModule?.StopDemo();
+        MusicModule?.StopDemo();
         UpdateDemoActiveBanner();
     }
     #endregion
