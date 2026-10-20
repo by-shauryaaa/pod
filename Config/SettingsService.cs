@@ -170,6 +170,18 @@ public class SettingsService : INotifyPropertyChanged
         mutate(_currentConfig.Downloads); Save(); OnPropertyChanged(nameof(Downloads));
         if (wasEnabled != DownloadsEnabled) OnPropertyChanged(nameof(DownloadsEnabled));
     }
+    public bool MusicEnabled
+    {
+        get => _currentConfig.Music.Enabled;
+        set { if (_currentConfig.Music.Enabled != value) { _currentConfig.Music.Enabled = value; SaveAndNotify(); } }
+    }
+    public MusicSettings Music => _currentConfig.Music;
+    public void UpdateMusic(Action<MusicSettings> mutate)
+    {
+        bool wasEnabled = MusicEnabled;
+        mutate(_currentConfig.Music); _currentConfig.Music.Normalize(); Save(); OnPropertyChanged(nameof(Music));
+        if (wasEnabled != MusicEnabled) OnPropertyChanged(nameof(MusicEnabled));
+    }
 
     // Applies a Pomodoro settings change, saves and notifies listeners of nameof(Pomodoro).
     public void UpdatePomodoro(Action<PomodoroSettings> mutate)
@@ -208,6 +220,7 @@ public class SettingsService : INotifyPropertyChanged
         fresh.Calendar = _currentConfig.Calendar;
         fresh.Pomodoro = _currentConfig.Pomodoro;
         fresh.Downloads = _currentConfig.Downloads;
+        fresh.Music = _currentConfig.Music;
         CurrentConfig = fresh;
         Save();
         NotifyAllProperties();
@@ -244,6 +257,8 @@ public class SettingsService : INotifyPropertyChanged
         OnPropertyChanged(nameof(Pomodoro));
         OnPropertyChanged(nameof(DownloadsEnabled));
         OnPropertyChanged(nameof(Downloads));
+        OnPropertyChanged(nameof(MusicEnabled));
+        OnPropertyChanged(nameof(Music));
     }
 
     protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)

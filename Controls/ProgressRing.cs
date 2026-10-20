@@ -24,16 +24,8 @@ public sealed class ProgressRing : FrameworkElement
         if (_arc != null && StartAngle == angle && SweepAngle == sweep && ArcOpacity == opacity && (_glyph == MaterialSymbols.DownloadDone) == done) return;
         StartAngle = angle; SweepAngle = Math.Clamp(sweep, 0, 360); ArcOpacity = opacity;
         _glyph = done ? MaterialSymbols.DownloadDone : MaterialSymbols.Download;
-        if (SweepAngle >= 360) _arc = new EllipseGeometry(new Point(12, 12), 11, 11);
-        else
-        {
-            Point At(double degrees)
-            { double r = (degrees - 90) * Math.PI / 180; return new(12 + 11 * Math.Cos(r), 12 + 11 * Math.Sin(r)); }
-            var figure = new PathFigure { StartPoint = At(angle) };
-            figure.Segments.Add(new ArcSegment(At(angle + SweepAngle), new Size(11, 11), 0, SweepAngle > 180, SweepDirection.Clockwise, true));
-            _arc = new PathGeometry(new[] { figure });
-        }
-        _arc.Freeze(); InvalidateVisual();
+        _arc = RingGeometry.Arc(new Point(12, 12), 11, angle, SweepAngle);
+        InvalidateVisual();
     }
     protected override void OnRender(DrawingContext drawing)
     {

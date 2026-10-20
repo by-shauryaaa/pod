@@ -53,6 +53,7 @@ public partial class SettingsWindow : Window
         InitializeCalendarPage();
         InitializePomodoroPage();
         InitializeDownloadsPage();
+        InitializeMusicPage();
         LoadAllSettings();
         _isInitializing = false;
     }
@@ -70,6 +71,7 @@ public partial class SettingsWindow : Window
         DisposeCalendarPage();
         DisposePomodoroPage();
         DisposeDownloadsPage();
+        DisposeMusicPage();
         base.OnClosed(e);
     }
 
@@ -154,6 +156,7 @@ public partial class SettingsWindow : Window
         LoadCalendarSettings();
         LoadPomodoroSettings();
         LoadDownloadsSettings();
+        LoadMusicSettings();
 
         // Antigravity Module Details
         RefreshHookStatus();
@@ -179,6 +182,7 @@ public partial class SettingsWindow : Window
         PageCalendarModule.Visibility = Visibility.Collapsed;
         PagePomodoroModule.Visibility = Visibility.Collapsed;
         _downloadsPage.Visibility = Visibility.Collapsed;
+        _musicPage.Visibility = Visibility.Collapsed;
         PageDemo.Visibility = Visibility.Collapsed;
         PageAbout.Visibility = Visibility.Collapsed;
 
@@ -190,6 +194,11 @@ public partial class SettingsWindow : Window
 
         switch (pageName.ToLowerInvariant())
         {
+            case "music":
+                _musicPage.Visibility = Visibility.Visible;
+                NavModules.IsChecked = true;
+                LoadMusicSettings();
+                break;
             case "downloads":
                 _downloadsPage.Visibility = Visibility.Visible;
                 NavModules.IsChecked = true;
@@ -468,6 +477,7 @@ public partial class SettingsWindow : Window
         CalendarModule?.StopDemo();
         PomodoroModule?.StopDemo();
         DownloadsModule?.StopDemo();
+        MusicModule?.StopDemo();
         UpdateDemoActiveBanner();
     }
     #endregion
