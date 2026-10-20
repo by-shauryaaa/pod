@@ -119,9 +119,11 @@ static partial class Program
                     Save("launcher-all-modules");
                     Check(Math.Abs(drawer.ActualWidth - 89) < 1 && Math.Abs(drawer.ActualHeight - 46) < 1,
                         $"Two enabled modules form a 40 + 3 + 40 + 6 strip (actual {drawer.ActualWidth} × {drawer.ActualHeight})");
-                    Check(calendar.Visibility == Visibility.Collapsed && ag.Width == 40 && shell.Width == 46,
-                        "Drawer leaves notification cards unchanged");
-                    Check(Canvas.GetTop(drawer) >= ag.Height + 3, "Drawer is below notification cards");
+                    Check(calendar.Visibility == Visibility.Collapsed && ag.Width == 40 && ag.Opacity == 0 && !ag.IsHitTestVisible,
+                        "Browsing replaces notification visuals without changing their presentation");
+                    Check(Math.Abs(shell.Width - 89) < 1 && Canvas.GetTop(drawer) == 0
+                        && Canvas.GetLeft(drawer) == Canvas.GetLeft(shell), "Minis occupy the main shell at the original pod position");
+                    Check(!Hit(shell.TranslatePoint(new Point(-5, 20), window)), "Hidden automatic cards do not intercept outside the browsing shell");
                     Check(Hit(drawer.TranslatePoint(new Point(20, 20), window)), "Drawer is included in native hit testing");
                     Check(!Hit(drawer.TranslatePoint(new Point(-10, 20), window)), "Transparent area stays click-through");
                     before = calendar.Module.Presentation;
@@ -130,49 +132,73 @@ static partial class Program
                     Check(window.SelectedDrawerModuleId == "calendar" && !drawer.IsExpanded, "Mini selection opens normal access first");
                     Check(calendar.Module.Presentation == before && calendar.Visibility == Visibility.Collapsed,
                         "Manual calendar access keeps its notification hidden");
-                    Check(drawer.AccessView != null && drawer.ActualWidth == 156, "Calendar access uses Medium geometry");
+                    Check(drawer.AccessView != null && Math.Abs(drawer.ActualWidth - 156) < 1
+                        && Math.Abs(drawer.ActualHeight - 46) < 1 && shell.Width == drawer.Width
+                        && Canvas.GetTop(drawer) == 0, "Calendar normal access replaces the minis in the same 46-high shell without a navigation row");
                     Save("launcher-calendar-normal");
                     typeof(MainWindow).GetField("_launcherAccessHovered", flags)!.SetValue(window, true);
                     Field<DispatcherTimer>("_launcherHoverTimer").Start(); Next(); break;
                 case 4:
                     Check(drawer.IsExpanded && drawer.ActualHeight > 70, "Hover reveals calendar setup controls");
+                    var accessSurface = (Border)typeof(PodLauncherView).GetField("_accessSurface", flags)!.GetValue(drawer)!;
+                    Check(accessSurface.TranslatePoint(new Point(0, accessSurface.ActualHeight), drawer).Y <= drawer.ActualHeight - 2,
+                        $"Expanded access fits without clipping its bottom corners ({accessSurface.ActualHeight} within {drawer.ActualHeight})");
                     Check(calendar.Module.Presentation == before, "Hover on access UI does not change notification state");
                     Save("launcher-calendar-controls");
-                    settings.CalendarEnabled = false; Next(); break;
+                    Call("ActivateLauncherCorner"); Next(); break;
                 case 5:
+                    Check(window.SelectedDrawerModuleId == null && Math.Abs(shell.Width - 89) < 1
+                        && Math.Abs(drawer.Height - 46) < 1, "Selected view returns to minis through the same corner");
+                    window.SelectDrawerModule("calendar");
+                    settings.CalendarEnabled = false;
+                    Next(); break;
+                case 6:
                     Check(window.SelectedDrawerModuleId == null && drawer.Width == 46, "Settings disable removes a selected module");
                     before = ag.Module.Presentation;
                     window.SelectDrawerModule("antigravity"); Next(); break;
-                case 6:
+                case 7:
                     Check(ag.Module.Presentation == before && !PetStateManager.Instance.IsExpanded,
                         "Antigravity access does not mutate state or expansion");
+                    PetStateManager.Instance.ShowWorkingCollapsedDemo(); Next(); break;
+                case 8:
+                    Check(window.IsModuleDrawerOpen && ag.Opacity == 0 && ag.Width == 200,
+                        "New activity updates the automatic card while browsing retains the selected view");
+                    window.CloseModuleDrawer(); Next(); break;
+                case 9:
+                    Check(ag.Opacity == 1 && shell.Width == 206 && ag.Applied == ag.Module.Presentation,
+                        "Dismissal restores the latest notification rather than the pre-browsing snapshot");
+                    Save("launcher-restored-notification");
+                    Open();
                     PetStateManager.Instance.ShowApprovalDemo(); Next(); break;
-                case 7:
+                case 10:
                     Check(!window.IsModuleDrawerOpen && ag.Applied.HoldsPointerCriticalUi, "Incoming approval dismisses browsing immediately");
                     agX = Canvas.GetLeft(ag) + window.Left;
                     Open(); window.SelectDrawerModule("antigravity"); Next(); break;
-                case 8:
+                case 11:
                     Check(Math.Abs(Canvas.GetLeft(ag) + window.Left - agX) < .01, "Manual access does not move approval targets");
-                    Check(Canvas.GetTop(drawer) >= ag.Height + 3, "Drawer cannot cover approval controls");
+                    Check(!window.IsModuleDrawerOpen && drawer.Visibility == Visibility.Collapsed
+                        && ag.Opacity == 1 && Equals(ag.ReadLocalValue(UIElement.IsHitTestVisibleProperty), true),
+                        "Browsing cannot replace a pending approval");
                     Save("launcher-protected-approval");
                     window.CloseModuleDrawer();
                     PetStateManager.Instance.ResetToReady();
                     settings.EnableAntigravity = false; Next(); break;
-                case 9:
+                case 12:
                     Check(window.Visibility == Visibility.Hidden, "Existing all-hidden behaviour is preserved");
                     settings.CalendarEnabled = true;
                     Open(); window.SelectDrawerModule("calendar"); Next(); break;
-                case 10:
-                    Check(window.Visibility == Visibility.Visible && shell.Visibility == Visibility.Collapsed,
-                        "Explicit menu access opens drawer without a fallback notification card");
+                case 13:
+                    Check(window.Visibility == Visibility.Visible && shell.Visibility == Visibility.Visible
+                        && Canvas.GetTop(drawer) == 0 && shell.Width == drawer.Width,
+                        "Explicit menu access uses the same shell without a fallback notification card");
                     window.CloseModuleDrawer(); Next(); break;
-                case 11:
+                case 14:
                     Check(window.Visibility == Visibility.Hidden, "Closing explicit access restores automatic hidden state");
                     Open();
                     typeof(MainWindow).GetField("_launcherPointerEntered", flags)!.SetValue(window, true);
                     Call("TrackLauncherPointerAt", new Point(-100, -100), false);
                     Next(); break;
-                case 12:
+                case 15:
                     Call("TrackLauncherPointerAt", new Point(-100, -100), false);
                     Check(!window.IsModuleDrawerOpen && window.Visibility == Visibility.Hidden,
                         "Leaving the drawer dismisses after the grace period and restores automatic visibility");
@@ -181,7 +207,7 @@ static partial class Program
         };
         timer.Start();
         app.Run(window);
-        Check(phase == 13, $"Launcher UI sequence completed (stopped at {phase})");
+        Check(phase == 16, $"Launcher UI sequence completed (stopped at {phase})");
         Console.WriteLine("Module drawer UI: corner geometry, hit testing, hidden access, hover, Settings changes, approval protection and automatic visibility passed.");
     }
 }

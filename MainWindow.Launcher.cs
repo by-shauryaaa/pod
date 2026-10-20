@@ -38,6 +38,11 @@ public partial class MainWindow
     private bool _launcherAccessExpanded;
     private bool _launcherAccessHovered;
     private bool _launcherTooltipOpen;
+    private readonly Stopwatch _launcherMorphClock = new();
+    private double _launcherStartWidth, _launcherTargetWidth;
+    private double _launcherStartHeight = PodVisualSpec.ShellHeight;
+    private double _launcherTargetHeight = PodVisualSpec.ShellHeight;
+    private double _launcherHeight = PodVisualSpec.ShellHeight;
 
     public bool IsModuleDrawerOpen => _launcher.IsOpen;
     public string? SelectedDrawerModuleId => _launcher.SelectedModuleId;
@@ -48,8 +53,6 @@ public partial class MainWindow
         _launcherInitialized = true;
         PodCanvas.Children.Add(_launcherView);
         _launcherView.ModuleSelected += SelectDrawerModule;
-        _launcherView.BackRequested += () => { _launcher.Back(); _launcherAccessExpanded = false; RefreshLauncherView(true); };
-        _launcherView.CloseRequested += CloseModuleDrawer;
         PodHost.PreviewMouseLeftButtonDown += Launcher_MouseDown;
         PodHost.PreviewMouseLeftButtonUp += Launcher_MouseUp;
         PodHost.LostMouseCapture += (_, _) => _launcherCornerPressed = false;
@@ -125,7 +128,8 @@ public partial class MainWindow
     {
         if (e.PropertyName is nameof(SettingsService.EnableAntigravity) or nameof(SettingsService.CalendarEnabled)
             or nameof(SettingsService.Calendar) or nameof(SettingsService.PomodoroEnabled)
-            or nameof(SettingsService.Pomodoro)) DispatchLauncherRefresh();
+            or nameof(SettingsService.Pomodoro) or nameof(SettingsService.DownloadsEnabled)
+            or nameof(SettingsService.Downloads)) DispatchLauncherRefresh();
     }
 
     private void LauncherPresentationChanged(object? sender, EventArgs e) => DispatchLauncherRefresh();
@@ -139,6 +143,8 @@ public partial class MainWindow
 
     public void OpenModuleDrawer()
     {
+        // Browsing replaces the pod contents, so never replace actionable approval UI.
+        if (_cards.Any(c => c.Applied.HoldsPointerCriticalUi || c.Module.Presentation.HoldsPointerCriticalUi)) return;
         _launcher.Refresh(ModuleRegistry.Modules);
         _launcher.Open();
         if (!_launcher.IsOpen) return;
@@ -164,6 +170,15 @@ public partial class MainWindow
         SetLauncherCorner(PodLauncherCorner.None);
         if (_launcherInitialized)
         {
+            var (_, width) = ComputeOffsets(c => c.Visibility == Visibility.Visible ? c.Width : 0.0);
+            if (width > 0) BeginLauncherMorph(width, PodVisualSpec.ShellHeight);
+            else
+            {
+                // A hidden window has no frames to animate; leave a clean starting size for tray access.
+                _launcherMorphClock.Reset();
+                _launcherHeight = PodVisualSpec.ShellHeight;
+            }
+            UpdateShellLayout();
             UpdateHostHeight(false);
             UpdateWindowVisibility();
         }
@@ -190,40 +205,59 @@ public partial class MainWindow
         }
         double maxWidth = Math.Max(46, Math.Min(_workArea.Width - 2 * EdgeMargin, Width - 16));
         if (_launcher.SelectedModule is { } selected)
-            _launcherView.ShowModule(selected, _launcherAccessExpanded, maxWidth, Math.Max(70, _workArea.Height - LauncherTop() - 24));
+            _launcherView.ShowModule(selected, _launcherAccessExpanded, maxWidth, Math.Max(46, _workArea.Height - 24));
         else _launcherView.ShowCatalogue(_launcher.EnabledModules, maxWidth);
         _launcherView.Visibility = Visibility.Visible;
         if (animate)
             _launcherView.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(PodCardHost.MorphDurationMs))
                 { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         _launcherView.Measure(new Size(maxWidth, double.PositiveInfinity));
-        UpdateLauncherLayout();
+        BeginLauncherMorph(_launcherView.Width, _launcherView.DesiredSize.Height);
+        SetLauncherCorner(_launcher.Corner == PodLauncherCorner.Left ? PodLauncherCorner.Left : PodLauncherCorner.Right);
+        UpdateShellLayout();
         UpdateHostHeight(true);
     }
 
-    // Access UI stays below the entire visible notification footprint, including morphs.
-    private double LauncherTop()
+    private void BeginLauncherMorph(double width, double height)
     {
-        if (ShellBorder.Visibility != Visibility.Visible) return 0;
-        double bottom = PodVisualSpec.ShellHeight;
-        foreach (var card in _cards.Where(c => c.Visibility == Visibility.Visible))
-            bottom = Math.Max(bottom, PodVisualSpec.CardInsetY + Math.Max(card.Height, card.TargetHeight));
-        return bottom + PodVisualSpec.LauncherGap;
+        if (_launcherMorphClock.IsRunning && Math.Abs(width - _launcherTargetWidth) < .01
+            && Math.Abs(height - _launcherTargetHeight) < .01) return;
+        _launcherTargetWidth = width;
+        _launcherTargetHeight = height;
+        // Data-only updates (for example download speed) do not need another animation.
+        if (!_launcherMorphClock.IsRunning && Math.Abs(width - ShellBorder.Width) < .01
+            && Math.Abs(height - _launcherHeight) < .01) return;
+        _launcherStartWidth = ShellBorder.Width;
+        _launcherStartHeight = _launcherHeight;
+        _launcherMorphClock.Restart();
+        StartRendering();
+    }
+
+    private double LauncherShellWidth(double notificationWidth)
+    {
+        double target = _launcher.IsOpen ? _launcherTargetWidth : notificationWidth;
+        if (!_launcherMorphClock.IsRunning) return target;
+        double p = Math.Clamp(_launcherMorphClock.Elapsed.TotalMilliseconds / PodCardHost.MorphDurationMs, 0, 1);
+        double t = 1 - Math.Pow(1 - p, 3);
+        _launcherHeight = _launcherStartHeight + (_launcherTargetHeight - _launcherStartHeight) * t;
+        if (p >= 1) _launcherMorphClock.Stop();
+        return _launcherStartWidth + (target - _launcherStartWidth) * t;
     }
 
     private void UpdateLauncherLayout()
     {
         if (!_launcherInitialized || !_launcher.IsOpen) return;
-        double center = ShellBorder.Visibility == Visibility.Visible
-            ? _windowLeft + Canvas.GetLeft(ShellBorder) + ShellBorder.Width / 2 : _currentPillCenterX;
-        double left = ClampCenter(center, _launcherView.Width) - _launcherView.Width / 2;
-        Canvas.SetLeft(_launcherView, left - _windowLeft);
-        Canvas.SetTop(_launcherView, LauncherTop());
+        _launcherView.Width = ShellBorder.Width;
+        _launcherView.Height = _launcherHeight;
+        _launcherView.ClipToBounds = true;
+        Canvas.SetLeft(_launcherView, Canvas.GetLeft(ShellBorder));
+        Canvas.SetTop(_launcherView, 0);
     }
 
     private PodLauncherCorner CornerAt(Point point)
     {
-        if (_launcher.EnabledModules.Count == 0 || ShellBorder.Visibility != Visibility.Visible || !IsInside(ShellBorder, point))
+        if (_launcher.EnabledModules.Count == 0 || _cards.Any(c => c.Applied.HoldsPointerCriticalUi)
+            || ShellBorder.Visibility != Visibility.Visible || !IsInside(ShellBorder, point))
             return PodLauncherCorner.None;
         Point local = TranslatePoint(point, ShellBorder);
         if (local.Y < ShellBorder.ActualHeight - PodVisualSpec.LauncherCornerZone) return PodLauncherCorner.None;
@@ -254,7 +288,8 @@ public partial class MainWindow
     private void SetLauncherCorner(PodLauncherCorner side)
     {
         _launcher.Reveal(side);
-        ShellBorder.ToolTip = side == PodLauncherCorner.None ? null : "All modules";
+        ShellBorder.ToolTip = side == PodLauncherCorner.None ? null
+            : _launcher.IsOpen && _launcher.SelectedModuleId == null ? "Close modules" : "All modules";
         System.Windows.Automation.AutomationProperties.SetName(ShellBorder, side == PodLauncherCorner.None ? "Pod" : "All modules");
         AnimateLauncherRadius(new CornerRadius(23, 23,
             side == PodLauncherCorner.Right ? PodVisualSpec.LauncherCornerRadius : 23,
@@ -304,7 +339,20 @@ public partial class MainWindow
         PodHost.ReleaseMouseCapture();
         e.Handled = true;
         if ((point - _launcherPressPoint).Length > 4 || CornerAt(point) == PodLauncherCorner.None) return;
-        if (_launcher.IsOpen) CloseModuleDrawer(); else OpenModuleDrawer();
+        ActivateLauncherCorner();
+    }
+
+    private void ActivateLauncherCorner()
+    {
+        if (_launcher.IsOpen && _launcher.SelectedModuleId != null)
+        {
+            _launcher.Back();
+            _launcherHoverTimer.Stop();
+            _launcherAccessExpanded = _launcherAccessHovered = false;
+            RefreshLauncherView(true);
+        }
+        else if (_launcher.IsOpen) CloseModuleDrawer();
+        else OpenModuleDrawer();
     }
 
     private void TrackLauncherPointer()

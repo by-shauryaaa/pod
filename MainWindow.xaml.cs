@@ -253,7 +253,7 @@ public partial class MainWindow : Window
     {
         if (_launcherView.Visibility == Visibility.Visible && IsInside(_launcherView, clientPt)) return true;
         if (ShellBorder.Visibility == Visibility.Visible && IsInside(ShellBorder, clientPt)) return true;
-        foreach (var card in _cards)
+        foreach (var card in _cards.Where(_ => !_launcher.IsOpen))
         {
             if (card.Visibility == Visibility.Visible && IsInside(card, clientPt)) return true;
         }
@@ -430,6 +430,7 @@ public partial class MainWindow : Window
         if (card.Applied.HoldsPointerCriticalUi)
         {
             if (_launcher.IsOpen) CloseModuleDrawer();
+            _launcherMorphClock.Reset();
             if (_anchorCard != null) return;
             _anchorCard = card;
             _anchorIndex = _cards.IndexOf(card);
@@ -493,6 +494,7 @@ public partial class MainWindow : Window
     private void UpdateShellLayout()
     {
         var (offsets, shellWidth) = ComputeOffsets(c => c.Visibility == Visibility.Visible ? c.Width : 0.0);
+        shellWidth = LauncherShellWidth(shellWidth);
         double left = CenteredLeft(shellWidth);
         if (_anchorBlend > 0 && _anchorIndex >= 0)
         {
@@ -507,6 +509,9 @@ public partial class MainWindow : Window
         Canvas.SetLeft(ShellBorder, local);
         for (int i = 0; i < _cards.Count; i++)
         {
+            // Keep live presentations/lifecycles running while displaying manual access in their place.
+            _cards[i].Opacity = _launcher.IsOpen ? 0 : 1;
+            _cards[i].IsHitTestVisible = !_launcher.IsOpen;
             Canvas.SetLeft(_cards[i], local + PodVisualSpec.CardInsetX + offsets[i]);
             Canvas.SetTop(_cards[i], PodVisualSpec.CardInsetY);
         }
@@ -517,14 +522,14 @@ public partial class MainWindow : Window
     private void UpdateHostHeight(bool includeCurrent)
     {
         double tallest = PodVisualSpec.CardHeightCollapsed;
-        foreach (var card in _cards.Where(c => c.Visibility == Visibility.Visible))
+        foreach (var card in _cards.Where(c => !_launcher.IsOpen && c.Visibility == Visibility.Visible))
         {
             tallest = Math.Max(tallest, card.TargetHeight);
             if (includeCurrent) tallest = Math.Max(tallest, card.Height);
         }
         Height = Math.Max(220.0, tallest + 19.0);
         if (_launcher.IsOpen)
-            Height = Math.Max(Height, LauncherTop() + _launcherView.DesiredSize.Height + 19.0);
+            Height = Math.Max(Height, Math.Max(_launcherHeight, _launcherTargetHeight) + 19.0);
     }
 
     // With nothing to show (e.g. Antigravity disabled and no calendar event) the pod hides.
@@ -569,6 +574,7 @@ public partial class MainWindow : Window
         if (_anchorCard == null && _anchorBlend == 0) _anchorIndex = -1;
 
         UpdateShellLayout();
+        animating |= _launcherMorphClock.IsRunning;
 
         if (!animating)
         {

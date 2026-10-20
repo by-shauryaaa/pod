@@ -23,7 +23,6 @@ public static class PodVisualSpec
     public const double LauncherRevealDelayMs = 100.0;
     public const double LauncherRadiusDurationMs = 150.0;
     public const double LauncherDismissDelayMs = 300.0;
-    public const double LauncherGap = 6.0;
     public const double CardInsetX = 3.0;
     public const double CardInsetY = 3.0;
 
