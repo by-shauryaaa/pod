@@ -129,7 +129,8 @@ public partial class MainWindow
         if (e.PropertyName is nameof(SettingsService.EnableAntigravity) or nameof(SettingsService.CalendarEnabled)
             or nameof(SettingsService.Calendar) or nameof(SettingsService.PomodoroEnabled)
             or nameof(SettingsService.Pomodoro) or nameof(SettingsService.DownloadsEnabled)
-            or nameof(SettingsService.Downloads)) DispatchLauncherRefresh();
+            or nameof(SettingsService.Downloads) or nameof(SettingsService.ScreenshotsEnabled)
+            or nameof(SettingsService.Screenshots)) DispatchLauncherRefresh();
     }
 
     private void LauncherPresentationChanged(object? sender, EventArgs e) => DispatchLauncherRefresh();

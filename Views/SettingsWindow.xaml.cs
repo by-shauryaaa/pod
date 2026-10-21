@@ -53,6 +53,7 @@ public partial class SettingsWindow : Window
         InitializeCalendarPage();
         InitializePomodoroPage();
         InitializeDownloadsPage();
+        InitializeScreenshotsPage();
         InitializeMusicPage();
         LoadAllSettings();
         _isInitializing = false;
@@ -71,6 +72,7 @@ public partial class SettingsWindow : Window
         DisposeCalendarPage();
         DisposePomodoroPage();
         DisposeDownloadsPage();
+        DisposeScreenshotsPage();
         DisposeMusicPage();
         base.OnClosed(e);
     }
@@ -156,6 +158,7 @@ public partial class SettingsWindow : Window
         LoadCalendarSettings();
         LoadPomodoroSettings();
         LoadDownloadsSettings();
+        LoadScreenshotsSettings();
         LoadMusicSettings();
 
         // Antigravity Module Details
@@ -182,6 +185,7 @@ public partial class SettingsWindow : Window
         PageCalendarModule.Visibility = Visibility.Collapsed;
         PagePomodoroModule.Visibility = Visibility.Collapsed;
         _downloadsPage.Visibility = Visibility.Collapsed;
+        _screenshotsPage.Visibility = Visibility.Collapsed;
         _musicPage.Visibility = Visibility.Collapsed;
         PageDemo.Visibility = Visibility.Collapsed;
         PageAbout.Visibility = Visibility.Collapsed;
@@ -194,6 +198,12 @@ public partial class SettingsWindow : Window
 
         switch (pageName.ToLowerInvariant())
         {
+            case "screenshots":
+                _screenshotsPage.Visibility = Visibility.Visible;
+                NavModules.IsChecked = true;
+                ScreenshotsModule?.RetryFolder();
+                LoadScreenshotsSettings();
+                break;
             case "music":
                 _musicPage.Visibility = Visibility.Visible;
                 NavModules.IsChecked = true;
@@ -477,6 +487,7 @@ public partial class SettingsWindow : Window
         CalendarModule?.StopDemo();
         PomodoroModule?.StopDemo();
         DownloadsModule?.StopDemo();
+        ScreenshotsModule?.StopDemo();
         MusicModule?.StopDemo();
         UpdateDemoActiveBanner();
     }

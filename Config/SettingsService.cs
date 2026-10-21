@@ -170,6 +170,12 @@ public class SettingsService : INotifyPropertyChanged
         mutate(_currentConfig.Downloads); Save(); OnPropertyChanged(nameof(Downloads));
         if (wasEnabled != DownloadsEnabled) OnPropertyChanged(nameof(DownloadsEnabled));
     }
+    public bool ScreenshotsEnabled
+    {
+        get => _currentConfig.Screenshots.Enabled;
+        set { if (_currentConfig.Screenshots.Enabled != value) { _currentConfig.Screenshots.Enabled = value; SaveAndNotify(); } }
+    }
+    public ScreenshotsSettings Screenshots => _currentConfig.Screenshots;
     public bool MusicEnabled
     {
         get => _currentConfig.Music.Enabled;
@@ -220,6 +226,7 @@ public class SettingsService : INotifyPropertyChanged
         fresh.Calendar = _currentConfig.Calendar;
         fresh.Pomodoro = _currentConfig.Pomodoro;
         fresh.Downloads = _currentConfig.Downloads;
+        fresh.Screenshots = _currentConfig.Screenshots;
         fresh.Music = _currentConfig.Music;
         CurrentConfig = fresh;
         Save();
@@ -257,6 +264,8 @@ public class SettingsService : INotifyPropertyChanged
         OnPropertyChanged(nameof(Pomodoro));
         OnPropertyChanged(nameof(DownloadsEnabled));
         OnPropertyChanged(nameof(Downloads));
+        OnPropertyChanged(nameof(ScreenshotsEnabled));
+        OnPropertyChanged(nameof(Screenshots));
         OnPropertyChanged(nameof(MusicEnabled));
         OnPropertyChanged(nameof(Music));
     }

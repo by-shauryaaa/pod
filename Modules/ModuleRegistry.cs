@@ -169,7 +169,8 @@ public static class ModuleRegistry
         new Calendar.CalendarModule(),
         new Pomodoro.PomodoroModule(),
         new Downloads.DownloadsModule(),
-        new Music.MusicModule()
+        new Music.MusicModule(),
+        new Screenshots.ScreenshotsModule()
     };
 
     public static IModule? Get(string id) => Modules.FirstOrDefault(m => m.Id == id);
