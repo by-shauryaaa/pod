@@ -65,9 +65,8 @@ public partial class PomodoroCardView : UserControl
         ContentPanel.Margin = vm.Expanded ? PodVisualSpec.ExpandedPadding : PodVisualSpec.CollapsedPadding;
         ExpandedPanel.Visibility = vm.Expanded ? Visibility.Visible : Visibility.Collapsed;
 
-        PlayGlyph.Data = vm.Running ? MaterialSymbols.Pause : MaterialSymbols.PlayArrow;
-        // The play triangle's visual centre sits right of its box; nudge it to look centred.
-        PlayGlyph.Margin = vm.Running ? new Thickness(0) : new Thickness(1.5, 0, 0, 0);
+        PlayGlyph.Data = vm.Running ? MaterialSymbols.PauseCircle : MaterialSymbols.PlayCircle;
+        PlayGlyph.Margin = new Thickness(0);
         AutomationProperties.SetName(PlayButton, vm.Running ? "Pause" : vm.Locked ? "Resume" : "Start focus");
         AutomationProperties.SetHelpText(this, vm.Status);
         ToolTip = vm.Status;

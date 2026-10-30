@@ -9,13 +9,13 @@ namespace AgyPet.Modules;
 public enum CardVisibility
 {
     Hidden,
-    Mini,
+    Compact,
     Normal,
     Expanded
 }
 
 // Immutable description of a module card. The host owns geometry: modules only pick a
-// visibility, a surface colour and a content key (a change of key cross-fades the content).
+// visibility, a surface colour (or optional mesh gradient) and a content key (a change of key cross-fades the content).
 public sealed record CardPresentation(
     CardVisibility Visibility,
     Color CardColor,
@@ -23,7 +23,11 @@ public sealed record CardPresentation(
     double MinExpandedHeight = PodVisualSpec.CardHeightExpandedMinimum,
     // True while the card shows controls the pointer may be about to press (an approval).
     // The host keeps such a card stationary while other cards appear or disappear.
-    bool HoldsPointerCriticalUi = false)
+    bool HoldsPointerCriticalUi = false,
+    // When set, the host paints this mesh gradient over CardColor.
+    MeshPalette? Mesh = null,
+    // False stops the mesh's drift regardless of the palette (user setting).
+    bool MeshMotion = true)
 {
     public static CardPresentation Hidden { get; } = new(CardVisibility.Hidden, Colors.Transparent, "hidden");
 }

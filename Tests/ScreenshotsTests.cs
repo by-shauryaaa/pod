@@ -20,7 +20,7 @@ static class ScreenshotsTests
     private static TimeSpan S(double seconds) => TimeSpan.FromSeconds(seconds);
     public static void Run()
     {
-        Rules(); Tracker(); Images(); Clipboard(); Module(); RunDispatcher(Watcher); RunDispatcher(TextRecognition);
+        Rules(); Tracker(); Images(); Clipboard(); Module(); CaptureMini(); RecentMini(); RunDispatcher(Watcher); RunDispatcher(TextRecognition);
         Console.WriteLine("Screenshots: rules, settling and batch timings, decoding limits, clipboard formats, on-device text recognition, module actions/privacy/drag hold and real folder watcher tests passed.");
     }
 
@@ -114,9 +114,6 @@ static class ScreenshotsTests
         try
         {
             string png = WritePng(Path.Combine(dir, "shot.png"), 40, 20);
-            var one = ScreenshotClipboard.Image(png, ScreenshotImages.LoadFull(png));
-            Check(one.GetDataPresent(DataFormats.FileDrop) && one.GetDataPresent("PNG") && one.GetDataPresent(DataFormats.Bitmap), "one: file, PNG and bitmap");
-            Check(((string[])one.GetData(DataFormats.FileDrop)!).Single() == png, "one: the file path");
             var all = ScreenshotClipboard.Files(new[] { png, png + "2" });
             Check(((string[])all.GetData(DataFormats.FileDrop)!).Length == 2 && !all.GetDataPresent(DataFormats.Bitmap), "several go as files");
             Check((string?)ScreenshotClipboard.Text(@"C:\Shots").GetData(DataFormats.UnicodeText) == @"C:\Shots", "folder path as text");
@@ -129,13 +126,14 @@ static class ScreenshotsTests
         string folder = Path.Combine(Path.GetTempPath(), "pod-screenshots-fake");
         var files = new Dictionary<string, (long Length, DateTime Created)>(StringComparer.OrdinalIgnoreCase);
         var clipboard = new List<IDataObject>(); var revealed = new List<string>(); var revealedMany = new List<IReadOnlyList<string>>();
+        var openedImages = new List<string>();
         TimeSpan now = S(0); var utc = new DateTime(2026, 10, 21, 12, 0, 0, DateTimeKind.Utc);
         var image = new ScreenshotImage(ScreenshotsModule.DemoImage(0), 1920, 1080);
         var settings = SettingsService.Instance; settings.ScreenshotsEnabled = true;
         var module = new ScreenshotsModule(new ScreenshotsServices { Clock = () => now, UtcNow = () => utc, ResolveFolder = () => folder,
             FolderExists = _ => true, FileExists = files.ContainsKey, CreatedUtc = p => files.TryGetValue(p, out var f) ? f.Created : null,
             Length = p => files.TryGetValue(p, out var f) ? f.Length : null, Decode = p => p.Contains("bad") ? null : image,
-            LoadFull = _ => null, Background = work => Task.FromResult(work()), SetClipboard = d => { clipboard.Add(d); return true; },
+            OpenImage = openedImages.Add, Background = work => Task.FromResult(work()), SetClipboard = d => { clipboard.Add(d); return true; },
             RecognizeText = p => Task.FromResult<string?>(p.Contains("blank") ? "" : p.Contains("nolang") ? null : "Hello pod"),
             Reveal = revealed.Add, RevealMany = (_, paths) => revealedMany.Add(paths), OpenFolder = _ => { },
             UseWatcher = false, UseSystemEvents = false });
@@ -162,14 +160,10 @@ static class ScreenshotsTests
 
             module.SetHovered(true);
             Check(module.Presentation.Visibility == CardVisibility.Expanded && module.Presentation.HoldsPointerCriticalUi, "hover expands and holds still");
-            module.Copy();
-            var all = (string[])clipboard.Last().GetData(DataFormats.FileDrop)!;
-            Check(all.Length == 3 && all[0].EndsWith("(3).png") && module.Copied == ScreenshotCopied.Image, "Copy all puts every file on the clipboard");
-            now += S(1.6); module.ProcessChange(new(FolderChangeKind.Wake)); Check(module.Copied == ScreenshotCopied.None, "Copied clears after 1.5 s");
             module.CopyFolderPath();
             Check((string?)clipboard.Last().GetData(DataFormats.UnicodeText) == folder && module.Copied == ScreenshotCopied.Folder, "the folder icon copies the folder path");
             module.GoToFolder(); Check(revealedMany.Single().Count == 3, "Go to folder selects the batch");
-            module.CopyText().Wait(); Check(clipboard.Count == 2, "Copy text is offered for one screenshot only");
+            module.CopyText().Wait(); Check(clipboard.Count == 1, "Copy text is offered for one screenshot only");
 
             int changed = 0; module.PresentationChanged += (_, _) => changed++;
             settings.UpdateCalendar(c => c.PrivacyMode = true);
@@ -189,16 +183,20 @@ static class ScreenshotsTests
             Check(module.Presentation.Visibility == CardVisibility.Hidden && module.ThumbnailCount == 0 && !module.IsTimerRunning, "hides and drops thumbnails");
 
             Arrive("gone.png"); files.Remove(Path.Combine(folder, "gone.png"));
-            module.Copy(); Check(module.Snapshot.Form == ScreenshotForm.Hidden, "a deleted file leaves the batch on use");
+            module.OpenItem(module.Snapshot.Items[0].Id); Check(module.Snapshot.Form == ScreenshotForm.Hidden, "a deleted file leaves the batch on use");
+            Arrive("live.png");
+            module.OpenItem(module.Snapshot.Items[0].Id);
+            Check(openedImages.Single().EndsWith("live.png") && module.Snapshot.Form == ScreenshotForm.Hidden, "OpenItem opens newest screenshot image and dismisses");
+            openedImages.Clear();
             Arrive("words.png"); module.CopyText().Wait();
             Check((string?)clipboard.Last().GetData(DataFormats.UnicodeText) == "Hello pod" && module.Copied == ScreenshotCopied.Text, "Copy text copies the recognised text");
-            module.OnCardClicked(); revealed.Clear();
-            Arrive("blank.png"); module.CopyText().Wait(); Check(module.Copied == ScreenshotCopied.NoText && clipboard.Count == 3, "no text: a notice, clipboard untouched");
-            module.OnCardClicked(); revealed.Clear();
+            module.OnCardClicked(); openedImages.Clear();
+            Arrive("blank.png"); module.CopyText().Wait(); Check(module.Copied == ScreenshotCopied.NoText && clipboard.Count == 2, "no text: a notice, clipboard untouched");
+            module.OnCardClicked(); openedImages.Clear();
             Arrive("nolang.png"); module.CopyText().Wait(); Check(module.Copied == ScreenshotCopied.TextUnavailable, "no recognition language: a notice");
-            module.OnCardClicked(); revealed.Clear();
+            module.OnCardClicked(); openedImages.Clear();
             Arrive("click.png"); module.OnCardClicked();
-            Check(revealed.Single().EndsWith("click.png") && module.Snapshot.Form == ScreenshotForm.Hidden, "card click reveals the newest and hides");
+            Check(openedImages.Single().EndsWith("click.png") && module.Snapshot.Form == ScreenshotForm.Hidden, "card click opens the newest and hides");
             Arrive("renamed.png"); module.ProcessChange(new(FolderChangeKind.Removed, Path.Combine(folder, "renamed.png")));
             Check(module.Snapshot.Form == ScreenshotForm.Hidden, "deleted while showing hides the card");
 
@@ -209,6 +207,59 @@ static class ScreenshotsTests
             settings.ScreenshotsEnabled = true; settings.ResetToDefaults(); Check(settings.ScreenshotsEnabled, "reset keeps the Screenshots setting");
         }
         finally { module.Stop(); settings.ScreenshotsEnabled = false; settings.UpdateCalendar(c => c.PrivacyMode = false); }
+    }
+
+    private static void CaptureMini()
+    {
+        bool launched = false;
+        var mini = new AgyPet.Modules.Screenshots.ScreenshotCaptureMini(() => launched = true);
+        Check(mini.MiniId == "screenshots.capture", "mini id");
+        Check(!mini.IsExpandable, "capture mini not expandable");
+        Check(mini.MiniPresentation.Surface == ScreenshotsModule.Surface, "turquoise surface");
+        Check(mini.MiniPresentation.Text == "Capture", "capture text");
+        mini.OnMiniClicked();
+        Check(launched, "capture clicked calls launcher");
+    }
+
+    private static void RecentMini()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "pod-screenshots-recent-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var opened = new List<string>();
+            var module = new ScreenshotsModule(new ScreenshotsServices
+            {
+                ResolveFolder = () => folder,
+                UseSystemEvents = false,
+                OpenImage = opened.Add,
+                OpenFolder = _ => { },
+                Reveal = _ => { },
+                RevealMany = (_, _) => { },
+                SetClipboard = _ => true
+            });
+            var mini = (AgyPet.Modules.Screenshots.ScreenshotRecentMini)module.Minis.First(m => m.MiniId == "screenshots.recent");
+            Check(mini.IsExpandable, "recent mini is expandable");
+            Check(mini.MiniPresentation.Surface == ScreenshotsModule.Surface, "turquoise surface");
+
+            for (int i = 0; i < 4; i++)
+            {
+                string p = WritePng(Path.Combine(folder, $"shot{i}.png"), 100, 100);
+                File.SetCreationTimeUtc(p, DateTime.UtcNow.AddMinutes(i));
+            }
+            File.WriteAllText(Path.Combine(folder, "note.txt"), "not an image");
+
+            var recentPaths = module.GetRecentScreenshotPaths();
+            Check(recentPaths.Count == 3, "returns newest 3 images");
+            Check(recentPaths[0].EndsWith("shot3.png") && recentPaths[1].EndsWith("shot2.png") && recentPaths[2].EndsWith("shot1.png"), "ordered newest first");
+
+            var view = (AgyPet.Controls.RecentScreenshotsExpandedView)mini.CreateExpandedView()!;
+            Check(view.Tiles.Count == 3, "3 tiles in expanded view");
+        }
+        finally
+        {
+            RemoveFixture(folder);
+        }
     }
 
     private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject

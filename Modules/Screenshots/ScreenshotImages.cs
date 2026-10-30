@@ -63,6 +63,4 @@ public static class ScreenshotImages
             for (int i = tailLength - 2; i >= 0; i--) if (tail[i] == 0xFF && tail[i + 1] == 0xD9) return true;
         return false;
     }
-
-    public static BitmapSource? LoadFull(string path) => Decode(path, ScreenshotRules.MaxSide)?.Thumbnail;
 }

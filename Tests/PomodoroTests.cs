@@ -148,6 +148,38 @@ static class PomodoroTests
             module.Start();
             Check(module.Presentation.Visibility == CardVisibility.Hidden, "idle Pomodoro has no pod card");
             Check(module.NormalSize == NormalPodSize.Small && module.LauncherColor == PomodoroModule.Surface, "S width and white surface");
+            Check(PomodoroModule.FocusColor == PodVisualSpec.PodOrange, "Focus color is PodOrange");
+            Check(PomodoroModule.BreakColor == PodVisualSpec.Malachite, "Break color is Malachite");
+            Check(module.LauncherIcon == MaterialSymbols.Nutrition, "Launcher icon is Nutrition");
+
+            // Focus mini tests
+            var mini = module.Mini;
+            Check(mini.MiniId == "pomodoro.focus", "Mini ID is pomodoro.focus");
+            Check(mini.MiniName == "Start focus", "Mini Name is Start focus");
+            Check(!mini.IsExpandable, "Focus mini not expandable");
+            Check(mini.DefaultEnabled, "Focus mini enabled by default");
+
+            settings.UpdatePomodoro(p => p.FocusMinutes = 40);
+            Check(mini.MiniPresentation.Visible, "Mini visible while idle");
+            Check(mini.MiniPresentation.Text == "Focus 40min", "Mini text is Focus 40min");
+            Check(mini.MiniPresentation.Surface == PodVisualSpec.PodOrange, "Mini surface is PodOrange");
+            Check(mini.MiniPresentation.Icon == MaterialSymbols.Nutrition, "Mini icon is Nutrition");
+
+            mini.OnMiniClicked();
+            Check(module.IsSessionActive && module.State.FocusMinutes == 40, "Mini click starts 40min session");
+            Check(!mini.MiniPresentation.Visible, "Mini hidden while session active");
+
+            module.StopSession();
+            Check(!module.IsSessionActive, "Session stopped");
+            Check(mini.MiniPresentation.Visible, "Mini visible again after StopSession");
+
+            settings.UpdatePomodoro(p => p.FocusMinutes = 25);
+            Check(mini.MiniPresentation.Text == "Focus 25min", "Mini text updated back to 25min");
+
+            module.ShowDemo(PomodoroDemoKind.MiniFocus);
+            Check(mini.MiniPresentation.Visible, "MiniFocus demo shows mini");
+            Check(module.Presentation.Visibility == CardVisibility.Hidden, "MiniFocus demo hides card");
+            module.StopDemo();
             var idle = module.BuildViewModel(expanded: false);
             Check(idle is { Time: "25:00", FillFraction: 0, Running: false, Repeat: 2, CurrentCycle: 1, Locked: false, ShowStop: false }, "idle view shows the focus length");
 

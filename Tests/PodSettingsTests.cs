@@ -1,0 +1,352 @@
+using System.Windows;
+using System.Windows.Controls;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows.Media;
+using AgyPet.Config;
+using AgyPet.Modules.Minis;
+using AgyPet.State;
+using AgyPet.Views.PodSettings;
+
+namespace AgyPet.Tests;
+
+public static class PodSettingsTests
+{
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+    }
+
+    public static void Run()
+    {
+        TestNormalizePageId();
+        TestConfigDefaultsAndRoundTrip();
+        TestDecideTrayClick();
+        TestMiniRegistryOrdered();
+        TestPodPause();
+        TestContrastRatios();
+        TestSettingsSearchIndex();
+        Console.WriteLine("PodSettingsTests passed.");
+    }
+
+    private static void TestNormalizePageId()
+    {
+        // §11.1 item 1: NormalizePageId
+        Check(PodSettingsWindow.NormalizePageId(null) == ("overview", null), "null -> overview");
+        Check(PodSettingsWindow.NormalizePageId("") == ("overview", null), "empty -> overview");
+        Check(PodSettingsWindow.NormalizePageId("general") == ("overview", null), "general -> overview");
+        Check(PodSettingsWindow.NormalizePageId("modules") == ("overview", null), "modules -> overview");
+        Check(PodSettingsWindow.NormalizePageId("overview") == ("overview", null), "overview -> overview");
+        Check(PodSettingsWindow.NormalizePageId("appearance") == ("pod", null), "appearance -> pod");
+        Check(PodSettingsWindow.NormalizePageId("pod") == ("pod", null), "pod -> pod");
+        Check(PodSettingsWindow.NormalizePageId("aod") == ("aod", null), "aod -> aod");
+        Check(PodSettingsWindow.NormalizePageId("calendar") == ("calendar", null), "calendar -> calendar");
+        Check(PodSettingsWindow.NormalizePageId("music") == ("music", null), "music -> music");
+        Check(PodSettingsWindow.NormalizePageId("scrobbler") == ("music", "lastfm"), "scrobbler -> music/lastfm");
+        Check(PodSettingsWindow.NormalizePageId("pomodoro") == ("pomodoro", null), "pomodoro -> pomodoro");
+        Check(PodSettingsWindow.NormalizePageId("screenshots") == ("screenshots", null), "screenshots -> screenshots");
+        Check(PodSettingsWindow.NormalizePageId("downloads") == ("downloads", null), "downloads -> downloads");
+        Check(PodSettingsWindow.NormalizePageId("captiveportal") == ("captiveportal", null), "captiveportal -> captiveportal");
+        Check(PodSettingsWindow.NormalizePageId("wifi") == ("captiveportal", null), "wifi -> captiveportal");
+        Check(PodSettingsWindow.NormalizePageId("weather") == ("weather", null), "weather -> weather");
+        Check(PodSettingsWindow.NormalizePageId("antigravity") == ("antigravity", null), "antigravity -> antigravity");
+        Check(PodSettingsWindow.NormalizePageId("privacy") == ("privacy", null), "privacy -> privacy");
+        Check(PodSettingsWindow.NormalizePageId("about") == ("about", null), "about -> about");
+        Check(PodSettingsWindow.NormalizePageId("demo") == ("about", null), "demo -> about");
+        Check(PodSettingsWindow.NormalizePageId("random_page_123") == ("overview", null), "unknown -> overview");
+    }
+
+    private static void TestConfigDefaultsAndRoundTrip()
+    {
+        // §11.1 item 2: defaults
+        var fresh = new AppConfigData();
+        Check(fresh.PodLeaveDelayMs == 1000, "Default PodLeaveDelayMs == 1000");
+        Check(fresh.TrayClickAction == TrayClickAction.Aod, "Default TrayClickAction == Aod");
+        Check(fresh.DeveloperMode == false, "Default DeveloperMode == false");
+
+        string tempJson = Path.Combine(Path.GetTempPath(), $"pod_settings_test_{Guid.NewGuid():N}.json");
+        var savedPath = PetConfig.PathOverride;
+        try
+        {
+            PetConfig.PathOverride = tempJson;
+
+            // Round-trip
+            fresh.PodLeaveDelayMs = 2000;
+            fresh.TrayClickAction = TrayClickAction.Drawer;
+            fresh.DeveloperMode = true;
+            PetConfig.Save(fresh);
+
+            var loaded = PetConfig.Load();
+            Check(loaded.PodLeaveDelayMs == 2000, "Round-trip PodLeaveDelayMs");
+            Check(loaded.TrayClickAction == TrayClickAction.Drawer, "Round-trip TrayClickAction");
+            Check(loaded.DeveloperMode == true, "Round-trip DeveloperMode");
+
+            // Invalid leave delay normalises to 1000
+            File.WriteAllText(tempJson, "{\"PodLeaveDelayMs\": 9999, \"TrayClickAction\": \"UnknownValue\"}");
+            var normalized = PetConfig.Load();
+            Check(normalized.PodLeaveDelayMs == 1000, "Invalid PodLeaveDelayMs normalises to 1000");
+            Check(normalized.TrayClickAction == TrayClickAction.Aod, "Unknown TrayClickAction normalises to Aod");
+        }
+        finally
+        {
+            PetConfig.PathOverride = savedPath;
+            if (File.Exists(tempJson)) File.Delete(tempJson);
+        }
+    }
+
+    private static void TestDecideTrayClick()
+    {
+        // §11.1 item 3: DecideTrayClick
+        var cfg = new AppConfigData();
+
+        // Drawer -> OpenDrawer
+        cfg.TrayClickAction = TrayClickAction.Drawer;
+        Check(MainWindow.DecideTrayClick(cfg) == MainWindow.TrayClickResult.OpenDrawer, "Drawer action -> OpenDrawer");
+
+        // Aod with AOD off -> None
+        cfg.TrayClickAction = TrayClickAction.Aod;
+        cfg.Aod.Enabled = false;
+        Check(MainWindow.DecideTrayClick(cfg) == MainWindow.TrayClickResult.None, "Aod action with AOD off -> None");
+
+        // Aod with trigger Always -> None
+        cfg.Aod.Enabled = true;
+        cfg.Aod.Trigger = AodTrigger.Always;
+        Check(MainWindow.DecideTrayClick(cfg) == MainWindow.TrayClickResult.None, "Aod action with trigger Always -> None");
+
+        // Aod with trigger TopCentre -> TogglePeek
+        cfg.Aod.Trigger = AodTrigger.TopCentre;
+        Check(MainWindow.DecideTrayClick(cfg) == MainWindow.TrayClickResult.TogglePeek, "Aod action with trigger TopCentre -> TogglePeek");
+
+        // Aod with trigger TrayIcon -> TogglePeek
+        cfg.Aod.Trigger = AodTrigger.TrayIcon;
+        Check(MainWindow.DecideTrayClick(cfg) == MainWindow.TrayClickResult.TogglePeek, "Aod action with trigger TrayIcon -> TogglePeek");
+    }
+
+    private sealed class DummyMini : IMiniProvider
+    {
+        public string MiniId { get; }
+        public string MiniName => MiniId;
+        public string MiniDescription => MiniId;
+        public Geometry MiniIcon => AgyPet.Controls.MaterialSymbols.Schedule;
+        public bool DefaultEnabled => true;
+        public MiniPresentation MiniPresentation => new(true, MiniIcon, "text", Colors.White);
+        public event EventHandler? MiniPresentationChanged { add { } remove { } }
+        public DummyMini(string id) => MiniId = id;
+    }
+
+    private static void TestMiniRegistryOrdered()
+    {
+        // §11.1 item 4: MiniRegistry.Ordered
+        var pA = new DummyMini("mini.a");
+        var pB = new DummyMini("mini.b");
+        var pC = new DummyMini("mini.c");
+        var all = new[] { pA, pB, pC };
+
+        var settings = new AodSettings();
+        // Empty order keeps registry order
+        var orderedEmpty = MiniRegistry.Ordered(settings, all);
+        Check(orderedEmpty.SequenceEqual(all), "Empty order keeps registry order");
+
+        // Partial order puts those first
+        settings.Order = new List<string> { "mini.c", "mini.a" };
+        var orderedPartial = MiniRegistry.Ordered(settings, all);
+        Check(orderedPartial.Select(p => p.MiniId).SequenceEqual(new[] { "mini.c", "mini.a", "mini.b" }), "Partial order puts those first");
+
+        // Unknown ids are ignored
+        settings.Order = new List<string> { "unknown.x", "mini.b" };
+        var orderedUnknown = MiniRegistry.Ordered(settings, all);
+        Check(orderedUnknown.Select(p => p.MiniId).SequenceEqual(new[] { "mini.b", "mini.a", "mini.c" }), "Unknown ids are ignored");
+
+        // Duplicate ids are removed by Normalize
+        settings.Order = new List<string> { "mini.b", "mini.a", "mini.b", "", "   " };
+        settings.Normalize();
+        Check(settings.Order.SequenceEqual(new[] { "mini.b", "mini.a" }), "Normalize removes duplicates and blanks");
+        var orderedNormalized = MiniRegistry.Ordered(settings, all);
+        Check(orderedNormalized.Select(p => p.MiniId).SequenceEqual(new[] { "mini.b", "mini.a", "mini.c" }), "Ordered handles normalized list");
+    }
+
+    private static void TestPodPause()
+    {
+        // §11.1 item 5: PodPause with a fixed Clock
+        var fixedTime = new DateTime(2026, 10, 28, 15, 0, 0);
+        PodPause.Clock = () => fixedTime;
+
+        // Resume starts clean
+        PodPause.Resume();
+        Check(!PodPause.IsPaused, "Resume -> not paused");
+        Check(PodPause.Describe() == "", "Resume describe is empty");
+
+        // PauseFor(30 min)
+        PodPause.PauseFor(TimeSpan.FromMinutes(30));
+        Check(PodPause.IsPaused, "PauseFor -> paused");
+        Check(PodPause.Until == fixedTime.AddMinutes(30), "Until is 30 mins later");
+        string desc30 = PodPause.Describe();
+        Check(desc30.StartsWith("Paused until ") && desc30.Contains("30"), "Describe PauseFor 30m");
+
+        // Not paused once clock passes Until
+        fixedTime = fixedTime.AddMinutes(31);
+        Check(!PodPause.IsPaused, "Not paused once clock passes Until");
+        Check(PodPause.Describe() == "", "Describe empty after Until passed");
+
+        // PauseUntilTomorrow at 23:10
+        fixedTime = new DateTime(2026, 10, 28, 23, 10, 0);
+        PodPause.PauseUntilTomorrow();
+        Check(PodPause.IsPaused, "PauseUntilTomorrow -> paused");
+        Check(PodPause.Until == new DateTime(2026, 10, 29, 0, 0, 0), "Until is 00:00 next day");
+        Check(PodPause.Describe() == "Paused until tomorrow", "Describe PauseUntilTomorrow");
+
+        // PauseIndefinitely
+        PodPause.PauseIndefinitely();
+        Check(PodPause.IsPaused, "PauseIndefinitely -> paused");
+        Check(PodPause.Until == DateTime.MaxValue, "Until is MaxValue");
+        Check(PodPause.Describe() == "Paused", "Describe PauseIndefinitely");
+
+        // Resume
+        PodPause.Resume();
+        Check(!PodPause.IsPaused, "Resume -> not paused");
+        Check(PodPause.Until == null, "Until is null");
+
+        // Reset Clock to system default
+        PodPause.Clock = () => DateTime.Now;
+    }
+
+    public static double RelativeLuminance(Color c)
+    {
+        static double Channel(byte val)
+        {
+            double v = val / 255.0;
+            return v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+    }
+
+    public static double ContrastRatio(Color c1, Color c2)
+    {
+        double l1 = RelativeLuminance(c1);
+        double l2 = RelativeLuminance(c2);
+        double brighter = Math.Max(l1, l2);
+        double darker = Math.Min(l1, l2);
+        return (brighter + 0.05) / (darker + 0.05);
+    }
+
+    private static void TestContrastRatios()
+    {
+        // §11.1 item 6: Contrast
+        foreach (bool dark in new[] { true, false })
+        {
+            Color main = PodSettingsTheme.GetColor("Ps.Main", dark);
+            Color card = PodSettingsTheme.GetColor("Ps.Card", dark);
+
+            string[] textTokens = { "Ps.Text", "Ps.TextSecondary", "Ps.SidebarText", "Ps.TagText" };
+            foreach (var tok in textTokens)
+            {
+                Color textCol = PodSettingsTheme.GetColor(tok, dark);
+                double crMain = ContrastRatio(textCol, main);
+                double crCard = ContrastRatio(textCol, card);
+                Check(crMain >= 4.5, $"{tok} vs Ps.Main ({dark}) >= 4.5: {crMain:F2}");
+                Check(crCard >= 4.5, $"{tok} vs Ps.Card ({dark}) >= 4.5: {crCard:F2}");
+            }
+        }
+
+        // Every ModColors entry with black is >= 7
+        Color[] modColors =
+        {
+            ModColors.Calendar,
+            ModColors.Music,
+            ModColors.Pomodoro,
+            ModColors.Screenshots,
+            ModColors.Downloads,
+            ModColors.CaptivePortal,
+            ModColors.Weather,
+            ModColors.Antigravity
+        };
+
+        foreach (var mc in modColors)
+        {
+            double cr = ContrastRatio(mc, Colors.Black);
+            Check(cr >= 7.0, $"ModColor {mc} vs Black >= 7.0: {cr:F2}");
+        }
+    }
+
+    private static void TestSettingsSearchIndex()
+    {
+        // §11.1 item 7: SettingsSearchIndex
+        var validPageIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "overview", "aod", "pod", "calendar", "music", "pomodoro",
+            "screenshots", "downloads", "captiveportal", "weather",
+            "antigravity", "privacy", "about"
+        };
+
+        // 1. Every pageId is valid
+        foreach (var entry in SettingsSearchIndex.Entries)
+        {
+            Check(validPageIds.Contains(entry.PageId), $"Search index pageId '{entry.PageId}' is valid");
+            Check(!string.IsNullOrWhiteSpace(entry.Text), $"Search index text for '{entry.PageId}' is not empty");
+        }
+
+        // 2. Build each page and verify every anchor exists on its page
+        var pageMap = new Dictionary<string, SettingsPage>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["overview"] = new AgyPet.Views.PodSettings.Pages.OverviewPage(_ => { }),
+            ["aod"] = new AgyPet.Views.PodSettings.Pages.AodPage(_ => { }),
+            ["pod"] = new AgyPet.Views.PodSettings.Pages.PodTrayPage(_ => { }),
+            ["calendar"] = new AgyPet.Views.PodSettings.Pages.CalendarPage((_, _) => { }),
+            ["music"] = new AgyPet.Views.PodSettings.Pages.MusicPage(_ => { }),
+            ["pomodoro"] = new AgyPet.Views.PodSettings.Pages.PomodoroPage(_ => { }),
+            ["screenshots"] = new AgyPet.Views.PodSettings.Pages.ScreenshotsPage(_ => { }),
+            ["downloads"] = new AgyPet.Views.PodSettings.Pages.DownloadsPage(_ => { }),
+            ["captiveportal"] = new AgyPet.Views.PodSettings.Pages.WifiPage(_ => { }),
+            ["weather"] = new AgyPet.Views.PodSettings.Pages.WeatherPage(_ => { }),
+            ["antigravity"] = new AgyPet.Views.PodSettings.Pages.AntigravityPage(_ => { }),
+            ["privacy"] = new AgyPet.Views.PodSettings.Pages.PrivacyPage(_ => { }),
+            ["about"] = new AgyPet.Views.PodSettings.Pages.AboutPage(_ => { })
+        };
+
+        foreach (var entry in SettingsSearchIndex.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.Anchor)) continue;
+            var page = pageMap[entry.PageId];
+            var found = FindElementByTag(page.Content as DependencyObject, entry.Anchor);
+            Check(found != null, $"Anchor '{entry.Anchor}' exists on page '{entry.PageId}'");
+        }
+
+        // Clean up
+        foreach (var page in pageMap.Values)
+        {
+            page.Dispose();
+        }
+    }
+
+    private static FrameworkElement? FindElementByTag(DependencyObject? root, string tag)
+    {
+        if (root == null) return null;
+        if (root is FrameworkElement fe && string.Equals(fe.Tag as string, tag, StringComparison.OrdinalIgnoreCase))
+        {
+            return fe;
+        }
+
+        if (root is Panel panel)
+        {
+            foreach (UIElement child in panel.Children)
+            {
+                var found = FindElementByTag(child, tag);
+                if (found != null) return found;
+            }
+        }
+        else if (root is ContentControl cc && cc.Content is DependencyObject cdo)
+        {
+            var found = FindElementByTag(cdo, tag);
+            if (found != null) return found;
+        }
+        else if (root is Border b && b.Child != null)
+        {
+            var found = FindElementByTag(b.Child, tag);
+            if (found != null) return found;
+        }
+
+        return null;
+    }
+}

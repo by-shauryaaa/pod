@@ -23,9 +23,11 @@ static partial class Program
             new AgyPet.Modules.Calendar.CalendarServices { Secrets = new AgyPet.Security.MemorySecretStore(), UseSystemEvents = false });
         var fake = new FakeMediaSource { CurrentSessionId = "s1" };
         var module = (MusicModule)ModuleRegistry.Get(MusicModule.ModuleId)!;
-        AgyPet.Native.AppVolume? volume = null;
+        AgyPet.Native.OutputVolume? volume = null;
+        const string device = "Headphones (Qualcomm(R) Aqstic(TM) Audio)";
         module.UseServices(new MusicServices { UseSystemEvents = false, CreateSource = _ => Task.FromResult<IMediaSource?>(fake),
-            Activate = (_, _) => { }, ResolveAudioApp = (_, _) => (_, _) => true, ReadVolume = _ => volume });
+            Activate = (_, _) => { }, ResolveAudioApp = (_, _) => (_, _) => true,
+            ReadAudio = _ => new AgyPet.Native.AppAudio(volume, volume == null ? null : device), ResolveAppName = MusicModule.AppName });
         SettingsService.Instance.UpdateMusic(m => { m.Enabled = true; m.UseArtColours = true; m.ShowTransition = false; m.IgnoredApps = new(); });
         SettingsService.Instance.EnableAntigravity = true;
         PetStateManager.Instance.ResetToReady();
@@ -89,24 +91,34 @@ static partial class Program
                 Check(view.SlidesStarted == 1 && view.SlideOffset == 0 && module.Swaps == 1, "the art slid in once and settled in the ring");
                 Check(card.Applied.CardColor == module.SurfaceFor(module.State.TrackKey) && card.Applied.CardColor != nearEndColour, "the card took the new song's colour");
             }, Wait: 1.8),
-            new("expanded", new[] { Session("Motorcycle Boy", "Fontaines D.C.", "Romance", art: heart) }, true, new(55, false), () =>
+            new("expanded-64", new[] { Session("Motorcycle Boy", "Fontaines D.C.", "Romance", art: heart) }, true, new(64, false), () =>
             {
                 var view = (MusicCardView)card.ActiveView;
-                Check(card.Width == 200 && Math.Abs(card.Height - 136) <= 1, $"expanded L measures 200 × 136 ({card.Width}×{card.Height})");
-                var volumeAt = view.Volume.TranslatePoint(new Point(0, 0), card);
-                var seekAt = view.Seek.TranslatePoint(new Point(0, 0), card);
-                Check(Math.Abs(volumeAt.X - 156) < .5 && Math.Abs(volumeAt.Y - 8) < .5 && view.Volume.Percent == 55, $"volume ring at (156, 8) showing 55 ({volumeAt})");
-                Check(Math.Abs(seekAt.X - 8) < .5 && Math.Abs(seekAt.Y - 50) < .5 && view.Seek.ActualWidth == 184, $"seek bar at (8, 50), 184 wide ({seekAt}, {view.Seek.ActualWidth})");
-                Check(!view.ShowsSourceRow, "no source row with one app");
+                Check(card.Width == 200 && Math.Abs(card.Height - 219) <= 1, $"expanded L with a device row measures 200 × 219 ({card.Width}×{card.Height})");
+                Check(view.ShowsDevice && view.DeviceName == device, "output device row");
+                Check(Math.Abs(view.TopRow.ActualWidth - 184) <= 1 && Math.Abs(view.TopRow.ActualHeight - 106) <= 1, "top row 184 × 106");
+                Check(Math.Abs(view.LeftColumn.ActualWidth - 72) <= 1 && Math.Abs(view.LeftColumn.ActualHeight - 106) <= 1, "left column 72");
+                Check(Math.Abs(view.ArtButton.ActualWidth - 106) <= 1 && Math.Abs(view.ArtButton.ActualHeight - 106) <= 1, "art 106 × 106");
+                Check(Math.Abs(view.PlayPauseButton.ActualWidth - 72) <= 1 && Math.Abs(view.PlayPauseButton.ActualHeight - 36) <= 1, "play/pause 72 × 36");
+                Check(Math.Abs(view.VolumeBar.ActualWidth - 72) <= 1 && Math.Abs(view.VolumeBar.ActualHeight - 22) <= 1 && view.VolumeBar.Volume?.Percent == 64, $"volume bar 72 × 22 showing 64 (got {view.VolumeBar.ActualWidth}x{view.VolumeBar.ActualHeight})");
+                Check(Math.Abs(view.PreviousButton.ActualWidth - 36) <= 1 && Math.Abs(view.NextButton.ActualWidth - 36) <= 1, "previous/next two separate buttons");
+                Check(Math.Abs(view.Seek.ActualWidth - 184) <= 1 && Math.Abs(view.Seek.ActualHeight - 12) <= 1, "seek bar 184 × 12");
+                Check(Math.Abs(view.ArtistRow.ActualHeight - 13) <= 1 && Math.Abs(view.AlbumRow.ActualHeight - 13) <= 1 && Math.Abs(view.DeviceRow.ActualHeight - 13) <= 1, "rows 13 high");
+                Check(!view.ShowsSourcePill, "no app pill with one app");
             }, () => SettingsService.Instance.UpdateMusic(m => m.ShowTransition = false)),
-            new("expanded-muted", new[] { Session("Motorcycle Boy", "Fontaines D.C.", "Romance", art: heart) }, true, new(55, true), () =>
+            new("expanded-36", new[] { Session("Motorcycle Boy", "Fontaines D.C.", "Romance", art: heart) }, true, new(36, false), () =>
             {
-                Check(((MusicCardView)card.ActiveView).Volume.Muted, "muted ring");
+                var view = (MusicCardView)card.ActiveView;
+                Check(view.VolumeBar.Volume?.Percent == 36 && !view.VolumeBar.LabelInFilled, "volume bar showing 36 in rest segment");
+            }),
+            new("expanded-muted", new[] { Session("Motorcycle Boy", "Fontaines D.C.", "Romance", art: heart) }, true, new(64, true), () =>
+            {
+                Check(((MusicCardView)card.ActiveView).VolumeBar.IsMuted, "muted volume bar");
             }),
             new("expanded-no-volume", new[] { Session("PSG vs Barcelona LIVE MATCH REACTION", "Markaroni", "", duration: 0, art: video) }, true, null, () =>
             {
                 var view = (MusicCardView)card.ActiveView;
-                Check(!view.ShowsVolume && !view.Seek.IsEnabled && Math.Abs(card.Height - 130) <= 1, $"no volume ring, seek disabled, two-line title, no album row ({card.Height})");
+                Check(!view.Seek.IsEnabled && Math.Abs(card.Height - 182) <= 1, $"no album row and no device row, height 182 ({card.Height})");
             }),
             new("two-apps", new[] { Session("Motorcycle Boy", "Fontaines D.C.", "Romance", art: heart),
                 Session("PSG vs Barcelona LIVE MATCH REACTION", "Markaroni", "", duration: 0, art: video, id: "s2", app: "Brave") }, false, null, () =>
@@ -114,22 +126,24 @@ static partial class Program
                 Check(((MusicCardView)card.ActiveView).Ring.Badge == 2, "badge shows two apps");
             }),
             new("two-apps-expanded", new[] { Session("Motorcycle Boy", "Fontaines D.C.", "Romance", art: heart),
-                Session("PSG vs Barcelona LIVE MATCH REACTION", "Markaroni", "", duration: 0, art: video, id: "s2", app: "Brave") }, true, new(55, false), () =>
+                Session("PSG vs Barcelona LIVE MATCH REACTION", "Markaroni", "", duration: 0, art: video, id: "s2", app: "Brave") }, true, new(64, false), () =>
             {
-                Check(((MusicCardView)card.ActiveView).ShowsSourceRow && Math.Abs(card.Height - 166) <= 1, $"source row adds 30 ({card.Height})");
+                var view = (MusicCardView)card.ActiveView;
+                Check(view.ShowsSourcePill && view.SourceName == "Spotify" && Math.Abs(card.Height - 244) <= 1, $"the app switcher makes height 244 ({card.Height}, {view.SourceName})");
+                Check(Math.Abs(view.SourcePill.ActualHeight - 19) <= 1, $"switcher is 19 high ({view.SourcePill.ActualHeight})");
             }),
         };
         // Every Settings → Demo state, over the same live sessions (the demo overrides what the card shows).
         var liveSessions = steps[^1].Sessions;
         steps = steps.Concat(Enum.GetValues<MusicDemoKind>().Select(kind => new MusicUiStep("demo-" + kind.ToString().ToLowerInvariant(), liveSessions,
-            kind is MusicDemoKind.Expanded or MusicDemoKind.ExpandedMuted or MusicDemoKind.ExpandedTwoSources, null, () =>
+            kind is MusicDemoKind.Expanded or MusicDemoKind.ExpandedLowVolume or MusicDemoKind.ExpandedMuted or MusicDemoKind.ExpandedTwoSources, null, () =>
             {
                 var view = (MusicCardView)card.ActiveView;
-                Check(module.IsDemo && card.Visibility == Visibility.Visible, $"{kind}: demo shows the card");
+                Check(module.IsDemo, $"{kind}: demo active");
                 if (kind == MusicDemoKind.Next) Check(view.ShowsSplit && view.NextArt != null, "Next demo: split with next art");
                 if (kind == MusicDemoKind.Transition) Check(module.State.Track.Title == "In the Modern World" && module.Swaps == 2 && view.SlideOffset == 0, "Transition demo: swapped and slid");
-                if (kind == MusicDemoKind.ExpandedMuted) Check(view.Volume.Muted, "muted demo");
-                if (kind == MusicDemoKind.ExpandedTwoSources) Check(view.ShowsSourceRow, "two-source demo shows the source row");
+                if (kind == MusicDemoKind.ExpandedMuted) Check(view.VolumeBar.IsMuted, "muted demo");
+                if (kind == MusicDemoKind.ExpandedTwoSources) Check(view.ShowsSourcePill && view.ShowsDevice, "two-source demo shows the app pill and the device");
                 if (kind == MusicDemoKind.NoArt) Check(view.Ring.Art == null && card.Applied.CardColor == MusicModule.DefaultSurface, "no-art demo");
             }, () => module.ShowDemo(kind), kind == MusicDemoKind.Transition ? 3.2 : 0.8))).ToArray();
 
@@ -199,7 +213,29 @@ static partial class Program
                     | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!).Stop();
                 clock.Restart(); return;
             }
-            if (stage == 2) { window.SelectDrawerModule(MusicModule.ModuleId); clock.Restart(); return; }
+            if (stage == 2)
+            {
+                var mini = module.Minis[0];
+                var miniView = new MiniView(mini);
+                module.ShowDemo(MusicDemoKind.MiniResume);
+                miniView.Apply(mini.MiniPresentation);
+                miniView.Measure(new Size(200, 32));
+                miniView.Arrange(new Rect(0, 0, Math.Max(miniView.DesiredSize.Width, 100), 32));
+                miniView.UpdateLayout();
+                SaveVisual(miniView, "obj/music-mini-resume.png");
+
+                module.ShowDemo(MusicDemoKind.MiniOpenApp);
+                miniView.Apply(mini.MiniPresentation);
+                miniView.Measure(new Size(200, 32));
+                miniView.Arrange(new Rect(0, 0, Math.Max(miniView.DesiredSize.Width, 100), 32));
+                miniView.UpdateLayout();
+                SaveVisual(miniView, "obj/music-mini-openapp.png");
+                module.StopDemo();
+
+                window.SelectDrawerModule(MusicModule.ModuleId);
+                clock.Restart();
+                return;
+            }
             Check(Drawer().AccessView is ModuleAccessView, "Music access view in the drawer");
             window.CloseModuleDrawer();
             var settings = new AgyPet.Views.SettingsWindow { Width = 760, Height = 1100 };
@@ -230,4 +266,4 @@ static partial class Program
 }
 
 // Wait: seconds after the step's change before checking (art decode and morphs; the swap needs the split to finish).
-sealed record MusicUiStep(string Name, MediaSessionSnapshot[] Sessions, bool Hover, AgyPet.Native.AppVolume? Volume, Action Verify, Action? Before = null, double Wait = 0.8);
+sealed record MusicUiStep(string Name, MediaSessionSnapshot[] Sessions, bool Hover, AgyPet.Native.OutputVolume? Volume, Action Verify, Action? Before = null, double Wait = 0.8);

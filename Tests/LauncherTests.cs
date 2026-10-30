@@ -200,6 +200,7 @@ static partial class Program
                     Next(); break;
                 case 15:
                     Call("TrackLauncherPointerAt", new Point(-100, -100), false);
+                    if (clock.Elapsed.TotalMilliseconds < AgyPet.Controls.PodVisualSpec.LauncherDismissDelayMs + 200) return;
                     Check(!window.IsModuleDrawerOpen && window.Visibility == Visibility.Hidden,
                         "Leaving the drawer dismisses after the grace period and restores automatic visibility");
                     timer.Stop(); window.Close(); phase++; break;

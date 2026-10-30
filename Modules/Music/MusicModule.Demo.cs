@@ -7,18 +7,21 @@ using AgyPet.Native;
 
 namespace AgyPet.Modules.Music;
 
-public enum MusicDemoKind { Playing, PlayingNoAlbum, Paused, NoArt, Next, Transition, Expanded, ExpandedMuted, ExpandedTwoSources, LiveStream, LongText }
+public enum MusicDemoKind { Playing, PlayingNoAlbum, Paused, NoArt, Next, Transition, Expanded, ExpandedLowVolume, ExpandedMuted, ExpandedTwoSources, LiveStream, LongText, MiniResume, MiniOpenApp }
 
 // Settings → Demo: fixed states with generated covers, shown even while the module is off.
 public sealed partial class MusicModule
 {
     private NowPlayingState? _demo;
     private bool _demoExpanded;
-    private AppVolume? _demoVolume;
+    private OutputVolume? _demoVolume;
     private readonly Dictionary<string, AlbumArt> _demoArt = new();
     private DispatcherTimer? _demoTimer;
     public bool IsDemo => _demo != null;
-    private AppVolume? CurrentVolume => IsDemo ? _demoVolume : _volume;
+    public MusicDemoKind? DemoKind { get; private set; }
+    private OutputVolume? CurrentVolume => IsDemo ? _demoVolume : _volume;
+    private string? CurrentDevice => IsDemo ? (_demoExpanded ? DemoDevice : null) : _device;
+    private const string DemoDevice = "Headphones (Qualcomm(R) Aqstic(TM) Audio)";
 
     private static readonly MediaTrack DemoSong = new("Motorcycle Boy", "Fontaines D.C.", "Romance");
     private static readonly MediaTrack DemoNextSong = new("In the Modern World", "Fontaines D.C.", "Romance");
@@ -31,8 +34,14 @@ public sealed partial class MusicModule
     {
         _demoTimer?.Stop();
         EnsureDemoArt();
-        _demoExpanded = kind is MusicDemoKind.Expanded or MusicDemoKind.ExpandedMuted or MusicDemoKind.ExpandedTwoSources;
-        _demoVolume = kind == MusicDemoKind.ExpandedMuted ? new AppVolume(55, true) : _demoExpanded ? new AppVolume(55, false) : null;
+        DemoKind = kind;
+        _demoExpanded = kind is MusicDemoKind.Expanded or MusicDemoKind.ExpandedLowVolume or MusicDemoKind.ExpandedMuted or MusicDemoKind.ExpandedTwoSources;
+        _demoVolume = kind switch
+        {
+            MusicDemoKind.ExpandedLowVolume => new OutputVolume(36, false),
+            MusicDemoKind.ExpandedMuted => new OutputVolume(64, true),
+            _ => _demoExpanded ? new OutputVolume(64, false) : null
+        };
         _demo = kind switch
         {
             MusicDemoKind.PlayingNoAlbum => Demo(DemoSong with { Album = "" }, "demo-heart", 72),
@@ -42,6 +51,8 @@ public sealed partial class MusicModule
             MusicDemoKind.ExpandedTwoSources => Demo(DemoSong, "demo-heart", 72) with { SessionCount = 2 },
             MusicDemoKind.LiveStream => Demo(DemoLive, "demo-live", null) with { Controls = DemoControls with { Next = false, Previous = false, Seek = false } },
             MusicDemoKind.LongText => Demo(DemoLong, "demo-heart", 40),
+            MusicDemoKind.MiniResume => Demo(DemoSong, "demo-heart", 72) with { Form = NowPlayingForm.Paused },
+            MusicDemoKind.MiniOpenApp => NowPlayingState.Hidden,
             _ => Demo(DemoSong, "demo-heart", 72),
         };
         if (kind == MusicDemoKind.Transition)
@@ -59,7 +70,7 @@ public sealed partial class MusicModule
     {
         if (_demo == null) return;
         _demoTimer?.Stop();
-        _demo = null; _demoExpanded = false; _demoVolume = null;
+        _demo = null; _demoExpanded = false; _demoVolume = null; DemoKind = null;
         Publish(true); Schedule();
     }
 

@@ -11,7 +11,7 @@ public static class TimeFormatter
 {
     public static bool Is24Hour(CultureInfo culture) => culture.DateTimeFormat.ShortTimePattern.Contains('H');
 
-    public static string FormatTime(DateTimeOffset instant, TimeZoneInfo zone, CultureInfo culture)
+    public static string FormatTime(DateTimeOffset instant, TimeZoneInfo zone, CultureInfo culture, bool dropZeroMinutes = false)
     {
         var local = TimeZoneInfo.ConvertTime(instant, zone).DateTime;
         if (Is24Hour(culture)) return local.ToString("HH:mm", CultureInfo.InvariantCulture);
@@ -21,16 +21,17 @@ public static class TimeFormatter
         if (string.IsNullOrWhiteSpace(am) || string.IsNullOrWhiteSpace(pm)) { am = "am"; pm = "pm"; }
         string designator = (local.Hour < 12 ? am : pm).Replace(".", "").Replace(" ", "").ToLower(culture);
         int hour = local.Hour % 12 == 0 ? 12 : local.Hour % 12;
+        if (dropZeroMinutes && local.Minute == 0) return $"{hour}{designator}";
         return $"{hour}:{local.Minute:00}{designator}";
     }
 
-    public static string FormatRange(CalendarEvent e, TimeZoneInfo zone, CultureInfo culture)
+    public static string FormatRange(CalendarEvent e, TimeZoneInfo zone, CultureInfo culture, bool dropZeroMinutes = false)
     {
         if (e.IsAllDay) return "All day";
         var start = TimeZoneInfo.ConvertTime(e.StartUtc, zone);
         var end = TimeZoneInfo.ConvertTime(e.EndUtc, zone);
-        string a = FormatTime(e.StartUtc, zone, culture);
-        string b = FormatTime(e.EndUtc, zone, culture);
+        string a = FormatTime(e.StartUtc, zone, culture, dropZeroMinutes);
+        string b = FormatTime(e.EndUtc, zone, culture, dropZeroMinutes);
         int days = (end.Date - start.Date).Days;
         if (days == 0) return $"{a} - {b}";
         if (days == 1 && e.Duration < TimeSpan.FromHours(24)) return $"{a} - {b} +1";

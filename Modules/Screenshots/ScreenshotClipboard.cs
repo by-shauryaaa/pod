@@ -8,20 +8,7 @@ namespace AgyPet.Modules.Screenshots;
 
 public static class ScreenshotClipboard
 {
-    // One screenshot: a file (Explorer, chat uploads), the PNG bytes (keeps transparency) and a bitmap (Paint, Word).
-    public static DataObject Image(string path, BitmapSource? full)
-    {
-        var data = Files(new[] { path });
-        if (Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase))
-        {
-            try { data.SetData("PNG", new MemoryStream(File.ReadAllBytes(path)), false); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
-        if (full != null) data.SetImage(full);
-        return data;
-    }
-
-    // A clipboard holds one picture, so several screenshots go as files.
+    // Several screenshots or dragged screenshot as files.
     public static DataObject Files(IEnumerable<string> paths)
     {
         var list = new StringCollection();

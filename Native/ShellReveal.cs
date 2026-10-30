@@ -51,4 +51,13 @@ public static class ShellReveal
     {
         if (Directory.Exists(path)) Process.Start(new ProcessStartInfo(Path.GetFullPath(path)) { UseShellExecute = true });
     }
+
+    public static void OpenFile(string path)
+    {
+        if (System.IO.File.Exists(path))
+        {
+            try { Process.Start(new ProcessStartInfo(Path.GetFullPath(path)) { UseShellExecute = true }); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+        }
+    }
 }

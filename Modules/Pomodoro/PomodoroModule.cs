@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using AgyPet.Config;
 using AgyPet.Controls;
 using AgyPet.Notifications;
+using AgyPet.Modules.Minis;
 
 namespace AgyPet.Modules.Pomodoro;
 
@@ -31,31 +32,35 @@ public enum PomodoroDemoKind
     FocusPaused,
     BreakRunning,
     AwaitingFocus,
-    RunningExpanded
+    RunningExpanded,
+    MiniFocus
 }
 
 // A focus timer at width S. Idle → no pod card (reach it from All modules); a session in
 // progress (running, paused or waiting for the next focus) shows its card in the pod.
-public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLifecycle
+public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLifecycle, IMiniSource
 {
     public const string ModuleId = "pomodoro";
     public static readonly Color Surface = Colors.White;
-    public static readonly Color FocusColor = Color.FromRgb(0xFF, 0x6B, 0x6B);
-    public static readonly Color BreakColor = Color.FromRgb(0x5B, 0xD0, 0x8A);
+    public static readonly Color FocusColor = PodVisualSpec.PodOrange;
+    public static readonly Color BreakColor = PodVisualSpec.Malachite;
     private const string AwaitToastPrefix = "await-";
 
     private PomodoroStateStore _store;
     private PomodoroState _state = PomodoroState.Idle;
     private PomodoroState? _demo;
     private bool _demoExpanded;
+    private bool _demoMiniFocus;
     private DispatcherTimer? _timer;
     private bool _hovered;
     private bool _started;
+    private readonly FocusMini _focusMini;
 
     public PomodoroModule(PomodoroServices? services = null)
     {
         Services = services ?? new PomodoroServices();
         _store = new PomodoroStateStore(Services.StatePath);
+        _focusMini = new FocusMini(this);
         SettingsService.Instance.PropertyChanged += OnSettingsChanged;
     }
 
@@ -84,8 +89,11 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
     public event EventHandler? PresentationChanged;
 
     public PomodoroState State => _demo ?? _state;
-    public bool IsDemo => _demo != null;
+    public bool IsDemo => _demo != null || _demoMiniFocus;
     public bool IsSessionActive => _state.IsActive;
+    public bool IsDemoMiniFocus => _demoMiniFocus;
+    public FocusMini Mini => _focusMini;
+    public IReadOnlyList<IMiniProvider> Minis => new IMiniProvider[] { _focusMini };
 
     private static PomodoroSettings Settings => SettingsService.Instance.Pomodoro;
     private static PomodoroOptions Options => new(Settings.AutoStartFocusAfterBreak, Settings.BreakAfterLastFocus);
@@ -255,12 +263,17 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
 
     #region Presentation
 
-    private void Raise() => PresentationChanged?.Invoke(this, EventArgs.Empty);
+    private void Raise()
+    {
+        PresentationChanged?.Invoke(this, EventArgs.Empty);
+        _focusMini?.NotifyChanged();
+    }
 
     public CardPresentation Presentation
     {
         get
         {
+            if (_demoMiniFocus) return CardPresentation.Hidden;
             var s = State;
             if (_demo == null && (!IsEnabled || !s.IsActive)) return CardPresentation.Hidden;
             var visibility = _hovered || (_demo != null && _demoExpanded) ? CardVisibility.Expanded : CardVisibility.Normal;
@@ -320,7 +333,7 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
     public void OnCardClicked() { }
 
     // All modules drawer
-    public Geometry LauncherIcon => MaterialSymbols.Timer;
+    public Geometry LauncherIcon => MaterialSymbols.Nutrition;
     public Color LauncherColor => Surface;
     public FrameworkElement CreateAccessView() => CreateView();
 
@@ -338,6 +351,7 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
         var now = Services.Now();
         var running = new PomodoroState(PomodoroPhase.Focus, 2, true, now + TimeSpan.FromSeconds(16 * 60 + 12), TimeSpan.FromSeconds(16 * 60 + 12), 25, 5, 3);
         _demoExpanded = kind is PomodoroDemoKind.IdleExpanded or PomodoroDemoKind.RunningExpanded;
+        _demoMiniFocus = kind is PomodoroDemoKind.MiniFocus;
         _demo = kind switch
         {
             PomodoroDemoKind.Idle or PomodoroDemoKind.IdleExpanded => PomodoroState.Idle with
@@ -357,9 +371,10 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
 
     public void StopDemo()
     {
-        if (_demo == null) return;
+        if (_demo == null && !_demoMiniFocus) return;
         _demo = null;
         _demoExpanded = false;
+        _demoMiniFocus = false;
         Schedule();
         Raise();
     }

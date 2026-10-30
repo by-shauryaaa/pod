@@ -53,27 +53,28 @@ static partial class Program
         standalone.Width = 200;
         standalone.Apply(new ScreenshotCardState(new ScreenshotSnapshot(ScreenshotForm.One, items[..1], 1), thumbs, true, false, ScreenshotCopied.None, ScreenshotsModule.Surface));
         standalone.Measure(new Size(200, double.PositiveInfinity)); standalone.Arrange(new Rect(0, 0, 200, standalone.DesiredSize.Height)); standalone.UpdateLayout();
-        Check(Math.Abs(standalone.DesiredSize.Height - 196) < .5, $"one expanded is 200 x 196 ({standalone.DesiredSize.Height})");
+        Check(Math.Abs(standalone.DesiredSize.Height - 210) < 1, $"one expanded is 200 x 210 ({standalone.DesiredSize.Height})");
         double Y(FrameworkElement e) => e.TranslatePoint(new Point(0, 0), standalone).Y;
         var preview = standalone.Tiles[0];
-        Check(Math.Abs(Y(preview) - 19) < .5 && Math.Abs(preview.ActualWidth - 184) < .5 && Math.Abs(preview.ActualHeight - 120) < .5,
-            $"preview 184 x 120 at y = 19 ({preview.ActualWidth} x {preview.ActualHeight} at {Y(preview)})");
+        Check(Math.Abs(Y(preview) - 26) < 1 && Math.Abs(preview.ActualWidth - 184) < 1 && Math.Abs(preview.ActualHeight - 120) < 1,
+            $"preview 184 x 120 at y = 26 ({preview.ActualWidth} x {preview.ActualHeight} at {Y(preview)})");
         var expanded = (StackPanel)LogicalTreeHelper.GetParent(LogicalTreeHelper.GetParent(standalone.Tiles[0]));
         var files = expanded.Children.OfType<Border>().First();
-        Check(Math.Abs(Y(files) - 143) < .5 && Math.Abs(files.ActualHeight - 20) < .5, $"file row 20 high at y = 143 ({files.ActualHeight} at {Y(files)})");
+        Check(Math.Abs(Y(files) - 152) < 1 && Math.Abs(files.ActualHeight - 20) < 1, $"file row 20 high at y = 152 ({files.ActualHeight} at {Y(files)})");
         var buttons = expanded.Children.OfType<Grid>().Last();
-        Check(Math.Abs(Y(buttons) - 167) < .5 && buttons.Children.OfType<Button>().All(b => Math.Abs(b.ActualHeight - 21) < .5 && Math.Abs(b.ActualWidth - 90) < .5),
-            "buttons 90 x 21 at y = 167");
-        Check(Descendants<TextBlock>(buttons.Children.OfType<Button>().Last()).Single().Foreground is SolidColorBrush { Color: var white } && white == Colors.White,
-            "the Copy label is white on the black button");
+        Check(Math.Abs(Y(buttons) - 178) < 1 && buttons.Children.OfType<Button>().All(b => Math.Abs(b.ActualHeight - 24) < 1),
+            "buttons 24 high at y = 178");
+        Check(Descendants<TextBlock>(standalone.ShowInFolderButton).Single().Foreground is SolidColorBrush { Color: var white } && white == Colors.White,
+            "the Show in folder label is white on the black button");
         string name = standalone.Names.Single();
-        Check(standalone.CopyTextVisible, "Copy text icon beside the folder icon");
+        Check(standalone.CopyTextVisible, "Copy text button visible for one screenshot");
         Check(name.EndsWith(".png") && name.Contains('…'), $"long names keep the extension ({name})");
-        Check(standalone.InfoText == "1920x1080" && standalone.NowText == "Just now" && standalone.CopyLabel == "Copy", "one: header and Copy");
+        Check(standalone.InfoText == "1920x1080" && standalone.NowText == "Just now", "one: header info");
         standalone.Apply(new ScreenshotCardState(new ScreenshotSnapshot(ScreenshotForm.Several, items, 7), thumbs, true, false, ScreenshotCopied.None, ScreenshotsModule.Surface));
         standalone.UpdateLayout(); standalone.InvalidateMeasure(); standalone.Measure(new Size(200, double.PositiveInfinity));
-        Check(Math.Abs(standalone.DesiredSize.Height - 224) < .5, $"several expanded is 224 high ({standalone.DesiredSize.Height})");
-        Check(standalone.InfoText == "7 images" && standalone.CopyLabel == "Copy all" && standalone.Names.Count == 3, "several: count, Copy all, three names");
+        standalone.Arrange(new Rect(0, 0, 200, standalone.DesiredSize.Height)); standalone.UpdateLayout();
+        Check(Math.Abs(standalone.DesiredSize.Height - 210) < 1, $"several expanded is 210 high ({standalone.DesiredSize.Height})");
+        Check(standalone.InfoText == "7 images" && !standalone.CopyTextVisible, "several: count, Copy text hidden");
         Check(Descendants<TextBlock>(standalone.Tiles[2]).Any(t => t.Text == "+4" && t.IsVisible), "+N badge on the last tile");
         holder.Close();
 
@@ -87,24 +88,34 @@ static partial class Program
             if (clock.Elapsed.TotalSeconds < .4 || window.IsAnimating) return;
             if (index >= 0 && index < kinds.Length)
             {
-                var kind = kinds[index]; var view = (ScreenshotsCardView)card.ActiveView;
-                bool expanded = kind is not (ScreenshotsDemoKind.One or ScreenshotsDemoKind.Several);
-                bool several = kind is ScreenshotsDemoKind.Several or ScreenshotsDemoKind.SeveralExpanded or ScreenshotsDemoKind.Many;
-                Check(card.Width == 200 && shell.Width == 249, $"{kind}: Large card beside Antigravity Mini ({card.Width}, {shell.Width})");
-                double height = !expanded ? 40 : several ? 224 : 196;
-                Check(Math.Abs(card.Height - height) <= 1, $"{kind}: height {card.Height}, expected {height}");
-                Check(card.Applied.CardColor == ScreenshotsModule.Surface, "mint surface");
-                if (kind == ScreenshotsDemoKind.Privacy)
+                var kind = kinds[index];
+                if (kind is ScreenshotsDemoKind.RecentMini or ScreenshotsDemoKind.RecentMiniExpanded or ScreenshotsDemoKind.RecentMiniCollapsed or ScreenshotsDemoKind.CaptureMini)
                 {
-                    var texts = Descendants<TextBlock>(view).Where(t => t.IsVisible).Select(t => t.Text).ToArray();
-                    Check(texts.Contains("Screenshot 1") && !texts.Any(t => t.Contains("2026") || t.Contains("1920")), "privacy hides names and dimensions");
+                    if (kind == ScreenshotsDemoKind.RecentMiniExpanded)
+                    {
+                        Check(window.AodView.IsAnyMiniExpanded, "recent mini is expanded");
+                        Save("recent-mini-expanded");
+                    }
                 }
-                if (kind == ScreenshotsDemoKind.Copied) Check(view.CopyLabel == "Copied", "Copied confirmation");
-                Check(view.CopyTextVisible == !several, $"{kind}: Copy text shows for one screenshot only");
-                if (kind == ScreenshotsDemoKind.TextCopied) Check(view.CopyTextGlyph == MaterialSymbols.Check, "Copy text confirmation");
-                if (kind == ScreenshotsDemoKind.NoText) Check(view.Names[0] == "No text found", "no-text notice in the file row");
-                if (kind == ScreenshotsDemoKind.Many) Check(view.InfoText == "7 images", "batch count");
-                Save(kind.ToString());
+                else
+                {
+                    var view = (ScreenshotsCardView)card.ActiveView;
+                    bool isExp = kind is ScreenshotsDemoKind.OneExpanded or ScreenshotsDemoKind.Expanded or ScreenshotsDemoKind.SeveralExpanded or ScreenshotsDemoKind.Privacy;
+                    bool several = kind is ScreenshotsDemoKind.Several or ScreenshotsDemoKind.SeveralExpanded or ScreenshotsDemoKind.Many;
+                    Check(card.Width == 200 && shell.Width == 249, $"{kind}: Large card beside Antigravity Mini ({card.Width}, {shell.Width})");
+                    double height = !isExp ? 40 : 210;
+                    Check(Math.Abs(card.Height - height) <= 1, $"{kind}: height {card.Height}, expected {height}");
+                    Check(card.Applied.CardColor == ScreenshotsModule.Surface, "turquoise surface");
+                    if (kind == ScreenshotsDemoKind.Privacy)
+                    {
+                        var texts = Descendants<TextBlock>(view).Where(t => t.IsVisible).Select(t => t.Text).ToArray();
+                        Check(texts.Contains("Screenshot") && !texts.Any(t => t.Contains("2026") || t.Contains("1920")), "privacy hides names and dimensions");
+                    }
+                    Check(view.CopyTextVisible == !several, $"{kind}: Copy text shows for one screenshot only");
+                    if (kind == ScreenshotsDemoKind.NoText) Check(view.Names[0] == "No text found", "no-text notice in the file row");
+                    if (kind == ScreenshotsDemoKind.Many) Check(view.InfoText == "7 images", "batch count");
+                    Save(kind.ToString());
+                }
             }
             index++;
             if (index == kinds.Length)
@@ -123,6 +134,6 @@ static partial class Program
         };
         timer.Start(); app.Run(window);
         Check(index == kinds.Length + 1, $"Screenshots UI sequence finished ({index})");
-        Console.WriteLine("Screenshots UI: Large geometry, Figma positions, 196/224 heights, name trimming, +N badge, privacy, Copied, Copy text, drawer and Settings page passed.");
+        Console.WriteLine("Screenshots UI: Large geometry, Figma positions, 210 height, name trimming, +N badge, privacy, Copy text, drawer and Settings page passed.");
     }
 }

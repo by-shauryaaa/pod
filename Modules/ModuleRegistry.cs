@@ -70,9 +70,11 @@ public class AntigravityModule : IPodCardModule, IPodModuleAccess
     {
         SettingsService.Instance.PropertyChanged += (s, e) =>
         {
-            if (e.PropertyName == nameof(SettingsService.EnableAntigravity))
+            if (e.PropertyName == nameof(SettingsService.EnableAntigravity) ||
+                e.PropertyName == nameof(SettingsService.AntigravityAnimatedGradient))
             {
-                OnPropertyChanged(nameof(IsEnabled));
+                if (e.PropertyName == nameof(SettingsService.EnableAntigravity))
+                    OnPropertyChanged(nameof(IsEnabled));
                 _presentationChanged?.Invoke(this, EventArgs.Empty);
             }
         };
@@ -91,7 +93,7 @@ public class AntigravityModule : IPodCardModule, IPodModuleAccess
             var visibility = current switch
             {
                 PetState.NeedsApproval => CardVisibility.Expanded,
-                PetState.Ready => expanded ? CardVisibility.Expanded : CardVisibility.Mini,
+                PetState.Ready => expanded ? CardVisibility.Expanded : CardVisibility.Compact,
                 _ => expanded ? CardVisibility.Expanded : CardVisibility.Normal
             };
             // The Ready summary is a compact 40-high row even when shown at full width.
@@ -101,7 +103,9 @@ public class AntigravityModule : IPodCardModule, IPodModuleAccess
                 PodVisualSpec.GetCardColor(current),
                 $"{current}|{expanded}",
                 minHeight,
-                HoldsPointerCriticalUi: current == PetState.NeedsApproval);
+                HoldsPointerCriticalUi: current == PetState.NeedsApproval,
+                Mesh: AntigravityMeshPalettes.For(current),
+                MeshMotion: SettingsService.Instance.AntigravityAnimatedGradient);
         }
     }
 
@@ -109,6 +113,7 @@ public class AntigravityModule : IPodCardModule, IPodModuleAccess
 
     public System.Windows.Media.Geometry LauncherIcon => MaterialSymbols.Antigravity;
     public System.Windows.Media.Color LauncherColor => PodVisualSpec.GetCardColor(PetStateManager.Instance.CurrentState);
+    public MeshPalette? LauncherMesh => AntigravityMeshPalettes.For(PetStateManager.Instance.CurrentState);
     public FrameworkElement CreateAccessView() => new ModuleAccessView();
     public void ApplyAccessContent(FrameworkElement view, bool expanded)
     {
@@ -166,11 +171,13 @@ public static class ModuleRegistry
     public static ObservableCollection<IModule> Modules { get; } = new()
     {
         new AntigravityModule(),
+        new CaptivePortal.CaptivePortalModule(),
         new Calendar.CalendarModule(),
         new Pomodoro.PomodoroModule(),
         new Downloads.DownloadsModule(),
         new Music.MusicModule(),
-        new Screenshots.ScreenshotsModule()
+        new Screenshots.ScreenshotsModule(),
+        new Scrobbler.ScrobblerModule()
     };
 
     public static IModule? Get(string id) => Modules.FirstOrDefault(m => m.Id == id);

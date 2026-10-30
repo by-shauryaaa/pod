@@ -39,6 +39,8 @@ public sealed class UserActivity : IUserActivity
 
     public event EventHandler? SessionChanged;
 
+    public bool IsLocked => _locked;
+
     public bool IsActive()
     {
         if (_locked) return false;

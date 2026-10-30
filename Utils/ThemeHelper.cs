@@ -57,5 +57,37 @@ public static class ThemeHelper
             resources["MenuSeparatorBrush"] = new SolidColorBrush(Color.FromRgb(0xE4, 0xE4, 0xE4));
             resources["MenuShadowColor"] = Color.FromArgb(0x30, 0x00, 0x00, 0x00);
         }
+
+        ApplyMenuTheme(resources);
+    }
+
+    public static void ApplyMenuTheme(ResourceDictionary r)
+    {
+        bool dark = IsDarkTheme();
+
+        r["PodMenu.Bg"] = new SolidColorBrush(dark ? Color.FromRgb(0x00, 0x00, 0x00) : Color.FromRgb(0xFF, 0xFF, 0xFF));
+        r["PodMenu.Border"] = new SolidColorBrush(dark ? Color.FromRgb(0x2E, 0x2E, 0x2E) : Color.FromRgb(0xDA, 0xDA, 0xDF));
+        r["PodMenu.Text"] = new SolidColorBrush(dark ? Color.FromRgb(0xFF, 0xFF, 0xFF) : Color.FromRgb(0x00, 0x00, 0x00));
+        r["PodMenu.TextSecondary"] = new SolidColorBrush(dark ? Color.FromRgb(0x8A, 0x8A, 0x8A) : Color.FromRgb(0x6B, 0x6B, 0x70));
+        r["PodMenu.HoverBg"] = new SolidColorBrush(dark ? Color.FromRgb(0xFF, 0xFF, 0xFF) : Color.FromRgb(0x00, 0x00, 0x00));
+        r["PodMenu.HoverText"] = new SolidColorBrush(dark ? Color.FromRgb(0x00, 0x00, 0x00) : Color.FromRgb(0xFF, 0xFF, 0xFF));
+        r["PodMenu.HoverTextSecondary"] = new SolidColorBrush(dark ? Color.FromRgb(0x55, 0x55, 0x55) : Color.FromRgb(0xB0, 0xB0, 0xB5));
+        r["PodMenu.Separator"] = new SolidColorBrush(dark ? Color.FromRgb(0x2A, 0x2A, 0x2A) : Color.FromRgb(0xE6, 0xE6, 0xEA));
+        r["PodMenu.Disabled"] = new SolidColorBrush(dark ? Color.FromRgb(0x5A, 0x5A, 0x5E) : Color.FromRgb(0xA8, 0xA8, 0xAE));
+        r["PodMenu.SwitchOffTrack"] = new SolidColorBrush(dark ? Color.FromRgb(0x3A, 0x3A, 0x3C) : Color.FromRgb(0xD1, 0xD1, 0xD6));
+        r["PodMenu.SwitchOnTrack"] = new SolidColorBrush(dark ? Color.FromRgb(0xFF, 0xFF, 0xFF) : Color.FromRgb(0x00, 0x00, 0x00));
+        r["PodMenu.SwitchOnKnob"] = new SolidColorBrush(dark ? Color.FromRgb(0x00, 0x00, 0x00) : Color.FromRgb(0xFF, 0xFF, 0xFF));
+        r["PodMenu.ShadowOpacity"] = dark ? 0.35 : 0.18;
+
+        foreach (var key in new[]
+        {
+            "PodMenu.Bg", "PodMenu.Border", "PodMenu.Text", "PodMenu.TextSecondary",
+            "PodMenu.HoverBg", "PodMenu.HoverText", "PodMenu.HoverTextSecondary",
+            "PodMenu.Separator", "PodMenu.Disabled", "PodMenu.SwitchOffTrack",
+            "PodMenu.SwitchOnTrack", "PodMenu.SwitchOnKnob"
+        })
+        {
+            if (r[key] is Freezable f && f.CanFreeze) f.Freeze();
+        }
     }
 }

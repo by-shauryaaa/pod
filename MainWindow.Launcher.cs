@@ -21,7 +21,7 @@ public partial class MainWindow
     private readonly PodLauncherView _launcherView = new() { Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _launcherRevealTimer = new() { Interval = TimeSpan.FromMilliseconds(PodVisualSpec.LauncherRevealDelayMs) };
     private readonly DispatcherTimer _launcherPointerTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
-    private readonly DispatcherTimer _launcherHoverTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
+    private readonly DispatcherTimer _launcherHoverTimer = new() { Interval = TimeSpan.FromMilliseconds(PodVisualSpec.HoverExpandDelayMs) };
     private readonly Stopwatch _launcherOutsideClock = new();
     private readonly Stopwatch _launcherRadiusClock = new();
     private readonly Stopwatch _launcherOpenClock = new();
@@ -375,7 +375,7 @@ public partial class MainWindow
             _launcherAccessHovered = false;
             _launcherHoverTimer.Stop();
         }
-        bool ownedPopup = PillContextMenu.IsOpen || _launcherTooltipOpen || _launcherView.HasTooltipOpen || _settingsWindow?.IsVisible == true
+        bool ownedPopup = (PodHost.ContextMenu?.IsOpen == true) || _launcherTooltipOpen || _launcherView.HasTooltipOpen || _settingsWindow?.IsVisible == true
             || Application.Current.Windows.OfType<Views.EventDetailsWindow>().Any(w => w.IsVisible);
         if (IsPointOnPod(point) || ownedPopup || _launcherCornerPressed)
         {

@@ -1,3 +1,4 @@
+using AgyPet.Controls;
 using System;
 using System.IO;
 using System.Linq;
@@ -41,6 +42,7 @@ static partial class Program
         if (args.Contains("--settings-memory")) { RunSettingsMemoryTest(); return; }
         if (args.Contains("--ui-host")) { RunUiHostTest(); return; }
         if (args.Contains("--ui-calendar")) { RunUiCalendarTest(); return; }
+        if (args.Contains("--ui-calendar-mini")) { RunUiCalendarMiniTest(); return; }
         if (args.Contains("--ui-calendar-overlap")) { RunUiCalendarOverlapTest(); return; }
         if (args.Contains("--ui-pomodoro")) { RunUiPomodoroTest(); return; }
         if (args.Contains("--ui-downloads")) { RunUiDownloadsTest(); return; }
@@ -48,17 +50,28 @@ static partial class Program
         if (args.Contains("--ui-screenshots")) { RunUiScreenshotsTest(); return; }
         if (args.Contains("--music-resource")) { RunMusicResourceCheck(args); return; }
         if (args.Contains("--music-cost")) { RunMusicCostProbe(); return; }
+        if (args.Contains("--mesh-cost")) { RunMeshCostProbe(); return; }
         if (args.Contains("--ui-launcher")) { RunUiLauncherTest(); return; }
         if (args.Contains("--music-probe")) { MusicTests.Probe(args); return; }
+        if (args.Contains("--scrobble-probe")) { ScrobblerTests.Probe(args); return; }
+        if (args.Contains("--ui-scrobbler")) { RunUiScrobblerTest(); return; }
+        if (args.Contains("--ui-captiveportal")) { RunUiCaptivePortalTest(); return; }
+        if (args.Contains("--ui-aod")) { RunUiAodTest(); return; }
+        if (args.Contains("--ui-settings2")) { CreateTestApp(); AgyPet.Tests.PodSettingsUiTests.Run(); return; }
         if (args.Contains("--settings-preview")) { RunSettingsPreview(); return; }
         if (args.Contains("--generate-icon")) { GenerateAppIcon("Assets/app.ico"); return; }
         RunAsync(args).GetAwaiter().GetResult();
         LauncherControllerTests();
+        MeshGradientTests();
+        CaptivePortalTests.Run();
         CalendarTests.Run();
         PomodoroTests.Run();
         DownloadsTests.Run();
         ScreenshotsTests.Run();
         MusicTests.Run();
+        ScrobblerTests.Run();
+        AodTests.Run();
+        AgyPet.Tests.PodSettingsTests.Run();
     }
 
     static async Task RunAsync(string[] args)
@@ -363,6 +376,7 @@ static partial class Program
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         bool MorphSettled() => !window.IsAnimating || clock.Elapsed.TotalSeconds > 1.2;
+        byte[]? motionPixels = null;
         timer.Tick += (_, _) =>
         {
             switch (phase)
@@ -370,9 +384,15 @@ static partial class Program
                 case 0:
                     Click(0); // Mini
                     phase = -1; clock.Restart(); break;
-                case -1 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
+                case -1 when clock.Elapsed.TotalSeconds > 1.2 && MorphSettled():
                     Check(cardBorder.Width == 40 && cardBorder.Height == 40, "Mini stays 40 square");
                     Save("ready-mini-demo");
+                    {
+                        var bmp = CaptureWindowBitmap(window);
+                        var px = SaveMeshBitmap(bmp, "mesh-ready");
+                        AssertReadyMiniPixels(window, cardBorder, px);
+                        AssertCardCornersClipped(window, cardBorder, px);
+                    }
                     Click(1); // Ready (Expanded)
                     phase = 1; clock.Restart(); break;
                 case 1 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
@@ -381,26 +401,66 @@ static partial class Program
                     Save("ready-expanded-demo");
                     Click(2); // Working (Collapsed)
                     phase = 2; clock.Restart(); break;
-                case 2 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
+                case 2 when clock.Elapsed.TotalSeconds > 1.2 && MorphSettled():
                     Check(shellBorder.Height == 46.0, "Shell height fixed at 46");
                     Check(cardBorder.Height == 40.0, "Working collapsed card height 40");
                     Check(((System.Windows.Media.SolidColorBrush)cardBorder.Background).Color == AgyPet.Controls.PodVisualSpec.GetCardColor(PetState.Working), "Working card color");
                     Save("working-softened-bright");
+                    {
+                        var bmp = CaptureWindowBitmap(window);
+                        var px = SaveMeshBitmap(bmp, "mesh-working");
+                        AssertWorkingNormalPixels(window, cardBorder, px);
+                        AssertCardCornersClipped(window, cardBorder, px);
+                        motionPixels = px;
+                    }
+                    phase = 21; clock.Restart(); break;
+                case 21 when clock.Elapsed.TotalSeconds > 0.5:
+                    {
+                        var bmp = CaptureWindowBitmap(window);
+                        int stride = bmp.PixelWidth * 4;
+                        var px2 = new byte[bmp.PixelHeight * stride];
+                        bmp.CopyPixels(px2, stride, 0);
+                        Check(!motionPixels!.SequenceEqual(px2), "Working frames 500 ms apart differ (motion running)");
+                    }
                     Click(3); // Working (Expanded)
                     phase = 3; clock.Restart(); break;
-                case 3 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
+                case 3 when clock.Elapsed.TotalSeconds > 1.2 && MorphSettled():
                     Check(shellBorder.Height == 46.0, "Shell height fixed at 46");
                     Check(cardBorder.Height >= 61.0, "Expanded card fits its header, title and present content");
                     Check(cardBorder.CornerRadius == new System.Windows.CornerRadius(20), "Generic capsule radius 20");
                     Save("working-expanded-softened");
+                    {
+                        var bmp = CaptureWindowBitmap(window);
+                        var px = SaveMeshBitmap(bmp, "mesh-working-expanded");
+                        AssertCardCornersClipped(window, cardBorder, px);
+                    }
                     Click(4); // Approval
                     phase = 4; clock.Restart(); break;
-                case 4 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
+                case 4 when clock.Elapsed.TotalSeconds > 2.0 && MorphSettled():
                     Check(shellBorder.Height == 46.0, "Shell height fixed at 46");
                     Check(cardBorder.Height >= 61.0, "Expanded card fits its header, title and present content");
                     Check(((System.Windows.Media.SolidColorBrush)cardBorder.Background).Color == AgyPet.Controls.PodVisualSpec.GetCardColor(PetState.NeedsApproval), "Approval card color");
                     Check(PetStateManager.Instance.IsApprovalDemo && PetStateManager.Instance.PendingCount == 0, "Demo is not a real permission request");
                     Save("approval-softened-demo");
+                    {
+                        
+Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is false");
+                        var bmp = CaptureWindowBitmap(window);
+                        var px = SaveMeshBitmap(bmp, "mesh-approval");
+                        AssertStateMeanHueAndFaintBlobs(window, cardBorder, px, AntigravityMeshPalettes.Orange, 25.5, 0);
+                        AssertCardCornersClipped(window, cardBorder, px);
+                        motionPixels = px;
+                    }
+                    phase = 401; clock.Restart(); break;
+                case 401 when clock.Elapsed.TotalSeconds > 0.5:
+                    {
+                        Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating remains false");
+                        var bmp = CaptureWindowBitmap(window);
+                        int stride = bmp.PixelWidth * 4;
+                        var px2 = new byte[bmp.PixelHeight * stride];
+                        bmp.CopyPixels(px2, stride, 0);
+                        Check(motionPixels!.SequenceEqual(px2), "Approval frames 500 ms apart are identical (paused)");
+                    }
                     Click(5); // Approval (Truncated Command)
                     phase = 41; clock.Restart(); break;
                 case 41 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
@@ -417,10 +477,28 @@ static partial class Program
                     Check(PetStateManager.Instance.IsReady && !PetStateManager.Instance.IsApprovalDemo, "Demo button resets without native submission");
                     Click(6); // Quota Reached
                     phase = 6; clock.Restart(); break;
-                case 6 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
+                case 6 when clock.Elapsed.TotalSeconds > 1.2 && MorphSettled():
                     Check(cardBorder.Height == 40.0, "Quota collapsed height 40");
                     Check(((System.Windows.Media.SolidColorBrush)cardBorder.Background).Color == AgyPet.Controls.PodVisualSpec.GetCardColor(PetState.QuotaReached), "Quota card color");
                     Save("quota-softened");
+                    {
+                        Check(!cardBorder.MeshSurface!.IsAnimating, "Quota settled IsAnimating is false");
+                        var bmp = CaptureWindowBitmap(window);
+                        var px = SaveMeshBitmap(bmp, "mesh-quota");
+                        AssertStateMeanHueAndFaintBlobs(window, cardBorder, px, AntigravityMeshPalettes.Pink, 328.9, 3);
+                        AssertCardCornersClipped(window, cardBorder, px);
+                        motionPixels = px;
+                    }
+                    phase = 601; clock.Restart(); break;
+                case 601 when clock.Elapsed.TotalSeconds > 0.5:
+                    {
+                        Check(!cardBorder.MeshSurface!.IsAnimating, "Quota settled IsAnimating remains false");
+                        var bmp = CaptureWindowBitmap(window);
+                        int stride = bmp.PixelWidth * 4;
+                        var px2 = new byte[bmp.PixelHeight * stride];
+                        bmp.CopyPixels(px2, stride, 0);
+                        Check(motionPixels!.SequenceEqual(px2), "Quota frames 500 ms apart are identical (paused)");
+                    }
                     Click(7); // Quota Reached (Expanded)
                     phase = 7; clock.Restart(); break;
                 case 7 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
@@ -428,10 +506,28 @@ static partial class Program
                     Save("quota-expanded-demo");
                     Click(8); // Task Finished
                     phase = 8; clock.Restart(); break;
-                case 8 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
+                case 8 when clock.Elapsed.TotalSeconds > 1.2 && MorphSettled():
                     Check(cardBorder.Height == 40.0, "Done collapsed height 40");
                     Check(((System.Windows.Media.SolidColorBrush)cardBorder.Background).Color == AgyPet.Controls.PodVisualSpec.GetCardColor(PetState.Done), "Done card color");
                     Save("done-softened");
+                    {
+                        Check(!cardBorder.MeshSurface!.IsAnimating, "Done settled IsAnimating is false");
+                        var bmp = CaptureWindowBitmap(window);
+                        var px = SaveMeshBitmap(bmp, "mesh-done");
+                        AssertStateMeanHueAndFaintBlobs(window, cardBorder, px, AntigravityMeshPalettes.Green, 132.7, 2);
+                        AssertCardCornersClipped(window, cardBorder, px);
+                        motionPixels = px;
+                    }
+                    phase = 801; clock.Restart(); break;
+                case 801 when clock.Elapsed.TotalSeconds > 0.5:
+                    {
+                        Check(!cardBorder.MeshSurface!.IsAnimating, "Done settled IsAnimating remains false");
+                        var bmp = CaptureWindowBitmap(window);
+                        int stride = bmp.PixelWidth * 4;
+                        var px2 = new byte[bmp.PixelHeight * stride];
+                        bmp.CopyPixels(px2, stride, 0);
+                        Check(motionPixels!.SequenceEqual(px2), "Done frames 500 ms apart are identical (paused)");
+                    }
                     Click(9); // Task Finished (Expanded)
                     phase = 9; clock.Restart(); break;
                 case 9 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
@@ -439,15 +535,34 @@ static partial class Program
                     Save("done-expanded-demo");
                     Click(10); // Task Failed
                     phase = 10; clock.Restart(); break;
-                case 10 when clock.Elapsed.TotalSeconds > 0.4 && MorphSettled():
+                case 10 when clock.Elapsed.TotalSeconds > 1.2 && MorphSettled():
                     Check(cardBorder.Height == 40.0, "Error collapsed height 40");
                     Check(((System.Windows.Media.SolidColorBrush)cardBorder.Background).Color == AgyPet.Controls.PodVisualSpec.GetCardColor(PetState.Error), "Error card color");
                     Save("error-softened");
+                    {
+                        Check(!cardBorder.MeshSurface!.IsAnimating, "Error settled IsAnimating is false");
+                        var bmp = CaptureWindowBitmap(window);
+                        var px = SaveMeshBitmap(bmp, "mesh-error");
+                        AssertStateMeanHueAndFaintBlobs(window, cardBorder, px, AntigravityMeshPalettes.Red, 352.8, -1);
+                        AssertCardCornersClipped(window, cardBorder, px);
+                        motionPixels = px;
+                    }
+                    phase = 1001; clock.Restart(); break;
+                case 1001 when clock.Elapsed.TotalSeconds > 0.5:
+                    {
+                        Check(!cardBorder.MeshSurface!.IsAnimating, "Error settled IsAnimating remains false");
+                        var bmp = CaptureWindowBitmap(window);
+                        int stride = bmp.PixelWidth * 4;
+                        var px2 = new byte[bmp.PixelHeight * stride];
+                        bmp.CopyPixels(px2, stride, 0);
+                        Check(motionPixels!.SequenceEqual(px2), "Error frames 500 ms apart are identical (paused)");
+                    }
                     Click(11); // Task Failed (Expanded)
                     phase = 11; clock.Restart(); break;
                 case 11 when clock.Elapsed.TotalSeconds > 0.5:
                     Check(cardBorder.Height >= 61.0, "Expanded card fits its header, title and present content");
                     Save("error-expanded-demo");
+                    AssertLauncherMeshFrames(window);
                     window.StartDemoCycle();
                     phase = 12; clock.Restart(); break;
                 case 12 when clock.Elapsed.TotalSeconds > 5.8:
@@ -485,6 +600,7 @@ static partial class Program
     static AgyPet.MainWindow CreateQuietPod()
     {
         var window = new AgyPet.MainWindow();
+        window.SuppressFullscreenCheck = true;
         const System.Reflection.BindingFlags privateInstance = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         var loaded = (System.Windows.RoutedEventHandler)typeof(AgyPet.MainWindow).GetMethod("MainWindow_Loaded", privateInstance)!.CreateDelegate(typeof(System.Windows.RoutedEventHandler), window);
         var closing = (System.ComponentModel.CancelEventHandler)typeof(AgyPet.MainWindow).GetMethod("MainWindow_Closing", privateInstance)!.CreateDelegate(typeof(System.ComponentModel.CancelEventHandler), window);
@@ -712,6 +828,116 @@ static partial class Program
         Console.WriteLine("Calendar card: Medium/Mini geometry beside Antigravity, expanded rows, 65 × 24 actions and privacy checks passed; previews saved to obj/calendar-*.png.");
     }
 
+    static void RunUiCalendarMiniTest()
+    {
+        var app = CreateTestApp();
+        var module = (AgyPet.Modules.Calendar.CalendarModule)AgyPet.Modules.ModuleRegistry.Get("calendar")!;
+        module.UseServices(new AgyPet.Modules.Calendar.CalendarServices
+        {
+            Secrets = new AgyPet.Security.MemorySecretStore(),
+            Zone = () => TimeZoneInfo.FindSystemTimeZoneById("America/New_York"),
+            Culture = () => new System.Globalization.CultureInfo("en-US", false),
+            OpenUri = _ => { },
+            ShowReminder = (_, _, _, _, _) => { },
+            RemoveReminder = _ => { },
+            UseSystemEvents = false
+        });
+
+        var s = AgyPet.Config.SettingsService.Instance;
+        s.EnableAntigravity = false;
+        s.CalendarEnabled = true;
+        s.CaptivePortalEnabled = false;
+        s.PomodoroEnabled = false;
+        s.ScreenshotsEnabled = false;
+        s.DownloadsEnabled = false;
+        s.UpdateAod(a =>
+        {
+            a.Enabled = true;
+            a.Trigger = AgyPet.Config.AodTrigger.Always;
+            a.Minis.Clear();
+            a.Minis["datetime"] = false;
+            a.Minis["battery"] = false;
+            a.Minis["calendar.today"] = true;
+            a.Minis["captiveportal.wifi"] = false;
+            a.Minis["pomodoro.focus"] = false;
+        });
+        AgyPet.State.PetStateManager.Instance.ResetToReady();
+
+        var window = CreateQuietPod();
+        var aod = window.AodView;
+
+        module.ShowDemo(AgyPet.Modules.Calendar.CalendarDemoKind.TodayMini);
+        window.RefreshAod();
+        aod.Expand(module.TodayMini);
+
+        int step = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+
+        void Save()
+        {
+            window.UpdateLayout();
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(window.Width * 2), (int)Math.Ceiling(window.Height * 2), 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
+            var backdrop = new System.Windows.Media.DrawingVisual();
+            using (var drawing = backdrop.RenderOpen()) drawing.DrawRectangle(System.Windows.Media.Brushes.WhiteSmoke, null, new System.Windows.Rect(0, 0, window.Width, window.Height));
+            bitmap.Render(backdrop);
+            bitmap.Render(window);
+            double left = Math.Max(0, System.Windows.Controls.Canvas.GetLeft(aod) - 12);
+            var crop = new System.Windows.Int32Rect((int)(left * 2), 0, (int)(Math.Min(window.Width - left, aod.Width + 24) * 2), Math.Min((int)(window.Height * 2), (int)(aod.ExpandedMiniHeight * 2) + 20));
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(new System.Windows.Media.Imaging.CroppedBitmap(bitmap, crop)));
+            Directory.CreateDirectory("obj");
+            using var output = File.Create("obj/aod-calendar-today.png");
+            encoder.Save(output);
+        }
+
+        timer.Tick += (_, _) =>
+        {
+            if (clock.Elapsed.TotalSeconds > 6) { timer.Stop(); window.Close(); return; }
+            if (clock.Elapsed.TotalSeconds < 0.5 || window.IsAnimating) return;
+            switch (step)
+            {
+                case 0:
+                    window.RefreshAod();
+                    aod.Expand(module.TodayMini);
+                    step++;
+                    clock.Restart();
+                    break;
+                case 1:
+                    window.UpdateLayout();
+                    Check(Math.Abs(aod.ExpandedFrame.ActualWidth - 161) <= 5, $"frame width 161 ± 5 (got {aod.ExpandedFrame.ActualWidth})");
+                    Check(Math.Abs(aod.ExpandedFrame.ActualHeight - 254) <= 2, $"frame height 254 ± 2 (got {aod.ExpandedFrame.ActualHeight})");
+                    Check(Math.Abs(aod.ActualWidth - 167) <= 5, $"shell width 167 ± 5 (got {aod.ActualWidth})");
+
+                    var todayView = (AgyPet.Controls.TodayEventsView)aod.ExpandedCustomView!;
+                    Check(todayView.RowButtons.Count == 4, $"4 rows in expanded view (got {todayView.RowButtons.Count})");
+                    Check(todayView.RowButtons[0].ActualHeight == 38, $"row 0 height 38 (got {todayView.RowButtons[0].ActualHeight})");
+                    Check(todayView.RowButtons[1].ActualHeight == 38, $"row 1 height 38 (got {todayView.RowButtons[1].ActualHeight})");
+                    Check(todayView.RowButtons[2].ActualHeight == 38, $"row 2 height 38 (got {todayView.RowButtons[2].ActualHeight})");
+                    Check(todayView.RowButtons[3].ActualHeight == 54, $"joinable row height 54 (got {todayView.RowButtons[3].ActualHeight})");
+
+                    var joinBtn = todayView.JoinButton;
+                    Check(joinBtn != null, "Join now button present in joinable row");
+                    Check(Math.Abs(joinBtn!.ActualHeight - 15) <= 1, $"Join now pill height 15 (got {joinBtn.ActualHeight})");
+                    Check(joinBtn.HorizontalAlignment == System.Windows.HorizontalAlignment.Right, "Join now pill is right-aligned");
+
+                    Check(todayView.OpenCalendarButton != null && todayView.OpenCalendarButton.ActualHeight == 24, "Open Calendar is 24 high");
+
+                    Save();
+                    module.StopDemo();
+                    timer.Stop();
+                    window.Close();
+                    step = 99;
+                    return;
+            }
+        };
+
+        timer.Start();
+        app.Run(window);
+        Check(step == 99, $"TodayMini UI sequence completed (stopped at step {step})");
+        Console.WriteLine("Calendar Today's events mini UI: 161 × 254 frame, 167 shell, 38/54 row heights, 15 high right-aligned Join pill, 24 high Open Calendar button passed; preview saved to obj/aod-calendar-today.png.");
+    }
+
     // Renders the Calendar settings page (with a sample account) to obj/settings-calendar*.png.
     static void RunSettingsPreview()
     {
@@ -782,7 +1008,8 @@ static partial class Program
             AgyPet.Modules.Pomodoro.PomodoroDemoKind.BreakRunning,
             AgyPet.Modules.Pomodoro.PomodoroDemoKind.AwaitingFocus,
             AgyPet.Modules.Pomodoro.PomodoroDemoKind.IdleExpanded,
-            AgyPet.Modules.Pomodoro.PomodoroDemoKind.RunningExpanded
+            AgyPet.Modules.Pomodoro.PomodoroDemoKind.RunningExpanded,
+            AgyPet.Modules.Pomodoro.PomodoroDemoKind.MiniFocus
         };
 
         void Save(string name)
@@ -808,6 +1035,54 @@ static partial class Program
             var crop = new System.Windows.Int32Rect((int)left, 0, (int)Math.Min(window.Width - left, right - left + 12), (int)Math.Min(window.Height, 240));
             var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
             encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(new System.Windows.Media.Imaging.CroppedBitmap(bitmap, crop)));
+            using var file = File.Create("obj/pomodoro-" + name + ".png");
+            encoder.Save(file);
+        }
+
+        void SaveMini(string name, AgyPet.Modules.Minis.MiniPresentation pres)
+        {
+            var pill = new System.Windows.Controls.Border
+            {
+                Height = AgyPet.Controls.PodVisualSpec.MiniHeight,
+                CornerRadius = new System.Windows.CornerRadius(10),
+                Background = new System.Windows.Media.SolidColorBrush(pres.Surface),
+                Padding = new System.Windows.Thickness(6, 0, 8, 0)
+            };
+            var stack = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = System.Windows.VerticalAlignment.Center };
+            var iconPath = new System.Windows.Shapes.Path
+            {
+                Data = pres.Icon,
+                Width = AgyPet.Controls.PodVisualSpec.MiniIconSize,
+                Height = AgyPet.Controls.PodVisualSpec.MiniIconSize,
+                Stretch = System.Windows.Media.Stretch.Uniform,
+                Fill = System.Windows.Media.Brushes.Black,
+                VerticalAlignment = System.Windows.VerticalAlignment.Center
+            };
+            var textBlock = new System.Windows.Controls.TextBlock
+            {
+                Text = pres.Text,
+                FontSize = 12,
+                FontWeight = System.Windows.FontWeights.SemiBold,
+                Foreground = System.Windows.Media.Brushes.Black,
+                Margin = new System.Windows.Thickness(4, 0, 0, 0),
+                VerticalAlignment = System.Windows.VerticalAlignment.Center
+            };
+            textBlock.SetResourceReference(System.Windows.Controls.TextBlock.FontFamilyProperty, "Geist");
+            stack.Children.Add(iconPath);
+            stack.Children.Add(textBlock);
+            pill.Child = stack;
+
+            pill.Measure(new System.Windows.Size(200, double.PositiveInfinity));
+            pill.Arrange(new System.Windows.Rect(0, 0, pill.DesiredSize.Width, AgyPet.Controls.PodVisualSpec.MiniHeight));
+            pill.UpdateLayout();
+
+            int w = (int)Math.Ceiling(pill.DesiredSize.Width);
+            int h = (int)Math.Ceiling(AgyPet.Controls.PodVisualSpec.MiniHeight);
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(w * 2, h * 2, 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(pill);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            Directory.CreateDirectory("obj");
             using var file = File.Create("obj/pomodoro-" + name + ".png");
             encoder.Save(file);
         }
@@ -866,51 +1141,75 @@ static partial class Program
             if (index >= 0)
             {
                 var kind = kinds[index];
-                var view = (AgyPet.Controls.PomodoroCardView)card.ActiveView;
-                bool expanded = kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.IdleExpanded or AgyPet.Modules.Pomodoro.PomodoroDemoKind.RunningExpanded;
-                bool active = kind is not (AgyPet.Modules.Pomodoro.PomodoroDemoKind.Idle or AgyPet.Modules.Pomodoro.PomodoroDemoKind.IdleExpanded);
-                Check(card.Width == 100, $"{kind}: Pomodoro uses the Small preset (got {card.Width})");
-                Check(shell.Width == ag.Width + 3 + 100 + 6, $"{kind}: side by side with Antigravity (shell {shell.Width})");
-                Check(expanded ? card.Height > 120 : card.Height == 40, $"{kind}: height {card.Height}");
-
-                var cells = Find<System.Windows.Controls.StackPanel>(view, "TimeCells")!;
-                Check(cells.ActualWidth <= AgyPet.Controls.PomodoroCardView.TimeColumnWidth + 0.5, $"{kind}: time fits 52 DIP (got {cells.ActualWidth})");
-                Check(view.TimeFontSize >= 14, $"{kind}: time font {view.TimeFontSize}");
-                var lines = Find<System.Windows.Controls.Grid>(view, "CycleLines")!;
-                var bars = lines.Children.OfType<System.Windows.Controls.Border>().ToList();
-                Check(bars.Count == 3, $"{kind}: one line per cycle");
-                int current = kind switch
+                if (kind == AgyPet.Modules.Pomodoro.PomodoroDemoKind.MiniFocus)
                 {
-                    AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusPaused
-                        or AgyPet.Modules.Pomodoro.PomodoroDemoKind.AwaitingFocus or AgyPet.Modules.Pomodoro.PomodoroDemoKind.RunningExpanded => 2,
-                    _ => 1
-                };
-                for (int i = 0; i < bars.Count; i++)
-                    Check(bars[i].Height == (i == current - 1 ? AgyPet.Controls.PomodoroCardView.CurrentLine : AgyPet.Controls.PomodoroCardView.ThinLine), $"{kind}: line {i + 1} thickness");
-
-                var fill = Find<System.Windows.Controls.Border>(view, "Fill")!;
-                if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusPaused)
-                    Check(Math.Abs(fill.Width - 64.8) < 0.6 && ((System.Windows.Media.SolidColorBrush)fill.Background).Color == AgyPet.Modules.Pomodoro.PomodoroModule.FocusColor, $"{kind}: red fill ≈ 65% (got {fill.Width})");
-                if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.BreakRunning)
-                    Check(((System.Windows.Media.SolidColorBrush)fill.Background).Color == AgyPet.Modules.Pomodoro.PomodoroModule.BreakColor && fill.Visibility == System.Windows.Visibility.Visible, $"{kind}: green fill");
-                if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.Idle or AgyPet.Modules.Pomodoro.PomodoroDemoKind.AwaitingFocus)
-                    Check(fill.Visibility != System.Windows.Visibility.Visible, $"{kind}: no fill");
-
-                if (expanded)
-                {
-                    var stop = Find<System.Windows.Controls.Button>(view, "StopButton")!;
-                    var plus = Find<System.Windows.Controls.Primitives.RepeatButton>(view, "FocusPlus")!;
-                    Check((stop.Visibility == System.Windows.Visibility.Visible) == active, $"{kind}: Stop only while active");
-                    Check(plus.IsEnabled == !active, $"{kind}: steppers locked while active");
-                    foreach (var name in new[] { "FocusPlus", "RepeatMinus", "StopButton" })
-                    {
-                        var el = Find<System.Windows.FrameworkElement>(view, name)!;
-                        if (el.Visibility != System.Windows.Visibility.Visible) continue;
-                        var b = el.TransformToAncestor(card).TransformBounds(new System.Windows.Rect(el.RenderSize));
-                        Check(b.Left >= 7.5 && b.Right <= 92.5 && b.Bottom <= card.Height - 7.5, $"{kind}: {name} inside the card padding ({b})");
-                    }
+                    var mini = module.Mini;
+                    var pres = mini.MiniPresentation;
+                    Check(pres.Visible, "MiniFocus: mini is visible");
+                    Check(pres.Surface == AgyPet.Controls.PodVisualSpec.PodOrange, "MiniFocus: surface is PodOrange");
+                    Check(pres.Icon == AgyPet.Controls.MaterialSymbols.Nutrition, "MiniFocus: icon is Nutrition");
+                    Check(pres.Text == "Focus 25min", "MiniFocus: text is Focus 25min");
+                    SaveMini(kind.ToString(), pres);
                 }
-                Save(kind.ToString());
+                else
+                {
+                    var view = (AgyPet.Controls.PomodoroCardView)card.ActiveView;
+                    bool expanded = kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.IdleExpanded or AgyPet.Modules.Pomodoro.PomodoroDemoKind.RunningExpanded;
+                    bool active = kind is not (AgyPet.Modules.Pomodoro.PomodoroDemoKind.Idle or AgyPet.Modules.Pomodoro.PomodoroDemoKind.IdleExpanded);
+                    Check(card.Width == 100, $"{kind}: Pomodoro uses the Small preset (got {card.Width})");
+                    Check(shell.Width == ag.Width + 3 + 100 + 6, $"{kind}: side by side with Antigravity (shell {shell.Width})");
+                    Check(expanded ? card.Height > 120 : card.Height == 40, $"{kind}: height {card.Height}");
+
+                    // Play button 24x24 single path check
+                    var playGlyph = Find<System.Windows.Shapes.Path>(view, "PlayGlyph")!;
+                    Check(playGlyph.Width == 24 && playGlyph.Height == 24, $"{kind}: PlayGlyph is 24x24");
+                    bool runningPhase = kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.BreakRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.RunningExpanded;
+                    Check(playGlyph.Data == (runningPhase ? AgyPet.Controls.MaterialSymbols.PauseCircle : AgyPet.Controls.MaterialSymbols.PlayCircle), $"{kind}: glyph matches state");
+
+                    var cells = Find<System.Windows.Controls.StackPanel>(view, "TimeCells")!;
+                    Check(cells.ActualWidth <= AgyPet.Controls.PomodoroCardView.TimeColumnWidth + 0.5, $"{kind}: time fits 52 DIP (got {cells.ActualWidth})");
+                    Check(view.TimeFontSize >= 14, $"{kind}: time font {view.TimeFontSize}");
+                    var lines = Find<System.Windows.Controls.Grid>(view, "CycleLines")!;
+                    var bars = lines.Children.OfType<System.Windows.Controls.Border>().ToList();
+                    Check(bars.Count == 3, $"{kind}: one line per cycle");
+                    int current = kind switch
+                    {
+                        AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusPaused
+                            or AgyPet.Modules.Pomodoro.PomodoroDemoKind.AwaitingFocus or AgyPet.Modules.Pomodoro.PomodoroDemoKind.RunningExpanded => 2,
+                        _ => 1
+                    };
+                    for (int i = 0; i < bars.Count; i++)
+                        Check(bars[i].Height == (i == current - 1 ? AgyPet.Controls.PomodoroCardView.CurrentLine : AgyPet.Controls.PomodoroCardView.ThinLine), $"{kind}: line {i + 1} thickness");
+
+                    var fill = Find<System.Windows.Controls.Border>(view, "Fill")!;
+                    if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusPaused)
+                        Check(Math.Abs(fill.Width - 64.8) < 0.6 && ((System.Windows.Media.SolidColorBrush)fill.Background).Color == AgyPet.Modules.Pomodoro.PomodoroModule.FocusColor, $"{kind}: orange fill ≈ 65% (got {fill.Width})");
+                    if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.BreakRunning)
+                        Check(((System.Windows.Media.SolidColorBrush)fill.Background).Color == AgyPet.Modules.Pomodoro.PomodoroModule.BreakColor && fill.Visibility == System.Windows.Visibility.Visible, $"{kind}: green fill");
+                    if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.Idle or AgyPet.Modules.Pomodoro.PomodoroDemoKind.AwaitingFocus)
+                        Check(fill.Visibility != System.Windows.Visibility.Visible, $"{kind}: no fill");
+
+                    if (expanded)
+                    {
+                        var stop = Find<System.Windows.Controls.Button>(view, "StopButton")!;
+                        var plus = Find<System.Windows.Controls.Primitives.RepeatButton>(view, "FocusPlus")!;
+                        Check((stop.Visibility == System.Windows.Visibility.Visible) == active, $"{kind}: Stop only while active");
+                        Check(plus.IsEnabled == !active, $"{kind}: steppers locked while active");
+                        var plusGlyph = (System.Windows.Shapes.Path)plus.Content;
+                        Check(plusGlyph.Data == AgyPet.Controls.MaterialSymbols.Add, "Stepper plus is rounded Add");
+                        var minus = Find<System.Windows.Controls.Primitives.RepeatButton>(view, "FocusMinus")!;
+                        var minusGlyph = (System.Windows.Shapes.Path)minus.Content;
+                        Check(minusGlyph.Data == AgyPet.Controls.MaterialSymbols.Remove, "Stepper minus is rounded Remove");
+                        foreach (var name in new[] { "FocusPlus", "RepeatMinus", "StopButton" })
+                        {
+                            var el = Find<System.Windows.FrameworkElement>(view, name)!;
+                            if (el.Visibility != System.Windows.Visibility.Visible) continue;
+                            var b = el.TransformToAncestor(card).TransformBounds(new System.Windows.Rect(el.RenderSize));
+                            Check(b.Left >= 7.5 && b.Right <= 92.5 && b.Bottom <= card.Height - 7.5, $"{kind}: {name} inside the card padding ({b})");
+                        }
+                    }
+                    Save(kind.ToString());
+                }
             }
             index++;
             if (index == kinds.Length)
@@ -962,7 +1261,7 @@ static partial class Program
         long memBaselineGC = GC.GetTotalMemory(true);
         long memBaselineWS = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64;
 
-        window.OpenSettingsWindow();
+        window.OpenClassicSettingsWindow();
         var settingsField = typeof(AgyPet.MainWindow).GetField("_settingsWindow", privateInstance)!;
         var settingsWin = (AgyPet.Views.SettingsWindow)settingsField.GetValue(window)!;
         settingsWin.UpdateLayout();

@@ -1,0 +1,352 @@
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using AgyPet.Config;
+using AgyPet.Controls;
+using AgyPet.Modules.Calendar;
+
+namespace AgyPet.Views.PodSettings.Pages;
+
+public sealed class AboutPage : SettingsPage
+{
+    public override string Id => "about";
+
+    private static FontFamily GeistFont
+    {
+        get
+        {
+            if (Application.Current != null && Application.Current.TryFindResource("Geist") is FontFamily ff)
+            {
+                return ff;
+            }
+            return new FontFamily("Geist, Segoe UI");
+        }
+    }
+
+    private readonly Action<string> _navigate;
+    private readonly StackPanel _mainStack;
+
+    // Controls
+    private TextBlock _configPathTb = null!;
+    private CheckBox _devModeSwitch = null!;
+    private UIElement? _stopPreviewRow;
+    private Border _advancedCard = null!;
+
+    private PropertyChangedEventHandler? _settingsHandler;
+    private bool _loading;
+
+    public AboutPage(Action<string> navigate)
+    {
+        _navigate = navigate;
+
+        _mainStack = SettingsUi.Page("About & updates", null);
+        Content = _mainStack;
+
+        BuildHeroSection();
+        BuildUpdatesSection();
+        BuildLinksSection();
+        BuildAdvancedSection();
+    }
+
+    private void BuildHeroSection()
+    {
+        var heroBorder = new Border
+        {
+            CornerRadius = new CornerRadius(20),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(18),
+            Margin = new Thickness(0, 0, 0, 18)
+        };
+        heroBorder.SetResourceReference(BackgroundProperty, "Ps.Hero");
+        heroBorder.SetResourceReference(BorderBrushProperty, "Ps.CardBorder");
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        // 64 × 64 tile
+        var tile = new Border
+        {
+            Width = 64,
+            Height = 64,
+            CornerRadius = new CornerRadius(20),
+            Margin = new Thickness(0, 0, 18, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        tile.SetResourceReference(BackgroundProperty, "Ps.BrandTile");
+
+        var tileTb = new TextBlock
+        {
+            Text = "ag",
+            FontSize = 24,
+            FontWeight = FontWeights.Bold,
+            FontFamily = GeistFont,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        tileTb.SetResourceReference(TextBlock.ForegroundProperty, "Ps.BrandTileText");
+        tile.Child = tileTb;
+        Grid.SetColumn(tile, 0);
+        grid.Children.Add(tile);
+
+        // Version & update status
+        var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        string version = typeof(PodSettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+        var versionTb = SettingsUi.CreateTextBlock($"agPod {version}", 20, FontWeights.Bold, "Ps.Text");
+        textStack.Children.Add(versionTb);
+
+        var updateLine = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+        var infoIcon = new System.Windows.Shapes.Path
+        {
+            Data = SettingsIcons.Info,
+            Width = 18,
+            Height = 18,
+            Stretch = Stretch.Uniform,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 6, 0)
+        };
+        infoIcon.SetResourceReference(System.Windows.Shapes.Path.FillProperty, "Ps.TextSecondary");
+        var updateTb = SettingsUi.CreateTextBlock("Updates aren't checked yet", 13, FontWeights.Medium, "Ps.TextSecondary");
+        updateTb.VerticalAlignment = VerticalAlignment.Center;
+        updateLine.Children.Add(infoIcon);
+        updateLine.Children.Add(updateTb);
+        textStack.Children.Add(updateLine);
+
+        Grid.SetColumn(textStack, 1);
+        grid.Children.Add(textStack);
+
+        // Trailing Check now button (Soon)
+        var checkBtn = SettingsUi.Soon(SettingsUi.ButtonPrimary("Check now", () => { }, "Check now", SettingsIcons.Refresh));
+        checkBtn.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        Grid.SetColumn(checkBtn, 2);
+        grid.Children.Add(checkBtn);
+
+        heroBorder.Child = grid;
+        _mainStack.Children.Add(heroBorder);
+    }
+
+    private void BuildUpdatesSection()
+    {
+        var autoUpdateSwitch = SettingsUi.Soon(SettingsUi.Row(
+            "Check for updates automatically",
+            "Once a day. agPod asks before installing anything.",
+            SettingsUi.Switch(false, _ => { }, "Check for updates automatically")));
+
+        var card = SettingsUi.Card(autoUpdateSwitch);
+        var sec = SettingsUi.Section("UPDATES", card);
+        sec.Tag = "updates";
+        _mainStack.Children.Add(sec);
+    }
+
+    private void BuildLinksSection()
+    {
+        var wrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 18) };
+
+        var webBtn = SettingsUi.Button("Website", () => OpenUrl(GoogleSetupGuide.HomepageUrl), "Visit agPod website", SettingsIcons.OpenInNew);
+        webBtn.Margin = new Thickness(0, 0, 10, 8);
+        wrap.Children.Add(webBtn);
+
+        var privacyBtn = SettingsUi.Button("Privacy policy", () => OpenUrl(GoogleSetupGuide.PrivacyPolicyUrl), "View privacy policy", SettingsIcons.OpenInNew);
+        privacyBtn.Margin = new Thickness(0, 0, 10, 8);
+        wrap.Children.Add(privacyBtn);
+
+        var reportBtn = SettingsUi.Soon(SettingsUi.Button("Report a problem", () => { }, "Report a problem", SettingsIcons.OpenInNew));
+        reportBtn.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 10, 8));
+        wrap.Children.Add(reportBtn);
+
+        string licensesPath = System.IO.Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-LICENSES");
+        var licensesBtn = SettingsUi.Button("Licences", () =>
+        {
+            if (File.Exists(licensesPath))
+            {
+                OpenExternal(licensesPath);
+            }
+        }, "View third-party licences");
+        licensesBtn.IsEnabled = File.Exists(licensesPath);
+        licensesBtn.Margin = new Thickness(0, 0, 10, 8);
+        wrap.Children.Add(licensesBtn);
+
+        var sec = SettingsUi.Section("LINKS", wrap);
+        sec.Tag = "links";
+        _mainStack.Children.Add(sec);
+    }
+
+    private void BuildAdvancedSection()
+    {
+        // Settings file
+        string configPath = PetConfig.GetConfigPath();
+        _configPathTb = SettingsUi.CreateTextBlock(configPath, 12, FontWeights.Medium, "Ps.TextSecondary");
+
+        var openConfigBtn = SettingsUi.Button("Open", () =>
+        {
+            try
+            {
+                string path = PetConfig.GetConfigPath();
+                if (!File.Exists(path)) PetConfig.Save(SettingsService.Instance.CurrentConfig);
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                var win = Window.GetWindow(this);
+                MessageBox.Show(win, $"Could not open configuration file: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }, "Open settings file");
+
+        var showConfigBtn = SettingsUi.Button("Show in folder", () =>
+        {
+            try
+            {
+                string path = PetConfig.GetConfigPath();
+                if (!File.Exists(path)) PetConfig.Save(SettingsService.Instance.CurrentConfig);
+                Process.Start("explorer.exe", $"/select,\"{path}\"");
+            }
+            catch (Exception ex)
+            {
+                var win = Window.GetWindow(this);
+                MessageBox.Show(win, $"Could not show folder: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }, "Show settings file in folder");
+
+        var configRow = SettingsUi.Row("Settings file", _configPathTb, openConfigBtn, showConfigBtn);
+
+        // Error logs
+        var showLogsBtn = SettingsUi.Button("Show in folder", () =>
+        {
+            try
+            {
+                string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                string dir = System.IO.Path.Combine(appData, "agPod");
+                if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                var win = Window.GetWindow(this);
+                MessageBox.Show(win, $"Could not open logs folder: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }, "Show error logs folder");
+
+        var logsRow = SettingsUi.Row("Error logs", "Crash reports and logs", showLogsBtn);
+
+        // Developer mode
+        _devModeSwitch = (CheckBox)SettingsUi.Switch(SettingsService.Instance.DeveloperMode, on =>
+        {
+            if (_loading) return;
+            SettingsService.Instance.DeveloperMode = on;
+            UpdateDevModeRows();
+        }, "Developer mode");
+
+        var devModeRow = SettingsUi.Row(
+            "Developer mode",
+            "Shows \"Preview states\" on each mod's page",
+            _devModeSwitch);
+
+        // Stop preview button
+        var stopBtn = SettingsUi.Button("Stop", () =>
+        {
+            DemoControl.StopAll();
+        }, "Stop preview");
+
+        _stopPreviewRow = SettingsUi.Row("Stop preview", "Return the pod to live state", stopBtn);
+
+        // Classic settings
+        var openClassicBtn = SettingsUi.Button("Open", () =>
+        {
+            MainWindow.Instance?.OpenClassicSettingsWindow();
+        }, "Open classic settings");
+
+        var classicRow = SettingsUi.Row("Classic settings", "The previous Settings window, while this one is new", openClassicBtn);
+
+        // Reset settings
+        var resetBtn = SettingsUi.ButtonDanger("Reset…", OnResetSettings, "Reset settings to defaults");
+        var resetRow = SettingsUi.Row("Reset settings", "Keeps accounts and Antigravity hooks", resetBtn);
+
+        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _stopPreviewRow, classicRow, resetRow);
+        UpdateDevModeRows();
+
+        var sec = SettingsUi.Section("ADVANCED", _advancedCard);
+        sec.Tag = "advanced";
+        _mainStack.Children.Add(sec);
+    }
+
+    private void UpdateDevModeRows()
+    {
+        if (_stopPreviewRow != null)
+        {
+            _stopPreviewRow.Visibility = SettingsService.Instance.DeveloperMode ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private void OnResetSettings()
+    {
+        var win = Window.GetWindow(this);
+        var res = MessageBox.Show(win,
+            "Are you sure you want to reset all settings to defaults?\n\nThis will restore default window position, opacity and options, but will not remove Antigravity hooks.",
+            "Reset Settings",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (res == MessageBoxResult.Yes)
+        {
+            SettingsService.Instance.ResetToDefaults();
+            OnSettingsReload();
+            MessageBox.Show(win, "Settings restored to defaults.", "Reset Complete", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    private static void OpenUrl(string url) => OpenExternal(url);
+
+    private static void OpenExternal(string target)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+        }
+    }
+
+    public override void Load()
+    {
+        _settingsHandler = (_, e) =>
+        {
+            if (e.PropertyName is nameof(SettingsService.DeveloperMode))
+            {
+                Dispatcher.BeginInvoke(OnSettingsReload);
+            }
+        };
+        SettingsService.Instance.PropertyChanged += _settingsHandler;
+        OnSettingsReload();
+    }
+
+    private void OnSettingsReload()
+    {
+        _loading = true;
+        try
+        {
+            _configPathTb.Text = PetConfig.GetConfigPath();
+            _devModeSwitch.IsChecked = SettingsService.Instance.DeveloperMode;
+            UpdateDevModeRows();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    public override void Dispose()
+    {
+        if (_settingsHandler != null)
+        {
+            SettingsService.Instance.PropertyChanged -= _settingsHandler;
+            _settingsHandler = null;
+        }
+    }
+}

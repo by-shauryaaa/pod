@@ -22,6 +22,7 @@ public sealed class TrayIconManager : IDisposable
     private const int NIF_ICON = 0x00000002;
     private const int NIF_TIP = 0x00000004;
 
+    private const int WM_LBUTTONUP = 0x0202;
     private const int WM_LBUTTONDBLCLK = 0x0203;
     private const int WM_RBUTTONUP = 0x0205;
     private const int WM_CONTEXTMENU = 0x007B;
@@ -70,16 +71,19 @@ public sealed class TrayIconManager : IDisposable
     private readonly Window _window;
     private readonly Action _openSettings;
     private readonly Action _exitApp;
+    private readonly Action? _clicked;
+    private bool _ignoreNextUp;
     private IntPtr _hwnd;
     private IntPtr _hIcon;
     private bool _isAdded;
     private NOTIFYICONDATA _nid;
 
-    public TrayIconManager(Window window, Action openSettings, Action exitApp)
+    public TrayIconManager(Window window, Action openSettings, Action exitApp, Action? clicked = null)
     {
         _window = window;
         _openSettings = openSettings;
         _exitApp = exitApp;
+        _clicked = clicked;
     }
 
     public void Initialize()
@@ -157,8 +161,16 @@ public sealed class TrayIconManager : IDisposable
         if (msg == WM_TRAYICON)
         {
             int mouseMsg = (int)lParam.ToInt64() & 0xFFFF;
-            if (mouseMsg == WM_LBUTTONDBLCLK)
+            if (mouseMsg == WM_LBUTTONUP)
             {
+                // The release that ends a double-click must not toggle the AOD a second time.
+                if (_ignoreNextUp) _ignoreNextUp = false;
+                else _clicked?.Invoke();
+                handled = true;
+            }
+            else if (mouseMsg == WM_LBUTTONDBLCLK)
+            {
+                _ignoreNextUp = true;
                 _openSettings();
                 handled = true;
             }
@@ -171,31 +183,21 @@ public sealed class TrayIconManager : IDisposable
         return IntPtr.Zero;
     }
 
+    public void SetTooltip(string text)
+    {
+        if (_nid.cbSize == 0) return;
+        _nid.szTip = text.Length > 127 ? text.Substring(0, 127) : text;
+        _nid.uFlags |= NIF_TIP;
+        if (_isAdded)
+        {
+            Shell_NotifyIcon(NIM_MODIFY, ref _nid);
+        }
+    }
+
     private void ShowContextMenu()
     {
-        var menu = new ContextMenu();
-        ThemeHelper.ApplyTheme(menu.Resources);
-
-        var settingsItem = new MenuItem { Header = "Open Settings", FontWeight = FontWeights.SemiBold };
-        settingsItem.Click += (s, e) => _openSettings();
-
-        var exitItem = new MenuItem { Header = "Exit" };
-        exitItem.Click += (s, e) => _exitApp();
-
-        menu.Items.Add(settingsItem);
-        var modulesItem = new MenuItem { Header = "All modules",
-            IsEnabled = AgyPet.Modules.ModuleRegistry.Modules.OfType<AgyPet.Modules.IPodCardModule>().Any(m => m.IsEnabled) };
-        modulesItem.Click += (_, _) => { if (_window is AgyPet.MainWindow pod) pod.OpenModuleDrawer(); };
-        menu.Items.Add(modulesItem);
-        if (AgyPet.Config.SettingsService.Instance.CalendarEnabled)
-        {
-            var privacyItem = new MenuItem { Header = "Privacy mode", IsCheckable = true, IsChecked = AgyPet.Config.SettingsService.Instance.Calendar.PrivacyMode };
-            privacyItem.Click += (s, e) => AgyPet.Config.SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = privacyItem.IsChecked);
-            menu.Items.Add(privacyItem);
-        }
-        menu.Items.Add(new Separator());
-        menu.Items.Add(exitItem);
-
+        ThemeHelper.ApplyMenuTheme(Application.Current.Resources);
+        var menu = AgyPet.Controls.PodMenus.BuildTray((AgyPet.MainWindow)_window, _openSettings, _exitApp);
         SetForegroundWindow(_hwnd);
         menu.IsOpen = true;
     }

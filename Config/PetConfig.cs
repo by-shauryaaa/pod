@@ -1,14 +1,22 @@
 using System;
 using System.IO;
 using System.Text.Json;
-
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Serialization;
 
 namespace AgyPet.Config;
 
+public enum TrayClickAction
+{
+    Aod,
+    Drawer
+}
+
 public class AppConfigData
 {
+    public static readonly int[] PodLeaveDelayChoices = { 500, 1000, 2000, 3000 };
+
     // Placement & scaling
     public double UiScale { get; set; } = 0.6;
     public double XFraction { get; set; } = 0.5; // 0.5 = center of monitor
@@ -33,16 +41,30 @@ public class AppConfigData
     public string PositionPreset { get; set; } = "Top centre";
     public bool AllowDragging { get; set; } = true;
     public bool EnableAntigravity { get; set; } = true;
+    public bool AntigravityAnimatedGradient { get; set; } = true;
     public string Theme { get; set; } = "System"; // System, Light, Dark
+
+    // Settings redesign additions (§3.1, §3.2, §3.4)
+    public int PodLeaveDelayMs { get; set; } = 1000;
+    [JsonConverter(typeof(JsonStringEnumConverter<TrayClickAction>))]
+    public TrayClickAction TrayClickAction { get; set; } = TrayClickAction.Aod;
+    public bool DeveloperMode { get; set; } = false;
 
     // Calendar module
     public CalendarSettings Calendar { get; set; } = new();
+
+    // Captive Portal module
+    public CaptivePortalSettings CaptivePortal { get; set; } = new();
 
     // Pomodoro module
     public PomodoroSettings Pomodoro { get; set; } = new();
     public DownloadsSettings Downloads { get; set; } = new();
     public ScreenshotsSettings Screenshots { get; set; } = new();
     public MusicSettings Music { get; set; } = new();
+    public ScrobblerSettings Scrobbler { get; set; } = new();
+
+    // Always-on display
+    public AodSettings Aod { get; set; } = new();
 
     // Preserve unknown keys from older or newer versions
     [JsonExtensionData]
@@ -85,7 +107,21 @@ public static class PetConfig
             {
                 string json = File.ReadAllText(path);
                 var data = JsonSerializer.Deserialize<AppConfigData>(json);
-                if (data != null) { data.Downloads ??= new(); data.Screenshots ??= new(); data.Music ??= new(); data.Music.Normalize(); return data; }
+                if (data != null)
+                {
+                    data.CaptivePortal ??= new();
+                    data.Downloads ??= new();
+                    data.Screenshots ??= new();
+                    data.Music ??= new();
+                    data.Music.Normalize();
+                    data.Scrobbler ??= new();
+                    data.Scrobbler.Normalize();
+                    data.Aod ??= new();
+                    data.Aod.Normalize();
+                    if (!AppConfigData.PodLeaveDelayChoices.Contains(data.PodLeaveDelayMs)) data.PodLeaveDelayMs = 1000;
+                    if (!Enum.IsDefined(data.TrayClickAction)) data.TrayClickAction = TrayClickAction.Aod;
+                    return data;
+                }
             }
         }
         catch

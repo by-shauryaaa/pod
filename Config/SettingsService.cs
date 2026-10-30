@@ -6,8 +6,23 @@ namespace AgyPet.Config;
 
 public class SettingsService : INotifyPropertyChanged
 {
-    private static readonly Lazy<SettingsService> _instance = new(() => new SettingsService());
-    public static SettingsService Instance => _instance.Value;
+    private static readonly object _lock = new();
+    private static SettingsService? _instance;
+
+    public static SettingsService Instance
+    {
+        get
+        {
+            if (_instance == null)
+            {
+                lock (_lock)
+                {
+                    _instance ??= new SettingsService();
+                }
+            }
+            return _instance;
+        }
+    }
 
     private AppConfigData _currentConfig;
 
@@ -30,6 +45,8 @@ public class SettingsService : INotifyPropertyChanged
 
     public SettingsService()
     {
+        _instance = this;
+        _currentConfig = new AppConfigData();
         _currentConfig = PetConfig.Load();
     }
 
@@ -143,6 +160,27 @@ public class SettingsService : INotifyPropertyChanged
         set { if (_currentConfig.EnableAntigravity != value) { _currentConfig.EnableAntigravity = value; SaveAndNotify(); } }
     }
 
+    public bool AntigravityAnimatedGradient
+    {
+        get => _currentConfig.AntigravityAnimatedGradient;
+        set { if (_currentConfig.AntigravityAnimatedGradient != value) { _currentConfig.AntigravityAnimatedGradient = value; SaveAndNotify(); } }
+    }
+
+    public bool CaptivePortalEnabled
+    {
+        get => _currentConfig.CaptivePortal.Enabled;
+        set { if (_currentConfig.CaptivePortal.Enabled != value) { _currentConfig.CaptivePortal.Enabled = value; SaveAndNotify(); } }
+    }
+
+    public CaptivePortalSettings CaptivePortal => _currentConfig.CaptivePortal;
+
+    public void UpdateCaptivePortal(Action<CaptivePortalSettings> mutate)
+    {
+        bool wasEnabled = CaptivePortalEnabled;
+        mutate(_currentConfig.CaptivePortal); Save(); OnPropertyChanged(nameof(CaptivePortal));
+        if (wasEnabled != CaptivePortalEnabled) OnPropertyChanged(nameof(CaptivePortalEnabled));
+    }
+
     public bool CalendarEnabled
     {
         get => _currentConfig.Calendar.Enabled;
@@ -151,6 +189,16 @@ public class SettingsService : INotifyPropertyChanged
 
     public CalendarSettings Calendar => _currentConfig.Calendar;
 
+    // Applies a calendar settings change, saves and notifies listeners of nameof(Calendar).
+    public void UpdateCalendar(Action<CalendarSettings> mutate)
+    {
+        bool wasEnabled = _currentConfig.Calendar.Enabled;
+        mutate(_currentConfig.Calendar);
+        Save();
+        OnPropertyChanged(nameof(Calendar));
+        if (wasEnabled != _currentConfig.Calendar.Enabled) OnPropertyChanged(nameof(CalendarEnabled));
+    }
+
     public bool PomodoroEnabled
     {
         get => _currentConfig.Pomodoro.Enabled;
@@ -158,6 +206,18 @@ public class SettingsService : INotifyPropertyChanged
     }
 
     public PomodoroSettings Pomodoro => _currentConfig.Pomodoro;
+
+    // Applies a Pomodoro settings change, saves and notifies listeners of nameof(Pomodoro).
+    public void UpdatePomodoro(Action<PomodoroSettings> mutate)
+    {
+        bool wasEnabled = _currentConfig.Pomodoro.Enabled;
+        mutate(_currentConfig.Pomodoro);
+        _currentConfig.Pomodoro.Normalize();
+        Save();
+        OnPropertyChanged(nameof(Pomodoro));
+        if (wasEnabled != _currentConfig.Pomodoro.Enabled) OnPropertyChanged(nameof(PomodoroEnabled));
+    }
+
     public bool DownloadsEnabled
     {
         get => _currentConfig.Downloads.Enabled;
@@ -176,6 +236,12 @@ public class SettingsService : INotifyPropertyChanged
         set { if (_currentConfig.Screenshots.Enabled != value) { _currentConfig.Screenshots.Enabled = value; SaveAndNotify(); } }
     }
     public ScreenshotsSettings Screenshots => _currentConfig.Screenshots;
+    public void UpdateScreenshots(Action<ScreenshotsSettings> mutate)
+    {
+        bool wasEnabled = ScreenshotsEnabled;
+        mutate(_currentConfig.Screenshots); Save(); OnPropertyChanged(nameof(Screenshots));
+        if (wasEnabled != ScreenshotsEnabled) OnPropertyChanged(nameof(ScreenshotsEnabled));
+    }
     public bool MusicEnabled
     {
         get => _currentConfig.Music.Enabled;
@@ -189,31 +255,54 @@ public class SettingsService : INotifyPropertyChanged
         if (wasEnabled != MusicEnabled) OnPropertyChanged(nameof(MusicEnabled));
     }
 
-    // Applies a Pomodoro settings change, saves and notifies listeners of nameof(Pomodoro).
-    public void UpdatePomodoro(Action<PomodoroSettings> mutate)
+    public bool ScrobblerEnabled
     {
-        bool wasEnabled = _currentConfig.Pomodoro.Enabled;
-        mutate(_currentConfig.Pomodoro);
-        _currentConfig.Pomodoro.Normalize();
-        Save();
-        OnPropertyChanged(nameof(Pomodoro));
-        if (wasEnabled != _currentConfig.Pomodoro.Enabled) OnPropertyChanged(nameof(PomodoroEnabled));
+        get => _currentConfig.Scrobbler.Enabled;
+        set { if (_currentConfig.Scrobbler.Enabled != value) { _currentConfig.Scrobbler.Enabled = value; SaveAndNotify(); } }
+    }
+    public ScrobblerSettings Scrobbler => _currentConfig.Scrobbler;
+    public void UpdateScrobbler(Action<ScrobblerSettings> mutate)
+    {
+        bool wasEnabled = ScrobblerEnabled;
+        mutate(_currentConfig.Scrobbler); Save(); OnPropertyChanged(nameof(Scrobbler));
+        if (wasEnabled != ScrobblerEnabled) OnPropertyChanged(nameof(ScrobblerEnabled));
     }
 
-    // Applies a calendar settings change, saves and notifies listeners of nameof(Calendar).
-    public void UpdateCalendar(Action<CalendarSettings> mutate)
+    public bool AodEnabled
     {
-        bool wasEnabled = _currentConfig.Calendar.Enabled;
-        mutate(_currentConfig.Calendar);
-        Save();
-        OnPropertyChanged(nameof(Calendar));
-        if (wasEnabled != _currentConfig.Calendar.Enabled) OnPropertyChanged(nameof(CalendarEnabled));
+        get => _currentConfig.Aod.Enabled;
+        set { if (_currentConfig.Aod.Enabled != value) { _currentConfig.Aod.Enabled = value; SaveAndNotify(); } }
+    }
+    public AodSettings Aod => _currentConfig.Aod;
+    public void UpdateAod(Action<AodSettings> mutate)
+    {
+        bool wasEnabled = AodEnabled;
+        mutate(_currentConfig.Aod); _currentConfig.Aod.Normalize(); Save(); OnPropertyChanged(nameof(Aod));
+        if (wasEnabled != AodEnabled) OnPropertyChanged(nameof(AodEnabled));
     }
 
     public string Theme
     {
         get => _currentConfig.Theme;
         set { if (_currentConfig.Theme != value) { _currentConfig.Theme = value; SaveAndNotify(); } }
+    }
+
+    public int PodLeaveDelayMs
+    {
+        get => _currentConfig.PodLeaveDelayMs;
+        set { if (_currentConfig.PodLeaveDelayMs != value) { _currentConfig.PodLeaveDelayMs = value; SaveAndNotify(); } }
+    }
+
+    public TrayClickAction TrayClickAction
+    {
+        get => _currentConfig.TrayClickAction;
+        set { if (_currentConfig.TrayClickAction != value) { _currentConfig.TrayClickAction = value; SaveAndNotify(); } }
+    }
+
+    public bool DeveloperMode
+    {
+        get => _currentConfig.DeveloperMode;
+        set { if (_currentConfig.DeveloperMode != value) { _currentConfig.DeveloperMode = value; SaveAndNotify(); } }
     }
 
     public void ResetToDefaults()
@@ -224,10 +313,12 @@ public class SettingsService : INotifyPropertyChanged
         fresh.Top = _currentConfig.Top;
         // Calendar accounts and selections are kept: their credentials stay in Credential Manager.
         fresh.Calendar = _currentConfig.Calendar;
+        fresh.CaptivePortal = _currentConfig.CaptivePortal;
         fresh.Pomodoro = _currentConfig.Pomodoro;
         fresh.Downloads = _currentConfig.Downloads;
         fresh.Screenshots = _currentConfig.Screenshots;
         fresh.Music = _currentConfig.Music;
+        fresh.Scrobbler = _currentConfig.Scrobbler;
         CurrentConfig = fresh;
         Save();
         NotifyAllProperties();
@@ -257,7 +348,13 @@ public class SettingsService : INotifyPropertyChanged
         OnPropertyChanged(nameof(PositionPreset));
         OnPropertyChanged(nameof(AllowDragging));
         OnPropertyChanged(nameof(EnableAntigravity));
+        OnPropertyChanged(nameof(AntigravityAnimatedGradient));
         OnPropertyChanged(nameof(Theme));
+        OnPropertyChanged(nameof(PodLeaveDelayMs));
+        OnPropertyChanged(nameof(TrayClickAction));
+        OnPropertyChanged(nameof(DeveloperMode));
+        OnPropertyChanged(nameof(CaptivePortalEnabled));
+        OnPropertyChanged(nameof(CaptivePortal));
         OnPropertyChanged(nameof(CalendarEnabled));
         OnPropertyChanged(nameof(Calendar));
         OnPropertyChanged(nameof(PomodoroEnabled));
@@ -268,6 +365,10 @@ public class SettingsService : INotifyPropertyChanged
         OnPropertyChanged(nameof(Screenshots));
         OnPropertyChanged(nameof(MusicEnabled));
         OnPropertyChanged(nameof(Music));
+        OnPropertyChanged(nameof(ScrobblerEnabled));
+        OnPropertyChanged(nameof(Scrobbler));
+        OnPropertyChanged(nameof(AodEnabled));
+        OnPropertyChanged(nameof(Aod));
     }
 
     protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)

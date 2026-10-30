@@ -229,6 +229,226 @@
             </Setter>
         </Style>
 
+        <!-- Keyed Styles for Redesigned Pod ContextMenu and Tray Menu (§7.1) -->
+        <Style x:Key="PodMenuSeparatorStyle" TargetType="Separator">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1"
+                                Background="{DynamicResource PodMenu.Separator}"
+                                Margin="10,4,10,4"
+                                SnapsToDevicePixels="True" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PodMenuHeaderStyle" TargetType="MenuItem">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border Height="30" Padding="10,0" Background="Transparent" SnapsToDevicePixels="True">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="8" Height="8" CornerRadius="4" Margin="0,0,8,0"
+                                        VerticalAlignment="Center"
+                                        Background="{Binding Path=Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                                <ContentPresenter ContentSource="Header" RecognizesAccessKey="False"
+                                                  VerticalAlignment="Center"
+                                                  TextBlock.FontFamily="{StaticResource Geist}"
+                                                  TextBlock.FontSize="11"
+                                                  TextBlock.FontWeight="SemiBold"
+                                                  TextBlock.Foreground="{DynamicResource PodMenu.TextSecondary}" />
+                            </StackPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PodMenuItemStyle" TargetType="MenuItem">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Foreground" Value="{DynamicResource PodMenu.Text}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Grid SnapsToDevicePixels="True">
+                            <Border x:Name="ItemBorder"
+                                    Background="Transparent"
+                                    CornerRadius="12"
+                                    Height="36"
+                                    Padding="10,0"
+                                    Cursor="Hand">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Col 0: Icon 18 -->
+                                    <Path x:Name="ItemIcon"
+                                          Grid.Column="0"
+                                          Data="{TemplateBinding Icon}"
+                                          Width="18" Height="18"
+                                          Stretch="Uniform"
+                                          VerticalAlignment="Center"
+                                          Margin="0,0,10,0"
+                                          Fill="{Binding Path=Foreground, RelativeSource={RelativeSource TemplatedParent}}" />
+
+                                    <!-- Col 1: Header * -->
+                                    <ContentPresenter Grid.Column="1"
+                                                      ContentSource="Header"
+                                                      RecognizesAccessKey="True"
+                                                      VerticalAlignment="Center"
+                                                      TextBlock.FontFamily="{StaticResource Geist}"
+                                                      TextBlock.FontSize="13"
+                                                      TextBlock.FontWeight="SemiBold"
+                                                      TextBlock.Foreground="{Binding Path=Foreground, RelativeSource={RelativeSource TemplatedParent}}" />
+
+                                    <!-- Col 2: Gesture Text -->
+                                    <TextBlock x:Name="GestureText"
+                                               Grid.Column="2"
+                                               Text="{TemplateBinding InputGestureText}"
+                                               FontFamily="{StaticResource Geist}"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center"
+                                               Margin="10,0,0,0"
+                                               Foreground="{DynamicResource PodMenu.TextSecondary}" />
+
+                                    <!-- Col 3: Trailing switch or submenu chevron -->
+                                    <Grid Grid.Column="3" VerticalAlignment="Center">
+                                        <!-- Switch for checkable item -->
+                                        <Border x:Name="SwitchTrack"
+                                                Width="32" Height="20"
+                                                CornerRadius="10"
+                                                Background="{DynamicResource PodMenu.SwitchOffTrack}"
+                                                Margin="10,0,0,0"
+                                                Visibility="Collapsed">
+                                            <Border x:Name="SwitchKnob"
+                                                    Width="14" Height="14"
+                                                    CornerRadius="7"
+                                                    Background="{DynamicResource PodMenu.SwitchOnKnob}"
+                                                    HorizontalAlignment="Left"
+                                                    Margin="3,0,0,0" />
+                                        </Border>
+
+                                        <!-- Chevron for submenu -->
+                                        <Path x:Name="SubmenuChevron"
+                                              Data="{x:Static controls:MaterialSymbols.ChevronRight}"
+                                              Width="16" Height="16"
+                                              Stretch="Uniform"
+                                              VerticalAlignment="Center"
+                                              Margin="8,0,0,0"
+                                              Fill="{Binding Path=Foreground, RelativeSource={RelativeSource TemplatedParent}}"
+                                              Visibility="Collapsed" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <!-- Submenu Popup -->
+                            <Popup x:Name="PART_Popup"
+                                   AllowsTransparency="True"
+                                   Placement="Right"
+                                   HorizontalOffset="4"
+                                   VerticalOffset="-4"
+                                   IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                   Focusable="False"
+                                   PopupAnimation="Fade">
+                                <Border Background="Transparent" Padding="8">
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="#000000"
+                                                          BlurRadius="24"
+                                                          ShadowDepth="8"
+                                                          Opacity="{DynamicResource PodMenu.ShadowOpacity}"
+                                                          Direction="270" />
+                                    </Border.Effect>
+                                    <Border Background="{DynamicResource PodMenu.Bg}"
+                                            BorderBrush="{DynamicResource PodMenu.Border}"
+                                            BorderThickness="1"
+                                            CornerRadius="18"
+                                            Padding="6"
+                                            SnapsToDevicePixels="True">
+                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                    </Border>
+                                </Border>
+                            </Popup>
+                        </Grid>
+
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Icon" Value="{x:Null}">
+                                <Setter TargetName="ItemIcon" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                            <Trigger Property="InputGestureText" Value="">
+                                <Setter TargetName="GestureText" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                            <Trigger Property="InputGestureText" Value="{x:Null}">
+                                <Setter TargetName="GestureText" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                            <Trigger Property="HasItems" Value="True">
+                                <Setter TargetName="SubmenuChevron" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsCheckable" Value="True">
+                                <Setter TargetName="SwitchTrack" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="SwitchTrack" Property="Background" Value="{DynamicResource PodMenu.SwitchOnTrack}" />
+                                <Setter TargetName="SwitchKnob" Property="HorizontalAlignment" Value="Right" />
+                                <Setter TargetName="SwitchKnob" Property="Margin" Value="0,0,3,0" />
+                                <Setter TargetName="SwitchKnob" Property="Background" Value="{DynamicResource PodMenu.SwitchOnKnob}" />
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource PodMenu.HoverBg}" />
+                                <Setter Property="Foreground" Value="{DynamicResource PodMenu.HoverText}" />
+                                <Setter TargetName="GestureText" Property="Foreground" Value="{DynamicResource PodMenu.HoverTextSecondary}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource PodMenu.Disabled}" />
+                                <Setter TargetName="ItemBorder" Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PodMenuStyle" TargetType="ContextMenu">
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Grid.IsSharedSizeScope" Value="True" />
+            <Setter Property="FontFamily" Value="{StaticResource Geist}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="Transparent" Padding="8">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#000000"
+                                                  BlurRadius="24"
+                                                  ShadowDepth="8"
+                                                  Opacity="{DynamicResource PodMenu.ShadowOpacity}"
+                                                  Direction="270" />
+                            </Border.Effect>
+                            <Border Background="{DynamicResource PodMenu.Bg}"
+                                    BorderBrush="{DynamicResource PodMenu.Border}"
+                                    BorderThickness="1"
+                                    CornerRadius="18"
+                                    Padding="6"
+                                    SnapsToDevicePixels="True">
+                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                            </Border>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Generic pod actions: height 24, radius 12, equal filling widths. -->
         <Style x:Key="AllowButtonStyle" TargetType="Button">
             <Style.Resources>

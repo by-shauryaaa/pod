@@ -25,12 +25,20 @@ public sealed class ScreenshotsServices
     { try { return File.GetCreationTimeUtc(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; } };
     public Func<string, long?> Length { get; init; } = ScreenshotImages.Length;
     public Func<string, ScreenshotImage?> Decode { get; init; } = path => ScreenshotImages.Decode(path);
-    public Func<string, BitmapSource?> LoadFull { get; init; } = ScreenshotImages.LoadFull;
+
     // Decoding runs off the UI thread; tests run it inline.
     public Func<Func<ScreenshotImage?>, Task<ScreenshotImage?>> Background { get; init; } = work => Task.Run(work);
     public Func<IDataObject, bool> SetClipboard { get; init; } = ScreenshotClipboard.Set;
     // Null when recognition isn't available, "" when there's no text.
     public Func<string, Task<string?>> RecognizeText { get; init; } = ScreenshotText.RecognizeAsync;
+    public Func<string, IEnumerable<string>> Enumerate { get; init; } = folder => Directory.Exists(folder) ? Directory.EnumerateFiles(folder) : Array.Empty<string>();
+    public Action<string> OpenImage { get; init; } = ShellReveal.OpenFile;
+    public Action LaunchScreenClip { get; init; } = () =>
+    {
+        try { Process.Start(new ProcessStartInfo("ms-screenclip:") { UseShellExecute = true }); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception) { }
+    };
+    public Action HideAod { get; init; } = () => MainWindow.Instance?.Aod.EndPeek();
     public Action<string> Reveal { get; init; } = ShellReveal.File;
     public Action<string, IReadOnlyList<string>> RevealMany { get; init; } = ShellReveal.Files;
     public Action<string> OpenFolder { get; init; } = ShellReveal.Folder;
@@ -38,12 +46,12 @@ public sealed class ScreenshotsServices
     public bool UseSystemEvents { get; init; } = true;
 }
 
-public enum ScreenshotsDemoKind { One, OneExpanded, Several, SeveralExpanded, Many, Privacy, Copied, TextCopied, NoText }
+public enum ScreenshotsDemoKind { One, OneExpanded, Normal, Expanded, Several, SeveralExpanded, Many, Privacy, TextCopied, NoText, CaptureMini, RecentMini, RecentMiniCollapsed, RecentMiniExpanded }
 
-public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModuleLifecycle
+public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModuleLifecycle, AgyPet.Modules.Minis.IMiniSource
 {
     public const string ModuleId = "screenshots";
-    public static readonly Color Surface = Color.FromRgb(0xAA, 0xE9, 0xD9);
+    public static readonly Color Surface = PodVisualSpec.Turquoise;
     public static readonly TimeSpan CopiedFor = TimeSpan.FromSeconds(1.5);
     public ScreenshotsServices Services { get; private set; }
     private readonly ScreenshotTracker _tracker = new();
@@ -63,7 +71,19 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
     private string? _lastSignature;
     private int _generation;
 
-    public ScreenshotsModule(ScreenshotsServices? services = null) => Services = services ?? new ScreenshotsServices();
+    private readonly ScreenshotCaptureMini _captureMini;
+    private readonly ScreenshotRecentMini _recentMini;
+    public IReadOnlyList<AgyPet.Modules.Minis.IMiniProvider> Minis { get; }
+    public ScreenshotCaptureMini CaptureMini => _captureMini;
+    public ScreenshotRecentMini RecentMini => _recentMini;
+
+    public ScreenshotsModule(ScreenshotsServices? services = null)
+    {
+        Services = services ?? new ScreenshotsServices();
+        _captureMini = new ScreenshotCaptureMini(this);
+        _recentMini = new ScreenshotRecentMini(this);
+        Minis = new AgyPet.Modules.Minis.IMiniProvider[] { _captureMini, _recentMini };
+    }
     public void UseServices(ScreenshotsServices services)
     { if (_started) throw new InvalidOperationException("Set services before Start."); Services = services; }
     public string Id => ModuleId;
@@ -255,9 +275,9 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
     private ScreenshotsCardView CreateView()
     {
         var view = new ScreenshotsCardView { DragData = DragData };
-        view.CopyPressed += Copy; view.CopyFolderPressed += CopyFolderPath; view.GoToFolderPressed += GoToFolder;
+        view.CopyFolderPressed += CopyFolderPath; view.GoToFolderPressed += GoToFolder;
         view.CopyTextPressed += () => _ = CopyText();
-        view.TilePressed += RevealItem; view.DragStarted += DragStarted; view.DragEnded += DragEnded;
+        view.TilePressed += OpenImageItem; view.OpenImagePressed += OpenImageItem; view.DragStarted += DragStarted; view.DragEnded += DragEnded;
         return view;
     }
     public FrameworkElement CreateContentView() => CreateView();
@@ -286,7 +306,38 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
     public void OnCardClicked()
     {
         if (IsDemo || Snapshot.Items.FirstOrDefault() is not { } newest) return;
-        RevealItem(newest.Id);
+        OpenItem(newest.Id);
+    }
+
+    public void OpenItem(string id)
+    {
+        if (IsDemo || Find(id) is not { } item || !Valid(item)) return;
+        Try(() => Services.OpenImage(item.Path));
+        _tracker.Dismiss(); Publish(true); Schedule();
+    }
+
+    public void OpenImageItem(string id) => OpenItem(id);
+
+    public IReadOnlyList<string> GetRecentScreenshotPaths()
+    {
+        if (IsDemo) return new[] { "demo-0", "demo-1", "demo-2" };
+        string folder = Folder;
+        if (string.IsNullOrEmpty(folder)) folder = Services.ResolveFolder();
+        if (!Services.FolderExists(folder)) return Array.Empty<string>();
+        try
+        {
+            return Services.Enumerate(folder)
+                .Where(p => ScreenshotRules.IsImage(p) && !p.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+                .Select(p => (Path: p, Created: Services.CreatedUtc(p) ?? DateTime.MinValue))
+                .OrderByDescending(p => p.Created)
+                .Take(3)
+                .Select(p => p.Path)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Array.Empty<string>();
+        }
     }
 
     private ScreenshotItem? Find(string id) => _tracker.Batch.FirstOrDefault(i => i.Id == id);
@@ -316,17 +367,7 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
         if (string.IsNullOrEmpty(Folder)) Folder = Services.ResolveFolder();
         if (Services.FolderExists(Folder)) Try(() => Services.OpenFolder(Folder));
     }
-    public void Copy()
-    {
-        if (IsDemo) { ShowCopied(ScreenshotCopied.Image); return; }
-        // Valid() can drop items from the batch, so enumerate a copy.
-        var items = _tracker.Batch.ToArray().Where(Valid).ToArray();
-        if (items.Length == 0) return;
-        IDataObject data = items.Length == 1
-            ? ScreenshotClipboard.Image(items[0].Path, Services.LoadFull(items[0].Path))
-            : ScreenshotClipboard.Files(items.Select(i => i.Path));
-        if (Services.SetClipboard(data)) ShowCopied(ScreenshotCopied.Image);
-    }
+
     public void CopyFolderPath()
     {
         if (IsDemo) { ShowCopied(ScreenshotCopied.Folder); return; }
@@ -365,7 +406,7 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception) { }
     }
 
-    public Geometry LauncherIcon => MaterialSymbols.ScreenshotMonitor;
+    public Geometry LauncherIcon => MaterialSymbols.ScreenshotFrame2;
     public Color LauncherColor => Surface;
     public FrameworkElement CreateAccessView() => new ModuleAccessView();
     public void ApplyAccessContent(FrameworkElement view, bool expanded)
@@ -379,16 +420,25 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
 
     public void ShowDemo(ScreenshotsDemoKind kind)
     {
+        if (kind is ScreenshotsDemoKind.RecentMini or ScreenshotsDemoKind.RecentMiniExpanded)
+        {
+            MainWindow.Instance?.AodView.Expand(_recentMini);
+            return;
+        }
+        if (kind == ScreenshotsDemoKind.RecentMiniCollapsed)
+        {
+            MainWindow.Instance?.AodView.CollapseExpanded();
+            return;
+        }
         int count = kind switch { ScreenshotsDemoKind.Several or ScreenshotsDemoKind.SeveralExpanded => 3, ScreenshotsDemoKind.Many => 7, _ => 1 };
         var items = Enumerable.Range(0, Math.Min(count, ScreenshotTracker.ShownItems))
             .Select(i => new ScreenshotItem("demo-" + i, "", $"Screenshot 2026-10-21 1432{5 - i:00}.png", 1920, 1080, TimeSpan.Zero)).ToArray();
         _demo = new(count == 1 ? ScreenshotForm.One : ScreenshotForm.Several, items, count);
         _demoThumbnails = items.Select((item, i) => (item.Id, DemoImage(i))).ToDictionary(p => p.Id, p => p.Item2);
-        _demoExpanded = kind is not (ScreenshotsDemoKind.One or ScreenshotsDemoKind.Several);
+        _demoExpanded = kind is ScreenshotsDemoKind.OneExpanded or ScreenshotsDemoKind.Expanded or ScreenshotsDemoKind.SeveralExpanded or ScreenshotsDemoKind.Privacy;
         _demoPrivacy = kind == ScreenshotsDemoKind.Privacy;
         _copied = kind switch
         {
-            ScreenshotsDemoKind.Copied => ScreenshotCopied.Image,
             ScreenshotsDemoKind.TextCopied => ScreenshotCopied.Text,
             ScreenshotsDemoKind.NoText => ScreenshotCopied.NoText,
             _ => ScreenshotCopied.None

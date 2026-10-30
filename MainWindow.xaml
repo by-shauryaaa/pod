@@ -30,20 +30,8 @@
               Cursor="Hand"
               MouseLeftButtonDown="Pill_MouseLeftButtonDown"
               MouseLeftButtonUp="Pill_MouseLeftButtonUp"
-              MouseMove="Pill_MouseMove">
-
-            <Grid.ContextMenu>
-                <ContextMenu x:Name="PillContextMenu" Opened="ContextMenu_Opened">
-                    <MenuItem Header="Settings" Click="MenuSettings_Click" FontWeight="SemiBold" />
-                    <MenuItem x:Name="AllModulesMenuItem" Header="All modules" Click="MenuAllModules_Click" />
-                    <MenuItem x:Name="PrivacyMenuItem" Header="Privacy mode" IsCheckable="True" Click="MenuPrivacy_Click" />
-                    <Separator />
-                    <MenuItem Header="Reset to Top-Center" Click="MenuResetPosition_Click" />
-                    <MenuItem x:Name="GlobalHooksMenuItem" Header="Uninstall Global Hooks" Click="MenuInstallHooks_Click" />
-                    <Separator />
-                    <MenuItem Header="Exit" Click="MenuExit_Click" />
-                </ContextMenu>
-            </Grid.ContextMenu>
+              MouseMove="Pill_MouseMove"
+              ContextMenuOpening="PodHost_ContextMenuOpening">
 
             <Canvas x:Name="PodCanvas" Height="{x:Static controls:PodVisualSpec.ShellHeight}">
                 <!-- Fixed 46-high capsule shell; width = module cards + 3-DIP gaps + 6. -->

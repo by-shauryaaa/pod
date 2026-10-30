@@ -243,6 +243,9 @@
                     <RadioButton x:Name="NavModules" Content="Modules" GroupName="NavGroup"
                                  Style="{StaticResource NavItemBtnStyle}" Click="NavModules_Click"
                                  AutomationProperties.Name="Modules settings" />
+                    <RadioButton x:Name="NavAod" Content="AOD" GroupName="NavGroup"
+                                 Style="{StaticResource NavItemBtnStyle}" Click="NavAod_Click"
+                                 AutomationProperties.Name="Always-on display settings" />
                     <RadioButton x:Name="NavDemo" Content="Demo" GroupName="NavGroup"
                                  Style="{StaticResource NavItemBtnStyle}" Click="NavDemo_Click"
                                  AutomationProperties.Name="Demo modes" />
@@ -469,7 +472,9 @@
 
                     <TextBlock Text="Pomodoro Module" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SettingsTextPrimary}" Margin="0, 0, 0, 4" />
                     <TextBlock Text="Start a session from All modules (hover a bottom corner of the pod). While a session runs, its card stays in the pod."
-                               FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 16" />
+                               FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 4" />
+                    <TextBlock Text="Turn on the Focus mini in Settings → AOD." FontSize="11"
+                               Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 16" />
 
                     <Border Style="{StaticResource SettingCardBorderStyle}">
                         <Grid>
@@ -652,6 +657,24 @@
                                        Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 8, 0, 0" />
                         </StackPanel>
                     </Border>
+
+                    <!-- Animated gradient while working -->
+                    <Border Style="{StaticResource SettingCardBorderStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="Animate colours while working" FontWeight="SemiBold" Foreground="{DynamicResource SettingsTextPrimary}" />
+                                <TextBlock Text="Turn off to keep the card's colours still. Windows' &quot;Animation effects&quot; setting also turns this off."
+                                           FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 0" />
+                            </StackPanel>
+                            <CheckBox x:Name="SwitchAntigravityAnimatedGradient" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}"
+                                      VerticalAlignment="Center" Click="SwitchAntigravityAnimatedGradient_Click"
+                                      AutomationProperties.Name="Animate colours while working" />
+                        </Grid>
+                    </Border>
                 </StackPanel>
 
                 <!-- 4b. MODULES > CALENDAR PAGE -->
@@ -662,6 +685,8 @@
 
                     <TextBlock Text="Calendar Module" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SettingsTextPrimary}" Margin="0, 0, 0, 4" />
                     <TextBlock Text="Read-only: agPod never creates, edits or deletes events." FontSize="11"
+                               Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 4" />
+                    <TextBlock Text="Turn on Today's events in Settings → AOD to see the whole day from the AOD." FontSize="11"
                                Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 16" />
 
                     <!-- Enable switch -->
@@ -976,6 +1001,7 @@
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Birthday" Width="158" Margin="3" Tag="Birthday" Click="DemoCalendar_Click" />
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Privacy mode" Width="158" Margin="3" Tag="Privacy" Click="DemoCalendar_Click" />
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Two events" Width="158" Margin="3" Tag="Overlap" Click="DemoCalendar_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Today's events (Mini)" Width="158" Margin="3" Tag="TodayMini" Click="DemoCalendar_Click" />
                     </WrapPanel>
 
                     <TextBlock Text="Pomodoro States" FontWeight="Bold" Foreground="{DynamicResource SettingsTextPrimary}" Margin="0, 16, 0, 2" />
@@ -989,6 +1015,7 @@
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Break running" Width="158" Margin="3" Tag="BreakRunning" Click="DemoPomodoro_Click" />
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Waiting for focus" Width="158" Margin="3" Tag="AwaitingFocus" Click="DemoPomodoro_Click" />
                         <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Running (Expanded)" Width="158" Margin="3" Tag="RunningExpanded" Click="DemoPomodoro_Click" />
+                        <Button Style="{StaticResource SettingsActionBtnStyle}" Content="Focus mini" Width="158" Margin="3" Tag="MiniFocus" Click="DemoPomodoro_Click" />
                     </WrapPanel>
                 </StackPanel>
 

@@ -41,6 +41,31 @@ public static class TempFileRules
         return cleaned[..(119 - extension.Length)] + "…" + extension;
     }
 
+    public static bool IsTempFile(string path) =>
+        new[] { ".crdownload", ".part", ".opdownload" }.Any(s => path.EndsWith(s, StringComparison.OrdinalIgnoreCase));
+
+    public static string FormatDuration(TimeSpan duration)
+    {
+        int totalSeconds = (int)Math.Floor(duration.TotalSeconds);
+        if (totalSeconds < 1) return "1 sec";
+        if (totalSeconds < 60) return $"{totalSeconds} sec";
+        int totalMinutes = (int)Math.Floor(duration.TotalMinutes);
+        if (totalMinutes < 60) return $"{totalMinutes} min";
+        int hours = (int)Math.Floor(duration.TotalHours);
+        int minutes = totalMinutes % 60;
+        return minutes == 0 ? $"{hours} h" : $"{hours} h {minutes} min";
+    }
+
+    public static string FormatAge(TimeSpan age)
+    {
+        if (age.TotalSeconds < 60) return "Just now";
+        if (age.TotalMinutes < 60) return $"{(int)age.TotalMinutes} min ago";
+        if (age.TotalHours < 2) return "1 hour ago";
+        if (age.TotalHours < 24) return $"{(int)age.TotalHours} hours ago";
+        if (age.TotalDays < 2) return "1 day ago";
+        return $"{(int)age.TotalDays} days ago";
+    }
+
     public static string FormatBytes(double bytes, bool speed = false)
     {
         string[] units = { "B", "KB", "MB", "GB", "TB", "PB" };

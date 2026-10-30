@@ -15,7 +15,7 @@ static class DownloadsTests
     private static TimeSpan S(double seconds) => TimeSpan.FromSeconds(seconds);
     public static void Run()
     {
-        Rules(); Tracker(); Probe(); Module(); RunDispatcher(Watcher);
+        Rules(); Tracker(); Probe(); Module(); RecentMini(); RunDispatcher(Watcher);
         Console.WriteLine("Downloads: temp rules, sanitising, formatting, tracker transitions, probe limits, exclusive-write probing, module lifecycle/privacy/toasts and real folder watcher tests passed.");
     }
     private static void Rules()
@@ -32,12 +32,27 @@ static class DownloadsTests
         Check(TempFileRules.FormatBytes(142L * 1024 * 1024) == "142 MB", "size formatting");
         Check(TempFileRules.FormatBytes(8.3 * 1024 * 1024, true) == "8.3 MB/s", "speed formatting");
         Check(TempFileRules.IsDirectChild(@"C:\Downloads", @"C:\Downloads\file.zip") && !TempFileRules.IsDirectChild(@"C:\Downloads", @"C:\Downloads\..\escape.exe"), "path containment");
+
+        Check(TempFileRules.FormatDuration(S(0.4)) == "1 sec", "duration < 1s");
+        Check(TempFileRules.FormatDuration(S(12)) == "12 sec", "duration 12s");
+        Check(TempFileRules.FormatDuration(S(59)) == "59 sec", "duration 59s");
+        Check(TempFileRules.FormatDuration(S(60)) == "1 min", "duration 60s");
+        Check(TempFileRules.FormatDuration(S(3599)) == "59 min", "duration 3599s");
+        Check(TempFileRules.FormatDuration(S(3600)) == "1 h", "duration 3600s");
+        Check(TempFileRules.FormatDuration(S(3725)) == "1 h 2 min", "duration 3725s");
+
+        Check(TempFileRules.FormatAge(S(59)) == "Just now", "age 59s");
+        Check(TempFileRules.FormatAge(S(60)) == "1 min ago", "age 60s");
+        Check(TempFileRules.FormatAge(S(59 * 60)) == "59 min ago", "age 59 min");
+        Check(TempFileRules.FormatAge(S(60 * 60)) == "1 hour ago", "age 1 hour");
+        Check(TempFileRules.FormatAge(S(23 * 3600)) == "23 hours ago", "age 23 hours");
+        Check(TempFileRules.FormatAge(S(24 * 3600)) == "1 day ago", "age 24 hours");
     }
     private static void Tracker()
     {
         var tracker = new DownloadTracker();
         Check(tracker.NextTick(S(0)) == null, "no idle timer");
-        tracker.Appeared("x.part", 100, S(0), true);
+        tracker.Appeared("x.part", 100, S(0));
         Check(tracker.Snapshot(S(0)).Form == DownloadForm.Hidden, "pending hidden");
         tracker.Sample("x.part", 200, S(1));
         Check(tracker.Snapshot(S(1)).Form == DownloadForm.Active && tracker.ActivityStep == 1, "growth activates after one second");
@@ -54,9 +69,11 @@ static class DownloadsTests
         tracker.Wake("named.zip.part"); tracker.Sample("named.zip.part", 400, S(613));
         Check(tracker.Snapshot(S(613)).Form == DownloadForm.Active && tracker.Snapshot(S(613)).Speed == 0, "resume resets speed window");
         tracker.Renamed("named.zip.part", "named.zip", S(614));
-        Check(tracker.Snapshot(S(614)).Form == DownloadForm.Finished && tracker.DrainCompletions().Single().Id == id, "completion event once");
+        var completedRow = tracker.DrainCompletions().Single();
+        Check(tracker.Snapshot(S(614)).Form == DownloadForm.Finished && completedRow.Id == id, "completion event once");
+        Check(completedRow.Duration == S(614), "duration tracks appearance to completion");
         tracker.SetHeld(true, S(615));
-        Check(tracker.Snapshot(S(630)).Form == DownloadForm.Finished && tracker.NextTick(S(630)) == null, "hover holds without polling");
+        Check(tracker.Snapshot(S(630)).Rows[0].Duration == S(614), "hover does not alter computed duration");
         tracker.SetHeld(false, S(630));
         Check(tracker.Snapshot(S(632)).Form == DownloadForm.Finished && tracker.Snapshot(S(633)).Form == DownloadForm.Hidden, "remaining flash resumes after hover");
         tracker.Clear(); tracker.Appeared("old.crdownload", 99, S(0), true); tracker.Sample("old.crdownload", 99, S(10));
@@ -64,8 +81,11 @@ static class DownloadsTests
         tracker.Removed("old.crdownload", S(11), false); Check(tracker.NextTick(S(11)) == null, "cancellation drops silently");
         tracker.Appeared("tiny.part", 0, S(12)); tracker.Removed("tiny.part", S(12.1), true);
         Check(tracker.Snapshot(S(12.1)).Form == DownloadForm.Finished, "tiny completion skips active");
+        tracker.Appeared("scan.part", 0, S(12.15), fromScan: true);
+        tracker.Renamed("scan.part", "scan.zip", S(12.18));
+        Check(tracker.DrainCompletions().Last().Duration == null, "scan-found download has null duration");
         tracker.Reconcile(Array.Empty<(string, long?)>(), S(12.2), _ => true);
-        Check(tracker.DrainCompletions().Count == 1, "rescan cannot duplicate completion");
+        Check(tracker.DrainCompletions().Count == 0, "rescan cannot duplicate completion");
         tracker.Clear(); tracker.Appeared("early.part", 0, S(0)); tracker.Sample("early.part", 100, S(.5)); tracker.Sample("early.part", 100, S(1));
         Check(tracker.Snapshot(S(1)).Form == DownloadForm.Active, "growth before one second is retained");
         tracker.Clear(); for (int i = 0; i < 200; i++) tracker.Appeared($"{i}.part", 0, S(0));
@@ -123,8 +143,9 @@ static class DownloadsTests
             module.SetHovered(true); Check(module.Presentation.Visibility == CardVisibility.Expanded, "hover expands"); module.SetHovered(false);
             int changed = 0; module.PresentationChanged += (_, _) => changed++;
             settings.UpdateCalendar(c => c.PrivacyMode = true); Check(changed > 0, "shared privacy refresh");
+            Check(module.Presentation.CardColor == DownloadsModule.DownloadingSurface, "white active surface");
             sizes.Remove(temp); sizes[final] = 8192; module.ProcessChange(new(FolderChangeKind.Renamed, final, temp));
-            Check(module.Presentation.CardColor == DownloadsModule.FinishedSurface, "green completion flash");
+            Check(module.Presentation.CardColor == DownloadsModule.FinishedSurface, "chartreuse completion flash");
             now = S(4); module.Evaluate(); Check(toasts.Count == 1 && toasts[0].Body == "A download finished", "private toast after batching window");
             module.HandleToastAction("show", toasts[0].Key); Check(revealed.Single() == final, "opaque toast key resolves valid path");
             module.HandleToastAction("show", "unknown"); Check(opened.Count == 1, "unknown toast key opens folder only");
@@ -142,6 +163,52 @@ static class DownloadsTests
                 "drawer data refreshes after a completion even when the finished flash is disabled");
         }
         finally { module.Stop(); settings.DownloadsEnabled = false; settings.UpdateCalendar(c => c.PrivacyMode = false); }
+    }
+    private static void RecentMini()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "pod-downloads-recent-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var revealed = new System.Collections.Generic.List<string>();
+            var module = new DownloadsModule(new DownloadsServices
+            {
+                ResolveFolder = () => folder,
+                UseSystemEvents = false,
+                UseToastRouting = false,
+                OpenFolder = _ => { },
+                Reveal = revealed.Add,
+                ShowToast = (_, _, _, _, _) => { },
+                RemoveToast = _ => { }
+            });
+            var mini = (RecentDownloadsMini)module.Minis.Single();
+            Check(mini.MiniId == "downloads.recent", "mini id");
+            Check(mini.IsExpandable, "recent downloads mini is expandable");
+            Check(mini.MiniPresentation.Surface == DownloadsModule.FinishedSurface, "chartreuse surface");
+
+            File.WriteAllBytes(Path.Combine(folder, "partial.crdownload"), new byte[100]);
+            File.WriteAllBytes(Path.Combine(folder, "zero.pdf"), Array.Empty<byte>());
+            string f1 = Path.Combine(folder, "doc1.pdf"); File.WriteAllBytes(f1, new byte[1024]);
+            File.SetCreationTimeUtc(f1, DateTime.UtcNow.AddMinutes(-10));
+            string f2 = Path.Combine(folder, "doc2.zip"); File.WriteAllBytes(f2, new byte[2048]);
+            File.SetCreationTimeUtc(f2, DateTime.UtcNow.AddMinutes(-5));
+            string f3 = Path.Combine(folder, "doc3.exe"); File.WriteAllBytes(f3, new byte[4096]);
+            File.SetCreationTimeUtc(f3, DateTime.UtcNow.AddMinutes(-1));
+
+            var items = module.GetRecentDownloads();
+            Check(items.Count == 3, "3 recent items returned");
+            Check(items[0].DisplayName == "doc3.exe" && items[1].DisplayName == "doc2.zip" && items[2].DisplayName == "doc1.pdf", "newest 3 completed files");
+            Check(!items.Any(i => i.DisplayName.Contains("partial") || i.DisplayName.Contains("zero")), "temp and zero-byte files excluded");
+
+            var view = (AgyPet.Controls.RecentDownloadsExpandedView)mini.CreateExpandedView()!;
+            var row = view.Rows.First();
+            row.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(revealed.Single() == f3, "row click calls Reveal, never opens or executes");
+        }
+        finally
+        {
+            RemoveFixture(folder);
+        }
     }
     private static void RunDispatcher(Func<Task> body)
     {
