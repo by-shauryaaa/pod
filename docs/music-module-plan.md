@@ -1,5 +1,7 @@
 # Music module: implementation plan
 
+> **Note (October 2026):** Superseded in part by [standard-mods-plan.md §8](standard-mods-plan.md): the expanded card redesign (Figma spec, play/pause + volume bar + dual-button skip pill), mouse-wheel volume adjustment with unmute on scroll up, filled rounded Material Symbols, contrast enforcement (≥ 7:1), and the Music AOD mini (`music.resume` with Resume and Open app states).
+
 21 October 2026. U0–U5 implemented (notes below). Sources:
 - `main` at `6a4eda4` plus the uncommitted Downloads module in the working tree (the most recent pattern this module follows)
 - [generic-pod-visual-spec.md](generic-pod-visual-spec.md), [downloads-module-plan.md](downloads-module-plan.md), [pomodoro-module-plan.md](pomodoro-module-plan.md)
@@ -141,6 +143,25 @@
 - **Shared working tree:** a parallel session is building the Scrobbler module here. It reuses `MediaSessionSnapshot`, `MediaTrack`, `MediaTimeline` and `GsmtcMediaSource`, so those types should stay stable. U5 didn't change them, and the Scrobbler tests pass in the default suite.
 - **Not checked:** text fit at 125/150 % DPI; light theme for the Music page (only dark was rendered); the module running inside the real app with your config.
 
+**After U5: app pill, output device and app names (21 October 2026)**
+- From the owner's second Expanded L frame:
+  - **Several apps playing:** the expanded card now ends in a full-width outlined pill, ‹ app name ›, 24 high with a 1.5 DIP outline. The chevrons go to the previous or next app (`NowPlayingTracker.CycleSession(now, ±1)`, which wraps round). It replaces the U3 source row (glyph, name, "1 of 2" and a round switch button), and still adds 30 DIP.
+  - **Output device:** a new row after the album row: the `music_cast` glyph (FILL 1) and the device's friendly name, for example "Headphones (Qualcomm(R) Aqstic(TM) Audio)". It adds 22 DIP: 158 with one app, 188 with the pill.
+- **Which device:** `AppAudioVolume.Read` now walks every active output device, not only the default, and takes the one whose sessions include the app's process. So an app sent to another device in Windows' volume mixer is placed correctly. With no matched session, it falls back to the default device. Names come from `PKEY_Device_FriendlyName` and are cached by endpoint ID.
+  - Live: Brave was found on "Speakers (FxSound Audio Enhancer)", the virtual device Windows routes it through.
+- **App names:** `Native/AppDisplayNames.cs` asks the shell for the name in `shell:AppsFolder\<AUMID>`, which is what the Start menu shows; results are cached. The live Start menu maps `F0DC299D809B9700` → "Zen" and `AppleInc.AppleMusicWin_…!App` → "Apple Music". The old heuristic gave "Media" and "App". IDs the shell doesn't know (`Spotify.exe` when Spotify isn't installed) fall back to the heuristic.
+  - `MusicModule.AppName` is still the pure heuristic, because the Scrobbler's Settings page uses it. Music uses `AppTitle`, which goes through `MusicServices.ResolveAppName`.
+- **Volume ring (M-02, changed by the owner):** the ring now shows the **output device's master (system) volume**, which is what the volume keys and the flyout change. App mixer levels sit at 100 almost always.
+  - It reads `IAudioEndpointVolume` on the device the app plays on, or on the default device when no session matches, so the ring no longer disappears just because the app can't be identified.
+  - It is muted when the device is muted or the app's own session is.
+  - It is still display-only: only getters are called.
+  - Live: 20 % on "Speakers (FxSound Audio Enhancer)", where the app level had read 100.
+  - One read now costs about 5 ms, once a second while expanded (it was 2.3 ms).
+- **Checks:**
+  - The default suite has backward cycling, the device read (also with no matched session) and name-lookup guards.
+  - `--ui-music` checks the device row (158), the pill (188, "Spotify"), and the two-source demo with pill and device.
+  - Run in a scratch copy of the tree, because the Screenshots session's `Tests/ScreenshotsUiTests.cs` didn't compile and one of its unit tests was failing at the time. Neither is part of this change.
+
 **Legend**
 - **[V]**: verified in the repo.
 - **[A]**: an assumption to check during implementation.
@@ -224,7 +245,7 @@ Skipped (the new song is just cross-faded in place) when the card is expanded (h
   - **Previous / Next** → `TrySkipPreviousAsync` / `TrySkipNextAsync`
   - **Art in the pill** → same as an empty-area click
   - **Seek bar** drag/click → `TryChangePlaybackPositionAsync` on release; disabled when `IsPlaybackPositionEnabled` is false or the duration is unknown (live streams)
-  - **Volume ring** (the "55") [M-02, M-06]: **display only**. Not a button: it shows the app's volume (or a muted glyph) and a click on it counts as an empty-area click. Hidden if no audio session can be matched to the app (§5.6).
+  - **Volume ring** (the "55") [M-02, M-06]: **display only**. Not a button: it shows the system volume of the device the app plays on (or a muted glyph) and a click on it counts as an empty-area click. Hidden only if no output device can be read (§5.6, changed after U5).
   - **Source switch** (only with two or more sessions, §3.1) → cycle to the next session
 - Buttons are real buttons, so pressing them never starts a pod drag.
 
@@ -350,6 +371,8 @@ Edits: `ModuleRegistry` (register after Downloads), `SettingsService` (`MusicEna
 - Setting "Use album colours" off → always the default.
 
 ### 5.6 `AppAudioVolume` [M-02]
+*Superseded in part after U5:* the ring now shows the matched device's master volume and the card names that device. The process matching below is unchanged, and now picks the device. See "After U5" at the top.
+
 - Default render endpoint (`IMMDeviceEnumerator.GetDefaultAudioEndpoint(eRender, eMultimedia)`) → `IAudioSessionManager2.GetSessionEnumerator` → each `IAudioSessionControl2.GetProcessId` → match to the media app:
   - desktop AUMID that is an exe name (`Spotify.exe`) → match the process image name
   - browsers (`Chrome`, `MSEdge`, `Firefox`…) → match by browser exe; audio comes from a child process, so all matching sessions are read/set together
@@ -480,12 +503,12 @@ The Spotify Web API's `GET /me/player/queue` returns the next track. With a Spot
 | — | Source | Windows GSMTC (what the media flyout shows); no accounts or extensions |
 | — | Width | L = 200, per the frames |
 | M-01 | Next-song circle | Shown at the track change, then slides into the main slot; works for every app |
-| M-02 | The "55" ring | Volume of the playing app (per-app mixer volume) |
+| M-02 | The "55" ring | First the playing app's mixer volume; after U5 the owner changed it to the **output device's system volume**, muted if the device or app is muted |
 | M-03 | Card colour | Light tint from the album art, readable with black; fixed blue fallback |
 | M-04 | Paused | Paused look for 30 s, then hide; return on resume |
 | M-05 | Clicks | Hover expands; a click on any empty area (or the pill art) brings the source app to the front; playback only via the expanded buttons |
-| M-06 | Volume ring | Display only; hidden when no audio session matches the app |
-| M-07 | Multiple sessions | Automatic choice (Windows' current session if playing, else most recently started), plus a badge and a source switch in the expanded card; a manual pick sticks until that session ends |
+| M-06 | Volume ring | Display only; shows the default device's volume when no session matches the app, hidden only when no device can be read |
+| M-07 | Multiple sessions | Automatic choice (Windows' current session if playing, else most recently started), plus a badge and a ‹ app › pill in the expanded card (owner's frame, after U5); a manual pick sticks until that session ends |
 | M-08 | Privacy mode | Ignored; Music always shows everything |
 | M-09 | Registry order | After Downloads |
 | M-10 | Transition timings | 250 ms settle, 300 ms split, 1.0 s hold, 300 ms swap (~1.6 s) |

@@ -50,4 +50,6 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 [UninstallRun]
 ; Revoke Google Calendar access and delete its stored credentials and event cache.
 Filename: "{app}\{#MyAppExeName}"; Parameters: "purge-calendar-data"; Flags: runhidden waituntilterminated; RunOnceId: "PurgeCalendarData"
+; Delete the Last.fm key, secret and session from Credential Manager.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "purge-scrobbler-data"; Flags: runhidden waituntilterminated; RunOnceId: "PurgeScrobblerData"
 Filename: "{app}\{#MyAppExeName}"; Parameters: "uninstall"; Flags: runhidden; RunOnceId: "UninstallHooks"

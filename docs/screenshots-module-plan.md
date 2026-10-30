@@ -1,5 +1,7 @@
 # Screenshots module: implementation plan
 
+> **Superseded by [standard-mods-plan.md](standard-mods-plan.md) §3.1** (Turquoise `#42E9D5` card color, `ScreenshotFrame2` icon, direct click-to-open, drag-and-drop from card, Capture mini and Recent screenshots expandable mini).
+
 21 October 2026. Planning only; no code has been written. Sources:
 - the working tree on `main` at `6a4eda4` (Downloads, Music and Scrobbler uncommitted)
 - [generic-pod-visual-spec.md](generic-pod-visual-spec.md), [downloads-module-plan.md](downloads-module-plan.md) (the folder-watching pattern this module reuses)

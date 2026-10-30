@@ -1,5 +1,7 @@
 # Downloads module: implementation plan
 
+> **Superseded by [standard-mods-plan.md](standard-mods-plan.md) §3.2–3.6** (Medium 150 DIP card, Chartreuse `#CCFF00` finish with duration, `ArrowDownward` and `DownloadDone` icons, no progress ring, drag-and-drop from finished card, and Recent downloads expandable mini).
+
 14 October 2026. Implemented in the working tree (D0–D4 code; validation notes below). Sources:
 - `main` at `6a4eda4` (Pomodoro committed)
 - [generic-pod-visual-spec.md](generic-pod-visual-spec.md), [pomodoro-module-plan.md](pomodoro-module-plan.md) (the pattern this module follows)

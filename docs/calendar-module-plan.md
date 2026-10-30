@@ -1,5 +1,7 @@
 # Calendar module: implementation plan (Google Calendar)
 
+> **Note (28 October 2026):** For the Today's events expandable mini (`calendar.today`) for the Always-on display, see [standard-mods-plan.md §5](standard-mods-plan.md#5-calendar-todays-events-mini-do-this-after-screenshots-and-downloads). The Calendar card itself is unchanged.
+
 13 October 2026. Planning only; no code has been written. Sources: the repository at commit `0c2a295` plus the **uncommitted** generic-layout working-tree changes (App.xaml, PillContentView, PodVisualSpec, MainWindow, ModuleRegistry, README, Tests, installer.iss); [generic-pod-visual-spec.md](generic-pod-visual-spec.md); the request; and its two screenshots. The other calendar documents in `docs/` were deliberately not used.
 
 **Provider scope: Google Calendar only.** There is no Outlook, iCloud or generic-ICS support.
