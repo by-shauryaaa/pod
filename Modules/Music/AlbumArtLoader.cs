@@ -8,11 +8,11 @@ namespace AgyPet.Modules.Music;
 // Square, centre-cropped, frozen album art plus its card tint. Image is null when the session has no usable art.
 public sealed record AlbumArt(BitmapSource? Image, Color? Tint);
 
-// Decodes thumbnails off the UI thread into small squares and keeps the last few in memory (nothing on disk).
+// Decodes thumbnails off the UI thread, keeping their aspect ratio, and keeps the last few in memory (nothing on disk).
 public sealed class AlbumArtLoader
 {
-    // Enough for the 34 DIP pill art at 250 % scaling.
-    public const int PixelSize = 96;
+    // Longest side: the expanded card shows art 184 DIP wide, which is 460 px at 250 % scaling.
+    public const int PixelSize = 512;
     public const int CacheSize = 8;
 
     private sealed record Entry(AlbumArt Art, bool FromThumbnail);
@@ -82,12 +82,12 @@ public sealed class AlbumArtLoader
         {
             var frame = BitmapFrame.Create(stream, BitmapCreateOptions.IgnoreColorProfile | BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
             if (frame.PixelWidth < 1 || frame.PixelHeight < 1) return new AlbumArt(null, null);
-            // Centre square (16:9 video thumbnails lose their sides), scaled down to PixelSize.
-            int side = Math.Min(frame.PixelWidth, frame.PixelHeight);
-            BitmapSource square = new CroppedBitmap(frame, new Int32Rect((frame.PixelWidth - side) / 2, (frame.PixelHeight - side) / 2, side, side));
-            double scale = Math.Min(1.0, (double)PixelSize / side);
-            if (scale < 1.0) square = new TransformedBitmap(square, new ScaleTransform(scale, scale));
-            var converted = new FormatConvertedBitmap(square, PixelFormats.Pbgra32, null, 0);
+            // Whole image, scaled down so its longest side is at most PixelSize (never enlarged). The expanded card fills
+            // its width with it (a 16:9 video thumbnail makes a shorter card); the round art crops to fill.
+            BitmapSource scaled = frame;
+            double scale = Math.Min(1.0, (double)PixelSize / Math.Max(frame.PixelWidth, frame.PixelHeight));
+            if (scale < 1.0) scaled = new TransformedBitmap(frame, new ScaleTransform(scale, scale));
+            var converted = new FormatConvertedBitmap(scaled, PixelFormats.Pbgra32, null, 0);
             int width = converted.PixelWidth, height = converted.PixelHeight, stride = width * 4;
             var pixels = new byte[stride * height];
             converted.CopyPixels(pixels, stride, 0);

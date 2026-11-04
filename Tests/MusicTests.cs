@@ -364,10 +364,10 @@ static class MusicTests
     private static void ArtLoader()
     {
         var art = AlbumArtLoader.Decode(new MemoryStream(Png(640, 360, Color.FromRgb(20, 60, 200), Color.FromRgb(240, 100, 160))));
-        Check(art.Image is { IsFrozen: true, PixelWidth: AlbumArtLoader.PixelSize, PixelHeight: AlbumArtLoader.PixelSize } && art.Tint != null,
-            "16:9 art becomes a frozen 96 px square with a tint");
+        Check(art.Image is { IsFrozen: true, PixelWidth: AlbumArtLoader.PixelSize, PixelHeight: 288 } && art.Tint != null,
+            "16:9 art keeps its aspect, longest side 512, frozen, with a tint");
         var small = AlbumArtLoader.Decode(new MemoryStream(Png(40, 50, Colors.Orange, Colors.Purple)));
-        Check(small.Image?.PixelWidth == 40 && small.Image.PixelHeight == 40, "small art is cropped, never enlarged");
+        Check(small.Image?.PixelWidth == 40 && small.Image.PixelHeight == 50, "small art is kept as is, never enlarged");
         Check(AlbumArtLoader.Decode(new MemoryStream(new byte[] { 1, 2, 3, 4, 5 })).Image == null, "corrupt art gives none");
 
         var loader = new AlbumArtLoader();
@@ -443,33 +443,23 @@ static class MusicTests
 
     private static void VolumeAndMini()
     {
-        // 1. Volume bar maths
-        var bar = new AgyPet.Controls.MusicVolumeBar();
-        bar.Apply(new AgyPet.Native.OutputVolume(0, false));
-        Check(bar.FilledWidth == 0 && bar.RestWidth == 72 && !bar.LabelInFilled, "0%: filled 0, rest 72, label in rest");
-        bar.Apply(new AgyPet.Native.OutputVolume(1, false));
-        Check(bar.FilledWidth == 1 && bar.RestWidth == 70 && !bar.LabelInFilled, "1%: filled 1, rest 70, label in rest");
-        bar.Apply(new AgyPet.Native.OutputVolume(36, false));
-        Check(bar.FilledWidth == 26 && bar.RestWidth == 45 && !bar.LabelInFilled, "36%: filled 26, rest 45, label in rest");
-        bar.Apply(new AgyPet.Native.OutputVolume(50, false));
-        Check(bar.FilledWidth == 36 && bar.RestWidth == 35 && bar.LabelInFilled, "50%: filled 36, rest 35, label in fill");
-        bar.Apply(new AgyPet.Native.OutputVolume(64, false));
-        Check(bar.FilledWidth == 45 && bar.RestWidth == 26 && bar.LabelInFilled, "64%: filled 45, rest 26, label in fill");
-        bar.Apply(new AgyPet.Native.OutputVolume(99, false));
-        Check(bar.FilledWidth == 70 && bar.RestWidth == 1 && bar.LabelInFilled, "99%: filled 70, rest 1, label in fill");
-        bar.Apply(new AgyPet.Native.OutputVolume(100, false));
-        Check(bar.FilledWidth == 72 && bar.RestWidth == 0 && bar.LabelInFilled, "100%: filled 72, rest 0, label in fill");
-
-        bar.Apply(new AgyPet.Native.OutputVolume(64, true));
-        Check(bar.IsMuted && bar.RestWidth == 72, "muted: single rest segment 72 wide");
-        bar.Apply(null);
-        Check(bar.Volume == null && bar.RestWidth == 72, "unknown: single rest segment 72 wide");
+        // 1. Output pill contents
+        var bar = new AgyPet.Controls.MusicOutputPill();
+        bar.Apply(new AgyPet.Native.OutputVolume(64, false), "Speakers");
+        Check(bar.IsVisible || bar.Visibility == Visibility.Visible, "volume and device: shown");
+        Check(bar.PercentText == "64%" && bar.Device == "Speakers" && !bar.IsMuted, "64%: percent and device");
+        bar.Apply(new AgyPet.Native.OutputVolume(0, true), "Speakers");
+        Check(bar.IsMuted && bar.PercentText == "0%", "muted");
+        bar.Apply(null, "Speakers");
+        Check(bar.Visibility == Visibility.Visible && bar.PercentText == "" && bar.Volume == null, "device only: no percent");
+        bar.Apply(null, null);
+        Check(bar.Visibility == Visibility.Collapsed, "nothing known: hidden");
 
         // 2. Wheel interaction
         int requestedDelta = 0;
         bar.VolumeChangeRequested += d => requestedDelta += d;
 
-        var wheelMethod = typeof(AgyPet.Controls.MusicVolumeBar).GetMethod("OnPreviewMouseWheel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var wheelMethod = typeof(AgyPet.Controls.MusicOutputPill).GetMethod("OnPreviewMouseWheel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         void SendWheel(int delta)
         {
             var e = new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, delta)
@@ -479,12 +469,12 @@ static class MusicTests
             wheelMethod.Invoke(bar, new object[] { e });
         }
 
-        bar.Apply(null);
+        bar.Apply(null, null);
         requestedDelta = 0;
         SendWheel(120);
         Check(requestedDelta == 0, "unknown volume ignores wheel");
 
-        bar.Apply(new AgyPet.Native.OutputVolume(50, false));
+        bar.Apply(new AgyPet.Native.OutputVolume(50, false), "Speakers");
         SendWheel(120);
         Check(requestedDelta == 2, "+120 delta requests +2");
 

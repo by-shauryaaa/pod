@@ -19,8 +19,10 @@ namespace AgyPet.Controls;
 // Next – Normal L (the song-change split): the left segment narrows to 157 with a rounded right end, a 3 DIP
 // shell-black gap, and a 40 DIP circle in the new song's colour holding its art; the text column narrows to 107.
 // The swap back slides the new art from that circle into the left ring.
-// Expanded L (§8.3): Top row 184 × 106 (left column 72: play/pause 72×36, volume bar 72×22, skip pill 72×36;
-// art 106×106); seek bar 184 × 12; title 184 × 16; artist, album, device rows 184 × 13; app switcher 184 × 19.
+// Expanded L ("Playing – Multiple Sources – Expanded", 4 Nov 2026): a 184 wide column, padding 8, gap 6. The transport
+// row (184 × 36) comes first so it's nearest the pointer; then the seek bar, title, artist and album rows, the output
+// pill (volume and device; scroll to change the volume), the app pill when several apps play, and the album art last,
+// filling the width at its own aspect ratio (at most square).
 public sealed class MusicCardView : Grid
 {
     public const double TextLeft = 42, TextWidth = 150, CreditGap = 8;
@@ -52,36 +54,34 @@ public sealed class MusicCardView : Grid
     private readonly ScaleTransform _slideScale = new();
     private int _slideToken;
 
-    // Expanded elements (§8.3)
-    private readonly Grid _topRow = new() { Width = 184, Height = 106 };
-    private readonly StackPanel _leftColumn = new() { Width = 72, Height = 106 };
+    // Expanded elements
+    public const double ColumnWidth = 184, TransportHeight = 36, ArtRadius = 12;
+    private static readonly Brush TransparentBlack = Frozen(new SolidColorBrush(Color.FromArgb(41, 0, 0, 0)));
+    private readonly Border _transport;
     private readonly Button _playPause, _previous, _next, _art, _previousSource, _nextSource;
     private readonly Path _playPauseGlyph = Glyph(MaterialSymbols.Pause, Brushes.White, 24);
-    private readonly MusicVolumeBar _volumeBar = new();
-    private readonly Border _skipPill;
     private readonly Border _artContainer;
     private readonly Image _artImage = new() { Stretch = Stretch.UniformToFill };
-    private readonly Path _artPlaceholder = Glyph(MaterialSymbols.MusicNote, Brushes.Black, 24);
     private readonly MusicSeekBar _seek = new() { Margin = new Thickness(0, 6, 0, 0) };
     private readonly TextBlock _expandedTitle = new();
-    private readonly Grid _artistRow, _albumRow, _deviceRow;
+    private readonly Grid _artistRow, _albumRow;
+    private readonly MusicOutputPill _output = new();
     private readonly Border _sourcePill;
-    private readonly TextBlock _artistText = RowText(), _albumText = RowText(), _deviceText = RowText(), _sourceName = RowText();
+    private readonly TextBlock _artistText = RowText(), _albumText = RowText(), _sourceName = RowText();
 
     public ArtRing Ring => _ring;
     public MusicSeekBar Seek => _seek;
-    public MusicVolumeBar VolumeBar => _volumeBar;
-    public bool ShowsVolume => _volumeBar.Visibility == Visibility.Visible;
+    public MusicOutputPill Output => _output;
+    public bool ShowsVolume => _output.Visibility == Visibility.Visible && _output.Volume != null;
     public Button PlayPauseButton => _playPause;
     public Button PreviousButton => _previous;
     public Button NextButton => _next;
     public Button ArtButton => _art;
-    public FrameworkElement TopRow => _topRow;
-    public FrameworkElement LeftColumn => _leftColumn;
+    public FrameworkElement Transport => _transport;
     public FrameworkElement ArtistRow => _artistRow;
     public FrameworkElement AlbumRow => _albumRow;
-    public FrameworkElement DeviceRow => _deviceRow;
     public FrameworkElement SourcePill => _sourcePill;
+    public bool ShowsArt => _art.Visibility == Visibility.Visible;
 
     public string Title => _title.Text;
     public string Artist => _artist.Text;
@@ -96,8 +96,8 @@ public sealed class MusicCardView : Grid
     public double SlideOffset => _slide.X;
     public bool ShowsSourcePill => _sourcePill.Visibility == Visibility.Visible;
     public string SourceName => _sourceName.Text;
-    public bool ShowsDevice => _deviceRow.Visibility == Visibility.Visible;
-    public string DeviceName => _deviceText.Text;
+    public bool ShowsDevice => _output.Visibility == Visibility.Visible && !string.IsNullOrEmpty(_output.Device);
+    public string DeviceName => _output.Device ?? "";
 
     public event Action? PlayPausePressed, PreviousPressed, NextPressed, ArtPressed, PreviousSourcePressed, NextSourcePressed;
     public event Action<double>? SeekCommitted;
@@ -128,81 +128,37 @@ public sealed class MusicCardView : Grid
         _normal.Children.Add(_split);
         _normal.Children.Add(_ring);
 
-        // Expanded (§8.3): padding 8, column, gap 6
+        // Expanded: padding 8, one 184-wide column, gap 6
         _expanded.Margin = new Thickness(8);
-        _expanded.Width = 184;
+        _expanded.Width = ColumnWidth;
 
-        // Top row: 184 × 106, gap 6 between left column (72) and art (106)
-        _topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
-        _topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
-        _topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(106) });
-
-        // Left column: 72 × 106. Play/pause 72×36, volume bar 72×22, skip pill 72×36 (gaps 6)
-        var playBorder = new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(12), Child = _playPauseGlyph };
-        _playPause = PlainButton(playBorder, "Pause");
-        _playPause.Width = 72; _playPause.Height = 36;
-        _playPause.Click += (_, _) => PlayPausePressed?.Invoke();
-
-        _volumeBar.Margin = new Thickness(0, 6, 0, 6);
-        _volumeBar.VolumeChangeRequested += delta => VolumeChangeRequested?.Invoke(delta);
-
-        // Previous / Next pill: 72 × 36, 2px black border, radius 12, transparent inside
-        _previous = PlainButton(Glyph(MaterialSymbols.SkipPrevious, Brushes.Black, 20), "Previous");
-        _previous.Width = 36; _previous.Height = 36;
+        // Transport: 184 × 36, black 16 %, radius 18, padding 0/12, gap 12: fast_rewind 20, a black play pill
+        // (radius 18, white play/pause 24) taking the rest, fast_forward 20.
+        // Icons are 24 × 24 boxes (with Material's padding), centred in the 20-wide columns of the frame.
+        _previous = PlainButton(Glyph(MaterialSymbols.FastRewindRounded, Brushes.Black, 24), "Previous");
+        _previous.Width = 20; _previous.Height = TransportHeight;
         _previous.Click += (_, _) => PreviousPressed?.Invoke();
-
-        _next = PlainButton(Glyph(MaterialSymbols.SkipNext, Brushes.Black, 20), "Next");
-        _next.Width = 36; _next.Height = 36;
+        _next = PlainButton(Glyph(MaterialSymbols.FastForwardRounded, Brushes.Black, 24), "Next");
+        _next.Width = 20; _next.Height = TransportHeight;
         _next.Click += (_, _) => NextPressed?.Invoke();
-
-        var skipGrid = new Grid();
-        skipGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
-        skipGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
-        Grid.SetColumn(_next, 1);
-        skipGrid.Children.Add(_previous); skipGrid.Children.Add(_next);
-
-        _skipPill = new Border
-        {
-            Width = 72,
-            Height = 36,
-            CornerRadius = new CornerRadius(12),
-            BorderBrush = Brushes.Black,
-            BorderThickness = new Thickness(2),
-            Background = Brushes.Transparent,
-            Child = skipGrid
-        };
-
-        _leftColumn.Children.Add(_playPause);
-        _leftColumn.Children.Add(_volumeBar);
-        _leftColumn.Children.Add(_skipPill);
-        _topRow.Children.Add(_leftColumn);
-
-        // Art: 106 × 106, radius 12, clipped to rounded rect
-        var artGrid = new Grid();
-        artGrid.Children.Add(_artPlaceholder);
-        artGrid.Children.Add(_artImage);
-        _artContainer = new Border
-        {
-            Width = 106,
-            Height = 106,
-            CornerRadius = new CornerRadius(12),
-            Clip = new RectangleGeometry(new Rect(0, 0, 106, 106), 12, 12),
-            Child = artGrid
-        };
-        _art = PlainButton(_artContainer, "Open app");
-        _art.Width = 106; _art.Height = 106;
-        _art.Click += (_, _) => ArtPressed?.Invoke();
-        Grid.SetColumn(_art, 2);
-        _topRow.Children.Add(_art);
-
-        _expanded.Children.Add(_topRow);
+        _playPause = PlainButton(new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(TransportHeight / 2), Child = _playPauseGlyph }, "Pause");
+        _playPause.Height = TransportHeight;
+        _playPause.Click += (_, _) => PlayPausePressed?.Invoke();
+        var transportGrid = new Grid();
+        foreach (var width in new[] { new GridLength(20), new GridLength(12), new GridLength(1, GridUnitType.Star), new GridLength(12), new GridLength(20) })
+            transportGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        Grid.SetColumn(_playPause, 2); Grid.SetColumn(_next, 4);
+        transportGrid.Children.Add(_previous); transportGrid.Children.Add(_playPause); transportGrid.Children.Add(_next);
+        _transport = new Border { Width = ColumnWidth, Height = TransportHeight, CornerRadius = new CornerRadius(TransportHeight / 2),
+            Background = TransparentBlack, Padding = new Thickness(12, 0, 12, 0), Child = transportGrid };
+        _expanded.Children.Add(_transport);
 
         // Seek bar (184 × 12)
         _seek.SeekCommitted += fraction => SeekCommitted?.Invoke(fraction);
         _expanded.Children.Add(_seek);
 
-        // Title: Geist 600 12/16, black, 184 wide, CharacterEllipsis
-        _expandedTitle.FontFamily = TryFindResource("Geist") as FontFamily ?? new FontFamily("Segoe UI");
+        // Title: Geist SemiBold 12/16, one line
+        _expandedTitle.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
         _expandedTitle.FontWeight = FontWeights.SemiBold;
         _expandedTitle.FontSize = 12;
         _expandedTitle.LineHeight = 16;
@@ -212,43 +168,42 @@ public sealed class MusicCardView : Grid
         _expandedTitle.Margin = new Thickness(0, 6, 0, 0);
         _expanded.Children.Add(_expandedTitle);
 
-        // Rows: gap 4, 184 × 13, Margin top 6
+        // Artist and album rows: 184 × 13, a 12 glyph, gap 4, Geist Medium 10/13
         _artistRow = IconRow(MaterialSymbols.Artist, _artistText);
         _albumRow = IconRow(MaterialSymbols.Album, _albumText);
-        _deviceRow = IconRow(MaterialSymbols.MusicCast, _deviceText);
         _expanded.Children.Add(_artistRow);
         _expanded.Children.Add(_albumRow);
-        _expanded.Children.Add(_deviceRow);
 
-        // App switcher: 184 × 19, 1px black border, radius 12, Margin top 6
-        _previousSource = PlainButton(Glyph(MaterialSymbols.ChevronLeft, Brushes.Black, 12), "Previous app");
-        _previousSource.Width = 19; _previousSource.Height = 19;
+        // Output pill: volume and device (scroll to change the volume)
+        _output.VolumeChangeRequested += delta => VolumeChangeRequested?.Invoke(delta);
+        _expanded.Children.Add(_output);
+
+        // App pill: 184 × 19, 1 px black outline, radius 12, padding 2/4: arrow_back_ios_new 12, the app name (centred), arrow_forward_ios 12
+        _previousSource = PlainButton(Glyph(MaterialSymbols.ArrowBackIosNew, Brushes.Black, 12), "Previous app");
+        _previousSource.Width = 16;
         _previousSource.Click += (_, _) => PreviousSourcePressed?.Invoke();
-
-        _nextSource = PlainButton(Glyph(MaterialSymbols.ChevronRight, Brushes.Black, 12), "Next app");
-        _nextSource.Width = 19; _nextSource.Height = 19;
+        _nextSource = PlainButton(Glyph(MaterialSymbols.ArrowForwardIos, Brushes.Black, 12), "Next app");
+        _nextSource.Width = 16;
         _nextSource.Click += (_, _) => NextSourcePressed?.Invoke();
-
         var sourceGrid = new Grid();
-        sourceGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(19) });
+        sourceGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         sourceGrid.ColumnDefinitions.Add(new ColumnDefinition());
-        sourceGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(19) });
-        _sourceName.HorizontalAlignment = HorizontalAlignment.Center;
+        sourceGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _sourceName.HorizontalAlignment = HorizontalAlignment.Stretch;
         _sourceName.TextAlignment = TextAlignment.Center;
         Grid.SetColumn(_sourceName, 1); Grid.SetColumn(_nextSource, 2);
         sourceGrid.Children.Add(_previousSource); sourceGrid.Children.Add(_sourceName); sourceGrid.Children.Add(_nextSource);
-
-        _sourcePill = new Border
-        {
-            Width = 184,
-            Height = 19,
-            CornerRadius = new CornerRadius(12),
-            BorderBrush = Brushes.Black,
-            BorderThickness = new Thickness(1),
-            Margin = new Thickness(0, 6, 0, 0),
-            Child = sourceGrid
-        };
+        _sourcePill = new Border { Width = ColumnWidth, Height = 19, CornerRadius = new CornerRadius(12), BorderBrush = Brushes.Black,
+            BorderThickness = new Thickness(1), Padding = new Thickness(0, 0, 0, 0), Margin = new Thickness(0, 6, 0, 0), Child = sourceGrid };
         _expanded.Children.Add(_sourcePill);
+
+        // Album art last: 184 wide at its own aspect ratio (square at most), radius 12. Hidden without art.
+        _artContainer = new Border { CornerRadius = new CornerRadius(ArtRadius), Child = _artImage };
+        _art = PlainButton(_artContainer, "Open app");
+        _art.Width = ColumnWidth;
+        _art.Margin = new Thickness(0, 6, 0, 0);
+        _art.Click += (_, _) => ArtPressed?.Invoke();
+        _expanded.Children.Add(_art);
 
         Children.Add(_normal); Children.Add(_expanded);
     }
@@ -262,21 +217,17 @@ public sealed class MusicCardView : Grid
         return value;
     }
 
-    private static TextBlock RowText() => new()
+    private static TextBlock RowText()
     {
-        FontFamily = new FontFamily("Segoe UI"),
-        FontWeight = FontWeights.Medium,
-        FontSize = 10,
-        LineHeight = 13,
-        Height = 13,
-        Foreground = Brushes.Black,
-        TextTrimming = TextTrimming.CharacterEllipsis,
-        VerticalAlignment = VerticalAlignment.Center
-    };
+        var text = new TextBlock { FontWeight = FontWeights.Medium, FontSize = 10, LineHeight = 13, Height = 13, Foreground = Brushes.Black,
+            TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        text.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
+        return text;
+    }
 
     private static Grid IconRow(Geometry icon, TextBlock text)
     {
-        var row = new Grid { Width = 184, Height = 13, Margin = new Thickness(0, 6, 0, 0) };
+        var row = new Grid { Width = ColumnWidth, Height = 13, Margin = new Thickness(0, 6, 0, 0) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
@@ -288,7 +239,7 @@ public sealed class MusicCardView : Grid
 
     private static Path Glyph(Geometry data, Brush fill, double size) => new()
     {
-        Data = data, Fill = fill, Width = size, Height = size, Stretch = Stretch.Uniform,
+        Data = MaterialSymbols.Framed(data), Fill = fill, Width = size, Height = size, Stretch = Stretch.Uniform,
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false
     };
 
@@ -341,30 +292,24 @@ public sealed class MusicCardView : Grid
         Time = state.Progress == null ? "" : $"{Format(state.Position)} / {Format(state.Duration)}";
 
         // Expanded (§8.3)
-        _playPauseGlyph.Data = paused ? MaterialSymbols.PlayArrow : MaterialSymbols.Pause;
+        _playPauseGlyph.Data = MaterialSymbols.Framed(paused ? MaterialSymbols.PlayArrow : MaterialSymbols.Pause);
         AutomationProperties.SetName(_playPause, paused ? "Play" : "Pause");
         _playPause.IsEnabled = state.Controls.PlayPause;
         _previous.IsEnabled = state.Controls.Previous;
         _next.IsEnabled = state.Controls.Next;
 
         Color surface = currentSurface ?? MusicModule.DefaultSurface;
+        _art.Visibility = art == null ? Visibility.Collapsed : Visibility.Visible;
         if (art != null)
         {
-            _artImage.Source = art;
-            _artImage.Visibility = Visibility.Visible;
-            _artPlaceholder.Visibility = Visibility.Collapsed;
-            _artContainer.Background = Brushes.Transparent;
-        }
-        else
-        {
-            _artImage.Source = null;
-            _artImage.Visibility = Visibility.Collapsed;
-            _artPlaceholder.Visibility = Visibility.Visible;
-            _artContainer.Background = new SolidColorBrush(Shade(surface, 0.85));
+            if (!ReferenceEquals(_artImage.Source, art)) _artImage.Source = art;
+            double height = Math.Round(ColumnWidth * Math.Min(1.0, (double)art.PixelHeight / Math.Max(1, art.PixelWidth)));
+            _art.Height = _artContainer.Height = height;
+            _artContainer.Clip = new RectangleGeometry(new Rect(0, 0, ColumnWidth, height), ArtRadius, ArtRadius);
         }
         AutomationProperties.SetName(_art, "Open " + appName);
 
-        _volumeBar.Apply(volume);
+        _output.Apply(volume, device);
 
         _seek.Apply(state.Progress, state.CanSeek, new SolidColorBrush(surface));
         AutomationProperties.SetName(_seek, state.Progress == null ? "Seek unavailable" : $"Seek, {Spoken(state.Position)} of {Spoken(state.Duration)}");
@@ -373,9 +318,6 @@ public sealed class MusicCardView : Grid
         _artistText.Text = state.Track.Artist.Length > 0 ? state.Track.Artist : appName;
         _albumText.Text = state.Track.Album;
         _albumRow.Visibility = state.Track.Album.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _deviceText.Text = device ?? "";
-        _deviceRow.Visibility = string.IsNullOrEmpty(device) ? Visibility.Collapsed : Visibility.Visible;
-        AutomationProperties.SetName(_deviceRow, device == null ? "" : "Playing on " + device);
 
         _sourcePill.Visibility = state.SessionCount > 1 ? Visibility.Visible : Visibility.Collapsed;
         _sourceName.Text = appName;
@@ -385,11 +327,6 @@ public sealed class MusicCardView : Grid
             (state.Track.Artist.Length > 0 ? " by " + state.Track.Artist : "") +
             (state.Progress != null ? $", {Spoken(state.Position)} of {Spoken(state.Duration)}" : ""));
     }
-
-    private static Color Shade(Color c, double factor) =>
-        Color.FromRgb((byte)Math.Clamp(Math.Round(c.R * factor), 0, 255),
-                      (byte)Math.Clamp(Math.Round(c.G * factor), 0, 255),
-                      (byte)Math.Clamp(Math.Round(c.B * factor), 0, 255));
 
     private void LayoutCredits(string artist, string album, double available)
     {

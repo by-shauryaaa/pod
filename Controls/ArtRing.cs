@@ -15,6 +15,7 @@ public sealed class ArtRing : FrameworkElement
     private static readonly Brush PauseBadge = Frozen(new SolidColorBrush(Color.FromArgb(153, 0, 0, 0)));
     private Geometry? _arc;
     private int _arcDegrees = -1;
+    private ImageBrush? _artBrush;
 
     public BitmapSource? Art { get; private set; }
     public double? Progress { get; private set; }
@@ -33,6 +34,7 @@ public sealed class ArtRing : FrameworkElement
     {
         int degrees = progress is { } p ? (int)Math.Round(Math.Clamp(p, 0, 1) * 360) : -1;
         if (ReferenceEquals(art, Art) && degrees == _arcDegrees && paused == Paused && badge == Badge) return;
+        if (!ReferenceEquals(art, Art)) _artBrush = null;
         Art = art; Progress = progress; Paused = paused;
         if (badge != Badge)
         {
@@ -59,9 +61,9 @@ public sealed class ArtRing : FrameworkElement
         if (Paused) drawing.PushOpacity(0.5);
         if (Art != null)
         {
-            drawing.PushClip(new EllipseGeometry(center, r, r));
-            drawing.DrawImage(Art, new Rect(c - r, c - r, ArtDiameter, ArtDiameter));
-            drawing.Pop();
+            // Art keeps its aspect ratio (video thumbnails are 16:9), so the circle crops it to fill.
+            _artBrush ??= Frozen(new ImageBrush(Art) { Stretch = Stretch.UniformToFill });
+            drawing.DrawEllipse(_artBrush, null, center, r, r);
         }
         else
         {
