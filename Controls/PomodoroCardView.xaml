@@ -4,7 +4,7 @@
              xmlns:controls="clr-namespace:AgyPet.Controls">
 
     <UserControl.Resources>
-        <!-- Black 24 px circle with a white glyph (play or pause). -->
+        <!-- Single 24 px play/pause button (MaterialSymbols PlayCircle / PauseCircle). -->
         <Style x:Key="PlayButtonStyle" TargetType="Button">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -13,18 +13,9 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Grid>
-                            <Ellipse x:Name="Circle" Fill="#1C1B1F" />
+                        <Border Background="Transparent">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Circle" Property="Fill" Value="#3A393D" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Circle" Property="Fill" Value="#000000" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
+                        </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -93,8 +84,9 @@
                 </Grid.ColumnDefinitions>
                 <Button x:Name="PlayButton" Style="{StaticResource PlayButtonStyle}" VerticalAlignment="Center"
                         Click="PlayButton_Click" AutomationProperties.Name="Start focus">
-                    <Path x:Name="PlayGlyph" Width="10" Height="10" Stretch="Uniform" Fill="#FFFFFF"
-                          Data="{x:Static controls:MaterialSymbols.PlayArrow}" />
+                    <Path x:Name="PlayGlyph" Width="{x:Static controls:PodVisualSpec.ModuleIconSize}"
+                          Height="{x:Static controls:PodVisualSpec.ModuleIconSize}" Stretch="Uniform" Fill="#000000"
+                          Data="{x:Static controls:MaterialSymbols.PlayCircle}" />
                 </Button>
                 <StackPanel x:Name="TimeColumn" Grid.Column="2" VerticalAlignment="Center">
                     <StackPanel x:Name="TimeCells" Orientation="Horizontal" HorizontalAlignment="Left" />

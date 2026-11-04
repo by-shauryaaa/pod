@@ -44,6 +44,20 @@ public static class ArtPalette
         return color;
     }
 
+    public static Color EnsureContrast(Color color)
+    {
+        int iterations = 0;
+        while (ContrastWithBlack(color) < MinContrast && iterations < 20)
+        {
+            byte r = (byte)Math.Clamp(Math.Round(color.R + (255 - color.R) * 0.05), 0, 255);
+            byte g = (byte)Math.Clamp(Math.Round(color.G + (255 - color.G) * 0.05), 0, 255);
+            byte b = (byte)Math.Clamp(Math.Round(color.B + (255 - color.B) * 0.05), 0, 255);
+            color = Color.FromRgb(r, g, b);
+            iterations++;
+        }
+        return color;
+    }
+
     public static double ContrastWithBlack(Color color) => (RelativeLuminance(color) + 0.05) / 0.05;
 
     public static double RelativeLuminance(Color color)

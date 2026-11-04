@@ -17,6 +17,9 @@ public sealed class DownloadsServices
 {
     private static readonly Stopwatch Monotonic = Stopwatch.StartNew();
     public Func<TimeSpan> Clock { get; init; } = () => Monotonic.Elapsed;
+    public Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
+    public Func<string, DateTime?> CreatedUtc { get; init; } = path => { try { return File.GetCreationTimeUtc(path); } catch { return null; } };
+    public Func<string, long?> Length { get; init; } = path => { try { return new FileInfo(path).Length; } catch { return null; } };
     public Func<string> ResolveFolder { get; init; } = () => KnownFolders.Downloads;
     public Func<string, long?> ProbeSize { get; init; } = FileSizeProbe.Read;
     public Func<string, bool> FileExists { get; init; } = File.Exists;
@@ -33,12 +36,13 @@ public sealed class DownloadsServices
     public bool UseToastRouting { get; init; } = true;
 }
 
-public enum DownloadsDemoKind { Single, Several, Paused, Finished, FinishedSeveral, Expanded, ExpandedMany, Privacy }
+public enum DownloadsDemoKind { Single, Several, Paused, Finished, FinishedSeveral, Expanded, ExpandedMany, Privacy, RecentMiniCollapsed, RecentMiniExpanded }
 
-public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleLifecycle
+public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleLifecycle, AgyPet.Modules.Minis.IMiniSource
 {
     public const string ModuleId = "downloads";
-    public static readonly Color Surface = Color.FromRgb(237, 237, 237), FinishedSurface = Color.FromRgb(45, 198, 107);
+    public static readonly Color DownloadingSurface = PodVisualSpec.White, FinishedSurface = PodVisualSpec.Chartreuse;
+    public static readonly Color Surface = DownloadingSurface;
     public DownloadsServices Services { get; private set; }
     private readonly DownloadTracker _tracker = new();
     private DownloadSnapshot? _demo;
@@ -58,14 +62,23 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
     private string? _lastSignature;
     private static DownloadsSettings Settings => SettingsService.Instance.Downloads;
 
-    public DownloadsModule(DownloadsServices? services = null) => Services = services ?? new DownloadsServices();
+    private readonly RecentDownloadsMini _recentMini;
+    public IReadOnlyList<AgyPet.Modules.Minis.IMiniProvider> Minis { get; }
+    public RecentDownloadsMini RecentMini => _recentMini;
+
+    public DownloadsModule(DownloadsServices? services = null)
+    {
+        Services = services ?? new DownloadsServices();
+        _recentMini = new RecentDownloadsMini(this);
+        Minis = new AgyPet.Modules.Minis.IMiniProvider[] { _recentMini };
+    }
     public void UseServices(DownloadsServices services)
     { if (_started) throw new InvalidOperationException("Set services before Start."); Services = services; }
     public string Id => ModuleId;
     public string Name => "Downloads";
     public string Description => "Downloads folder activity and completion";
     public bool HasSettings => true;
-    public NormalPodSize NormalSize => NormalPodSize.Small;
+    public NormalPodSize NormalSize => NormalPodSize.Medium;
     public bool IsEnabled { get => SettingsService.Instance.DownloadsEnabled; set => SettingsService.Instance.DownloadsEnabled = value; }
     public bool IsDemo => _demo != null;
     public bool IsTimerRunning => _timer?.IsEnabled == true;
@@ -75,7 +88,7 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? PresentationChanged;
     public event EventHandler? StatusChanged;
-    private bool Privacy => PodPrivacy.IsOn || _demoPrivacy;
+    private bool Privacy => PodPrivacy.Hides(PodPrivacy.Downloads) || _demoPrivacy;
 
     public void Start()
     {
@@ -105,7 +118,7 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
             PropertyChanged?.Invoke(this, new(nameof(IsEnabled)));
             Evaluate();
         }
-        else if (e.PropertyName == nameof(SettingsService.Calendar))
+        else if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyHides))
         {
             if (Privacy) foreach (string key in _toastKeys) Services.RemoveToast(key);
             Publish(true);
@@ -301,8 +314,45 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
         if (IsDemo || !IsEnabled || action is not ("show" or "open")) return;
         if (_toastPaths.TryGetValue(key, out string? path)) Reveal(path); else OpenFolder();
     }
-    public Geometry LauncherIcon => MaterialSymbols.Download;
-    public Color LauncherColor => Surface;
+    public sealed record RecentDownloadItem(string Path, string DisplayName, long Bytes, DateTime CreatedUtc);
+
+    public IReadOnlyList<RecentDownloadItem> GetRecentDownloads()
+    {
+        if (IsDemo)
+        {
+            var now = Services.UtcNow();
+            return new RecentDownloadItem[]
+            {
+                new("installer.exe", "installer.exe", 78600000, now.AddMinutes(-12)),
+                new("image.jpeg", "image.jpeg", 3400000, now.AddHours(-1)),
+                new("document.pdf", "document.pdf", 12600000, now.AddDays(-1))
+            };
+        }
+        string folder = Folder;
+        if (string.IsNullOrEmpty(folder)) folder = Services.ResolveFolder();
+        if (!Services.FolderExists(folder)) return Array.Empty<RecentDownloadItem>();
+        try
+        {
+            return Services.Enumerate(folder)
+                .Where(p => !TempFileRules.IsTempFile(p) && !Directory.Exists(p) && Services.FileExists(p) && (Services.Length(p) ?? 0) > 0)
+                .Select(p =>
+                {
+                    long bytes = Services.Length(p) ?? 0;
+                    var created = Services.CreatedUtc(p) ?? DateTime.MinValue;
+                    return new RecentDownloadItem(p, Path.GetFileName(p), bytes, created);
+                })
+                .OrderByDescending(p => p.CreatedUtc)
+                .Take(3)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Array.Empty<RecentDownloadItem>();
+        }
+    }
+
+    public Geometry LauncherIcon => MaterialSymbols.ArrowDownward;
+    public Color LauncherColor => FinishedSurface;
     public FrameworkElement CreateAccessView() => new ModuleAccessView { StackActions = true };
     public void ApplyAccessContent(FrameworkElement view, bool expanded)
     {
@@ -316,11 +366,21 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
 
     public void ShowDemo(DownloadsDemoKind kind)
     {
+        if (kind == DownloadsDemoKind.RecentMiniCollapsed)
+        {
+            MainWindow.Instance?.AodView.CollapseExpanded();
+            return;
+        }
+        if (kind == DownloadsDemoKind.RecentMiniExpanded)
+        {
+            MainWindow.Instance?.AodView.Expand(_recentMini);
+            return;
+        }
         int count = kind is DownloadsDemoKind.Several or DownloadsDemoKind.FinishedSeveral ? 3 : kind == DownloadsDemoKind.ExpandedMany ? 6 : 1;
         var state = kind == DownloadsDemoKind.Paused ? DownloadState.Paused : kind is DownloadsDemoKind.Finished or DownloadsDemoKind.FinishedSeveral
             ? DownloadState.Completed : DownloadState.Active;
-        var rows = Enumerable.Range(0, count).Select(i => new DownloadRow("demo-" + i, "", "ubuntu-24.04-desktop-amd64.iso",
-            142 * 1024 * 1024, state == DownloadState.Active ? 8.3 * 1024 * 1024 : 0, state, null, null)).ToArray();
+        var rows = Enumerable.Range(0, count).Select(i => new DownloadRow("demo-" + i, "", "installer.exe",
+            142 * 1024 * 1024, state == DownloadState.Active ? 8.3 * 1024 * 1024 : 0, state, null, state == DownloadState.Completed ? TimeSpan.FromSeconds(12) : null, TimeSpan.Zero, state == DownloadState.Completed ? TimeSpan.FromSeconds(12) : null)).ToArray();
         _demo = new(rows, state == DownloadState.Completed ? DownloadForm.Finished : state == DownloadState.Paused ? DownloadForm.Paused : DownloadForm.Active,
             rows.Sum(r => r.Bytes), rows.Sum(r => r.Speed), 1);
         _demoExpanded = kind is DownloadsDemoKind.Expanded or DownloadsDemoKind.ExpandedMany or DownloadsDemoKind.Privacy;

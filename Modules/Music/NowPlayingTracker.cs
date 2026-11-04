@@ -24,6 +24,8 @@ public sealed record NowPlayingState(
     public bool CanSeek => Controls.Seek && Progress != null && Form is NowPlayingForm.Playing or NowPlayingForm.Paused;
 }
 
+public sealed record SessionInfo(string SessionId, string AppId, MediaTrack Track, string TrackKey, MediaControls Controls, TimeSpan? PausedSince);
+
 // Pure state machine for the Music card (plan §3.1–3.3): session choice, paused grace, position
 // extrapolation and the song-change transition. Monotonic time drives everything; wall time is only
 // used to age the timeline a session reported.
@@ -72,6 +74,12 @@ public sealed class NowPlayingTracker
     public TimeSpan? PausedHide { get; set; } = TimeSpan.FromSeconds(30);
     public bool ShowTransition { get; set; } = true;
     public NowPlayingState State { get; private set; } = NowPlayingState.Hidden;
+    public SessionInfo? LastPaused =>
+        _sessions.Values
+            .Where(s => !_ignored.Contains(s.Snapshot.AppId) && !s.Playing && s.PausedSince != null && !s.Snapshot.Track.IsEmpty)
+            .OrderByDescending(s => s.PausedSince)
+            .Select(s => new SessionInfo(s.Snapshot.SessionId, s.Snapshot.AppId, s.Snapshot.Track, s.Snapshot.TrackKey, s.Snapshot.Controls, s.PausedSince))
+            .FirstOrDefault();
 
     public void SetIgnored(IEnumerable<string> appIds) => _ignored = new(appIds, StringComparer.OrdinalIgnoreCase);
 
@@ -114,13 +122,14 @@ public sealed class NowPlayingTracker
         return Evaluate(now);
     }
 
-    // Moves to the next visible session (by first seen) and keeps it until it stops or hides.
-    public NowPlayingState CycleSession(TimeSpan now)
+    // Moves to the next (step 1) or previous (step -1) visible session, by first seen, and keeps it until it
+    // stops or hides.
+    public NowPlayingState CycleSession(TimeSpan now, int step = 1)
     {
         var visible = Visible(now);
         if (visible.Count < 2) return State;
         int index = visible.FindIndex(s => s.Snapshot.SessionId == _shownId);
-        var next = visible[(index + 1) % visible.Count];
+        var next = visible[((index + step) % visible.Count + visible.Count) % visible.Count];
         _manualId = next.Snapshot.SessionId;
         if (next.PausedSince != null) next.PausedSince = now;
         return Evaluate(now);

@@ -39,7 +39,7 @@ Expanded example height 186 follows its sample content; it is not a minimum heig
 - Actions: **24 high**, radius 12, gap 4. Primary black/white text, padding 10 horizontal/4 vertical. Secondary transparent with inside black stroke 1, padding 9 horizontal/3 vertical; the border adds the remaining inset. Labels Geist SemiBold 10, centred, zero tracking.
 - Paired actions divide the available body equally. On Antigravity L: body 184, buttons **90 × 24** separated by 4. On M: body 134, buttons 65 × 24; on S: body 84, buttons 40 × 24 (modules must choose short labels that fit).
 
-The generic source's sample cyan is approximately #9FEEFF (normalized RGB 0.6233972311, 0.9350685477, 1). This update concerns shared dimensions/style; Antigravity retains its existing semantic state colours and its own icon/content. The `variable_add` glyph and placeholder copy in the generic frame are module slots, not replacements for Antigravity's identity or permission information.
+The generic source's sample cyan is approximately #9FEEFF (normalized RGB 0.6233972311, 0.9350685477, 1). This update concerns shared dimensions/style; Antigravity retains its existing semantic state colours and its own icon/content, presented as an animated multi-color mesh gradient (drifting when Working, still when settled in Approval, Done, Error, Quota, or Ready; see `docs/antigravity-mesh-gradient-plan.md`). The `variable_add` glyph and placeholder copy in the generic frame are module slots, not replacements for Antigravity's identity or permission information.
 
 ## Implementation entry points
 

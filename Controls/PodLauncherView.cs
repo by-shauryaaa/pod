@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -18,6 +21,7 @@ public sealed class PodLauncherView : Border
     private string? _selectedId;
     private FrameworkElement? _accessView;
     private string[] _catalogueIds = Array.Empty<string>();
+    private IPodModuleAccess? _currentAccess;
 
     public event Action<string>? ModuleSelected;
     public bool IsExpanded { get; private set; }
@@ -43,6 +47,13 @@ public sealed class PodLauncherView : Border
         catalogue.Children.Add(_scroll);
         Catalogue = catalogue;
         _accessSurface.Child = _accessScroll;
+        _accessSurface.SizeChanged += (s, e) =>
+        {
+            if (_currentAccess != null && e.NewSize.Width > 0 && e.NewSize.Height > 0)
+            {
+                _accessSurface.Background = SurfaceBrush(_currentAccess, e.NewSize);
+            }
+        };
         _frame.Children.Add(catalogue);
         _frame.Children.Add(_accessSurface);
         Child = _frame;
@@ -51,6 +62,12 @@ public sealed class PodLauncherView : Border
     }
 
     private DockPanel Catalogue { get; }
+
+    // Antigravity paints a still mesh frame; every other module keeps its solid surface.
+    private static Brush SurfaceBrush(IPodModuleAccess? access, Size size) =>
+        access?.LauncherMesh is { } mesh
+            ? MeshGradientSurface.CreateStillBrush(mesh, size)
+            : new SolidColorBrush(access?.LauncherColor ?? Color.FromRgb(237, 237, 237));
 
     private static Button NavButton(string label, string name, Action click)
     {
@@ -81,6 +98,7 @@ public sealed class PodLauncherView : Border
         _selectedId = null;
         _accessView = null;
         _accessScroll.Content = null;
+        _currentAccess = null;
         IsExpanded = false;
         _accessSurface.Visibility = Visibility.Collapsed;
         Catalogue.Visibility = Visibility.Visible;
@@ -96,7 +114,7 @@ public sealed class PodLauncherView : Border
             {
                 var button = (Button)_row.Children[i];
                 var access = modules[i] as IPodModuleAccess;
-                button.Background = new SolidColorBrush(access?.LauncherColor ?? Color.FromRgb(237, 237, 237));
+                button.Background = SurfaceBrush(access, new Size(40, 40));
                 ((System.Windows.Shapes.Path)button.Content).Data = access?.LauncherIcon ?? MaterialSymbols.Today;
             }
             return;
@@ -107,7 +125,7 @@ public sealed class PodLauncherView : Border
         {
             var access = module as IPodModuleAccess;
             var button = new Button { Width = 40, Height = 40, Margin = new Thickness(_row.Children.Count == 0 ? 0 : 3, 0, 0, 0),
-                Background = new SolidColorBrush(access?.LauncherColor ?? Color.FromRgb(237, 237, 237)),
+                Background = SurfaceBrush(access, new Size(40, 40)),
                 ToolTip = module.Name, Cursor = System.Windows.Input.Cursors.Hand };
             var border = new FrameworkElementFactory(typeof(Border));
             border.SetValue(Border.CornerRadiusProperty, PodVisualSpec.CardCorners);
@@ -134,14 +152,16 @@ public sealed class PodLauncherView : Border
         Catalogue.Visibility = Visibility.Collapsed;
         _accessSurface.Visibility = Visibility.Visible;
         Width = Math.Min(PodVisualSpec.GetNormalShellWidth(module.NormalSize), maxWidth);
-        _accessSurface.Background = new SolidColorBrush((module as IPodModuleAccess)?.LauncherColor ?? Color.FromRgb(237, 237, 237));
+        var access = module as IPodModuleAccess;
+        _currentAccess = access;
+        _accessSurface.Background = SurfaceBrush(access, new Size(Width, 40));
         if (_selectedId != module.Id || _accessView == null)
         {
             _selectedId = module.Id;
-            _accessView = (module as IPodModuleAccess)?.CreateAccessView() ?? new ModuleAccessView();
+            _accessView = access?.CreateAccessView() ?? new ModuleAccessView();
             _accessScroll.Content = _accessView;
         }
-        if (module is IPodModuleAccess access) access.ApplyAccessContent(_accessView, expanded);
+        if (access != null) access.ApplyAccessContent(_accessView, expanded);
         else if (_accessView is ModuleAccessView fallback)
             fallback.Apply(MaterialSymbols.Today, module.Name, "Open module settings", module.Description, expanded,
                 ("Settings", () => MainWindow.Instance?.OpenSettingsWindow("modules")));

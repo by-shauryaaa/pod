@@ -26,7 +26,14 @@ public partial class App : Application
 
         // Check for CLI Subcommands. A toast launches the app with -ToastActivated: that's a GUI start.
         bool toastLaunch = args.Length > 0 && args[0].StartsWith("-ToastActivated", StringComparison.OrdinalIgnoreCase);
-        if (args.Length > 0 && args[0].ToLowerInvariant() != "--demo" && !toastLaunch)
+        // Settings → Privacy & data → Erase everything restarts agPod: wait for the old copy to exit first.
+        bool restart = args.Length > 1 && args[0] == "--restart-after";
+        if (restart && int.TryParse(args[1], out int oldPid))
+        {
+            try { using var old = System.Diagnostics.Process.GetProcessById(oldPid); old.WaitForExit(10000); }
+            catch (ArgumentException) { }
+        }
+        if (args.Length > 0 && args[0].ToLowerInvariant() != "--demo" && !toastLaunch && !restart)
         {
             AttachConsole(ATTACH_PARENT_PROCESS);
 
@@ -76,6 +83,16 @@ public partial class App : Application
                 return;
             }
 
+            if (command == "purge-scrobbler-data")
+            {
+                // Uninstall cleanup: delete the Last.fm key, secret and session. Last.fm has no revoke call for desktop sessions.
+                try { AgyPet.Modules.Scrobbler.LastFm.LastFmCredentials.DeleteAll(AgyPet.Security.CredentialManagerStore.Instance); }
+                catch (Exception) { }
+                Console.WriteLine("Last.fm credentials removed. To revoke access completely, use last.fm → Settings → Applications.");
+                Environment.Exit(0);
+                return;
+            }
+
             if (command == "help" || command == "--help" || command == "-h")
             {
                 Console.WriteLine("agPod - Desktop Companion for Google Antigravity");
@@ -85,6 +102,7 @@ public partial class App : Application
                 Console.WriteLine("  agPod.exe uninstall        Unregister global Antigravity hooks");
                 Console.WriteLine("  agPod.exe hook <kind>      Execute hook handler (status|approve|done)");
                 Console.WriteLine("  agPod.exe purge-calendar-data  Remove Google Calendar sign-ins and cached events");
+                Console.WriteLine("  agPod.exe purge-scrobbler-data Remove the stored Last.fm key, secret and session");
                 Environment.Exit(0);
                 return;
             }

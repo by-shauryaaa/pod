@@ -21,7 +21,7 @@ public partial class MainWindow
     private readonly PodLauncherView _launcherView = new() { Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _launcherRevealTimer = new() { Interval = TimeSpan.FromMilliseconds(PodVisualSpec.LauncherRevealDelayMs) };
     private readonly DispatcherTimer _launcherPointerTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
-    private readonly DispatcherTimer _launcherHoverTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
+    private readonly DispatcherTimer _launcherHoverTimer = new() { Interval = TimeSpan.FromMilliseconds(PodVisualSpec.HoverExpandDelayMs) };
     private readonly Stopwatch _launcherOutsideClock = new();
     private readonly Stopwatch _launcherRadiusClock = new();
     private readonly Stopwatch _launcherOpenClock = new();
@@ -126,10 +126,11 @@ public partial class MainWindow
 
     private void LauncherSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(SettingsService.EnableAntigravity) or nameof(SettingsService.CalendarEnabled)
+        if (e.PropertyName is nameof(SettingsService.EnableAntigravity) or nameof(SettingsService.CalendarActive)
             or nameof(SettingsService.Calendar) or nameof(SettingsService.PomodoroEnabled)
             or nameof(SettingsService.Pomodoro) or nameof(SettingsService.DownloadsEnabled)
-            or nameof(SettingsService.Downloads)) DispatchLauncherRefresh();
+            or nameof(SettingsService.Downloads) or nameof(SettingsService.ScreenshotsEnabled)
+            or nameof(SettingsService.Screenshots)) DispatchLauncherRefresh();
     }
 
     private void LauncherPresentationChanged(object? sender, EventArgs e) => DispatchLauncherRefresh();
@@ -208,7 +209,7 @@ public partial class MainWindow
             _launcherView.ShowModule(selected, _launcherAccessExpanded, maxWidth, Math.Max(46, _workArea.Height - 24));
         else _launcherView.ShowCatalogue(_launcher.EnabledModules, maxWidth);
         _launcherView.Visibility = Visibility.Visible;
-        if (animate)
+        if (animate && PodMotion.Morphs)
             _launcherView.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(PodCardHost.MorphDurationMs))
                 { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         _launcherView.Measure(new Size(maxWidth, double.PositiveInfinity));
@@ -237,7 +238,7 @@ public partial class MainWindow
     {
         double target = _launcher.IsOpen ? _launcherTargetWidth : notificationWidth;
         if (!_launcherMorphClock.IsRunning) return target;
-        double p = Math.Clamp(_launcherMorphClock.Elapsed.TotalMilliseconds / PodCardHost.MorphDurationMs, 0, 1);
+        double p = PodMotion.Morphs ? Math.Clamp(_launcherMorphClock.Elapsed.TotalMilliseconds / PodCardHost.MorphDurationMs, 0, 1) : 1;
         double t = 1 - Math.Pow(1 - p, 3);
         _launcherHeight = _launcherStartHeight + (_launcherTargetHeight - _launcherStartHeight) * t;
         if (p >= 1) _launcherMorphClock.Stop();
@@ -257,7 +258,7 @@ public partial class MainWindow
     private PodLauncherCorner CornerAt(Point point)
     {
         if (_launcher.EnabledModules.Count == 0 || _cards.Any(c => c.Applied.HoldsPointerCriticalUi)
-            || ShellBorder.Visibility != Visibility.Visible || !IsInside(ShellBorder, point))
+            || _aodOverCards || ShellBorder.Visibility != Visibility.Visible || !IsInside(ShellBorder, point))
             return PodLauncherCorner.None;
         Point local = TranslatePoint(point, ShellBorder);
         if (local.Y < ShellBorder.ActualHeight - PodVisualSpec.LauncherCornerZone) return PodLauncherCorner.None;
@@ -308,7 +309,7 @@ public partial class MainWindow
     private bool TickLauncherRadius()
     {
         if (!_launcherRadiusClock.IsRunning) return false;
-        double p = Math.Clamp(_launcherRadiusClock.Elapsed.TotalMilliseconds / PodVisualSpec.LauncherRadiusDurationMs, 0, 1);
+        double p = PodMotion.Morphs ? Math.Clamp(_launcherRadiusClock.Elapsed.TotalMilliseconds / PodVisualSpec.LauncherRadiusDurationMs, 0, 1) : 1;
         double t = 1 - Math.Pow(1 - p, 3);
         double Mix(double a, double b) => a + (b - a) * t;
         ShellBorder.CornerRadius = new CornerRadius(Mix(_launcherStartRadius.TopLeft, _launcherTargetRadius.TopLeft),
@@ -374,7 +375,7 @@ public partial class MainWindow
             _launcherAccessHovered = false;
             _launcherHoverTimer.Stop();
         }
-        bool ownedPopup = PillContextMenu.IsOpen || _launcherTooltipOpen || _launcherView.HasTooltipOpen || _settingsWindow?.IsVisible == true
+        bool ownedPopup = (PodHost.ContextMenu?.IsOpen == true) || _launcherTooltipOpen || _launcherView.HasTooltipOpen || _settingsWindow?.IsVisible == true
             || Application.Current.Windows.OfType<Views.EventDetailsWindow>().Any(w => w.IsVisible);
         if (IsPointOnPod(point) || ownedPopup || _launcherCornerPressed)
         {

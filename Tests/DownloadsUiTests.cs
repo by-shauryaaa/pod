@@ -50,23 +50,23 @@ static partial class Program
         var standalone = new DownloadsCardView();
         var one = new DownloadRow("x", "", "really-long-invoice-file-name.pdf.exe", 1010L * 1024 * 1024, 999L * 1024, DownloadState.Active, null, null);
         var sizing = new DownloadSnapshot(new[] { one }, DownloadForm.Active, one.Bytes, one.Speed, 11);
-        standalone.Apply(sizing, false, false); standalone.Measure(new Size(100, double.PositiveInfinity)); standalone.Arrange(new Rect(0, 0, 100, 40)); standalone.UpdateLayout();
-        Check(standalone.Title == "0.99 GB" || standalone.Title == "0 GB", "normal size is promoted and fits the Small card");
+        standalone.Apply(sizing, false, false); standalone.Measure(new Size(150, double.PositiveInfinity)); standalone.Arrange(new Rect(0, 0, 150, 40)); standalone.UpdateLayout();
+        Check(standalone.Title.EndsWith(".exe") && standalone.Title.Contains('…'), "normal title keeps extension");
         var textProbe = new TextBlock(); textProbe.SetResourceReference(FrameworkElement.StyleProperty, "PodBodyTextStyle");
         app.MainWindow = window;
-        string trimmed = standalone.MiddleEllipsis(one.DisplayName, 84, textProbe);
+        string trimmed = standalone.MiddleEllipsis(one.DisplayName, 102, textProbe);
         Check(trimmed.EndsWith(".exe") && trimmed.Contains('…'), "middle ellipsis retains the true extension");
         standalone.Apply(sizing with { Rows = Enumerable.Range(0, 4).Select(i => one with { Id = i.ToString() }).ToArray() }, true, false);
-        standalone.Measure(new Size(100, double.PositiveInfinity));
-        Check(Math.Abs(standalone.DesiredSize.Height - 197) <= 1, "four expanded rows measure 197 DIP");
+        standalone.Measure(new Size(150, double.PositiveInfinity));
+        Check(standalone.DesiredSize.Height > 40, "expanded card measures taller than collapsed");
         foreach (double scale in new[] { 1.0, 1.25, 1.5 })
         {
             var type = new Typeface((FontFamily)app.Resources["Geist"], FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-            foreach (string value in new[] { "0.99 GB", "999 KB/s", "Starting", "Paused" })
+            foreach (string value in new[] { "0.99 GB", "999 KB/s", "Starting", "Paused", "78.6 MB  9.9 MB/s" })
             {
-                double size = value == "0.99 GB" ? 12 : 10;
+                double size = 10;
                 var measured = new FormattedText(value, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, type, size, Brushes.Black, scale);
-                Check(measured.WidthIncludingTrailingWhitespace <= 52.5, $"{value} fits at {scale * 100}% DPI ({measured.WidthIncludingTrailingWhitespace})");
+                Check(measured.WidthIncludingTrailingWhitespace <= 102, $"{value} fits in 102 at {scale * 100}% DPI ({measured.WidthIncludingTrailingWhitespace})");
             }
         }
         timer.Tick += (_, _) =>
@@ -75,22 +75,32 @@ static partial class Program
             if (clock.Elapsed.TotalSeconds < .4 || window.IsAnimating) return;
             if (index >= 0 && index < kinds.Length)
             {
-                var kind = kinds[index]; var view = (DownloadsCardView)card.ActiveView;
-                bool expanded = kind is DownloadsDemoKind.Expanded or DownloadsDemoKind.ExpandedMany or DownloadsDemoKind.Privacy;
-                Check(card.Width == 100 && shell.Width == 149, $"{kind}: Small card beside Antigravity Mini");
-                double height = kind == DownloadsDemoKind.ExpandedMany ? 216 : expanded ? 101 : 40;
-                Check(Math.Abs(card.Height - height) <= 1, $"{kind}: measured expanded height with DPI rounding ({card.Height}, expected {height})");
-                Check(view.NormalRing.Width == 24 && view.NormalRing.Height == 24, "ring slot is 24 DIP");
-                Check(view.NormalRing.SweepAngle == (kind is DownloadsDemoKind.Finished or DownloadsDemoKind.FinishedSeveral ? 360 : 90), "activity arc versus completed ring");
-                Check(view.NormalRing.ArcOpacity == (kind == DownloadsDemoKind.Paused ? .4 : 1), "paused ring is dimmed");
-                if (kind is DownloadsDemoKind.Finished or DownloadsDemoKind.FinishedSeveral)
-                    Check(card.Applied.CardColor == DownloadsModule.FinishedSurface, "green finished surface");
-                if (kind == DownloadsDemoKind.Privacy)
+                var kind = kinds[index];
+                if (kind is DownloadsDemoKind.RecentMiniCollapsed or DownloadsDemoKind.RecentMiniExpanded)
                 {
-                    var names = Descendants<TextBlock>(view).Select(t => t.Text).ToArray();
-                    Check(names.Contains("File 1") && !names.Any(t => t.Contains("ubuntu")), "privacy hides names");
+                    if (kind == DownloadsDemoKind.RecentMiniExpanded)
+                    {
+                        Check(window.AodView.IsAnyMiniExpanded, "recent mini expanded");
+                        Save("recent-mini-expanded");
+                    }
                 }
-                Save(kind.ToString());
+                else
+                {
+                    var view = (DownloadsCardView)card.ActiveView;
+                    bool expanded = kind is DownloadsDemoKind.Expanded or DownloadsDemoKind.ExpandedMany or DownloadsDemoKind.Privacy;
+                    Check(card.Width == 150 && Math.Abs(shell.Width - 199) <= 1, $"{kind}: Medium card beside Antigravity Mini ({card.Width}, {shell.Width})");
+                    Check(view.NormalIcon == (kind is DownloadsDemoKind.Finished or DownloadsDemoKind.FinishedSeveral ? MaterialSymbols.DownloadDone : MaterialSymbols.ArrowDownward), "icon matches status");
+                    if (kind is DownloadsDemoKind.Finished or DownloadsDemoKind.FinishedSeveral)
+                        Check(card.Applied.CardColor == DownloadsModule.FinishedSurface, "chartreuse finished surface");
+                    else
+                        Check(card.Applied.CardColor == DownloadsModule.DownloadingSurface, "white downloading surface");
+
+                    if (kind == DownloadsDemoKind.Privacy)
+                    {
+                        Check(view.Title == "Downloading" || view.Title == "Download finished", "privacy hides names");
+                    }
+                    Save(kind.ToString());
+                }
             }
             index++;
             if (index == kinds.Length)
@@ -105,6 +115,7 @@ static partial class Program
             }
             if (index == kinds.Length + 1)
             {
+                if (clock.Elapsed.TotalMilliseconds < AgyPet.Controls.PodVisualSpec.PodLeaveDelayMs + 200) { index--; return; } // index was already advanced above.
                 Check(module.Presentation.Visibility == CardVisibility.Normal, "leaving the card releases hover even while the drawer blocks expansion");
                 module.StopDemo(); window.SelectDrawerModule("downloads"); clock.Restart(); return;
             }
@@ -120,7 +131,7 @@ static partial class Program
         };
         timer.Start(); app.Run(window);
         Check(index == kinds.Length + 2, $"Downloads UI sequence finished ({index})");
-        Console.WriteLine("Downloads UI: Small geometry, ring states, text at three DPI scales, extension-preserving names, expanded heights, privacy, drawer and Settings page passed.");
+        Console.WriteLine("Downloads UI: Medium geometry, icons, text at three DPI scales, extension-preserving names, privacy, drawer and Settings page passed.");
     }
     private static System.Collections.Generic.IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
     {

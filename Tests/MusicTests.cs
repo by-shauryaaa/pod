@@ -15,8 +15,8 @@ static class MusicTests
     private static void Check(bool value, string message) { if (!value) throw new Exception("Music: " + message); }
     public static void Run()
     {
-        Models(); Positions(); Paused(); Transitions(); Selection(); AppNames(); AppMatching(); Palette(); ArtLoader(); Module(); ModuleControls(); RunDispatcher(ModuleArt);
-        Console.WriteLine("Music: text cleaning, track identity, timeline, tracker (positions, pause grace, transitions, session choice), app matching, palette, album art loader, module and controls tests passed.");
+        Models(); Positions(); Paused(); Transitions(); Selection(); AppNames(); AppMatching(); Palette(); ArtLoader(); Module(); ModuleControls(); RunDispatcher(ModuleArt); VolumeAndMini();
+        Console.WriteLine("Music: text cleaning, track identity, timeline, tracker (positions, pause grace, transitions, session choice), app matching, palette, album art loader, module, controls, volume bar and mini tests passed.");
     }
 
     private static readonly DateTimeOffset W0 = new(2026, 10, 21, 12, 0, 0, TimeSpan.Zero);
@@ -160,8 +160,9 @@ static class MusicTests
         Check(state.SessionId == "s2" && state.SessionCount == 2 && state.SessionIndex == 1, "Windows' current session when it is playing");
         state = tracker.Update(new[] { one, two }, null, S(6), Wall(S(6)));
         Check(state.SessionId == "s2", "else the most recently started");
+        Check(tracker.CycleSession(S(7), -1).SessionId == "s1" && tracker.CycleSession(S(7), -1).SessionId == "s2", "cycling backwards wraps round");
         state = tracker.CycleSession(S(7));
-        Check(state.SessionId == "s1", "cycling picks the next session");
+        Check(state.SessionId == "s1", "cycling picks the next session"); 
         state = tracker.Update(new[] { one, two }, "s2", S(8), Wall(S(8)));
         Check(state.SessionId == "s1", "a manual pick sticks over Windows' choice");
         state = tracker.Update(new[] { one with { State = MediaPlaybackState.Stopped }, two }, "s2", S(9), Wall(S(9)));
@@ -193,7 +194,7 @@ static class MusicTests
         var now = TimeSpan.Zero; var fake = new FakeMediaSource(); var activated = new List<string>();
         var module = new MusicModule(new MusicServices { Clock = () => now, WallClock = () => Wall(now), UseSystemEvents = false,
             CreateSource = _ => Task.FromResult<IMediaSource?>(fake), Activate = (app, _) => activated.Add(app),
-            ResolveAudioApp = (_, _) => null });
+            ResolveAudioApp = (_, _) => null, ReadAudio = _ => AgyPet.Native.AppAudio.None, ResolveAppName = MusicModule.AppName });
         int changes = 0; module.PresentationChanged += (_, _) => changes++;
         module.Start();
         Check(module.Presentation.Visibility == AgyPet.Modules.CardVisibility.Hidden && module.Status == "No media playing", "hidden with no sessions");
@@ -259,6 +260,8 @@ static class MusicTests
 
     private static void AppMatching()
     {
+        Check(AgyPet.Native.AppDisplayNames.Lookup("") == null && AgyPet.Native.AppDisplayNames.Lookup("No.Such.App_0000000000000!App") == null
+            && AgyPet.Native.AppDisplayNames.Lookup(@"..\..\Windows") == null, "unknown or path-like app IDs have no shell name");
         Check(MediaAppMatch.Parse("Spotify.exe") == new MediaAppMatch.AppIdentity("Spotify", null, false), "exe AUMID");
         Check(MediaAppMatch.Parse("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify") == new MediaAppMatch.AppIdentity(null, "SpotifyAB.SpotifyMusic_zpdnekdrzrea0", false), "packaged AUMID");
         Check(MediaAppMatch.Parse("Brave").Exe == "brave" && MediaAppMatch.Parse("MSEdge").Exe == "msedge", "browser AUMIDs map to their exe");
@@ -292,21 +295,21 @@ static class MusicTests
         var settings = AgyPet.Config.SettingsService.Instance;
         settings.UpdateMusic(m => { m.Enabled = true; m.IgnoredApps = new(); });
         var now = TimeSpan.Zero; var fake = new FakeMediaSource();
-        int resolves = 0, reads = 0; AgyPet.Native.AppVolume? volume = new(55, false);
+        int resolves = 0, reads = 0; AgyPet.Native.OutputVolume? volume = new(55, false); string? device = "Speakers (Realtek(R) Audio)";
         var module = new MusicModule(new MusicServices { Clock = () => now, WallClock = () => Wall(now), UseSystemEvents = false,
             CreateSource = _ => Task.FromResult<IMediaSource?>(fake), Activate = (_, _) => { },
-            ResolveAudioApp = (_, _) => { resolves++; return (_, _) => true; }, ReadVolume = _ => { reads++; return volume; } });
+            ResolveAudioApp = (_, _) => { resolves++; return (_, _) => true; }, ReadAudio = _ => { reads++; return new AgyPet.Native.AppAudio(volume, device); }, ResolveAppName = MusicModule.AppName });
         module.Start();
         var song = Snap("s1", "A", position: 50) with { Timeline = new MediaTimeline(S(10), S(210), S(60), W0) };
         fake.Sessions = new[] { song }; fake.CurrentSessionId = "s1"; fake.Raise();
         module.Evaluate();
         Check(reads == 0 && module.Volume == null, "no volume reads while collapsed");
         module.SetHovered(true);
-        Check(reads == 1 && module.Volume == new AgyPet.Native.AppVolume(55, false), "volume read on expanding");
+        Check(reads == 1 && module.Volume == new AgyPet.Native.OutputVolume(55, false) && module.Device == device, "volume and output device read on expanding");
         now = S(1); module.Evaluate(); now = S(2); module.Evaluate();
         Check(reads == 3 && resolves == 1, "volume re-read each tick; app matching cached");
         volume = null; now = S(3); module.Evaluate();
-        Check(module.Volume == null, "an unmatched app has no volume ring");
+        Check(module.Volume == null && module.Device == device, "an unmatched app has no volume ring but still names the device");
         module.SetHovered(false); now = S(4); module.Evaluate();
         Check(reads == 4, "reads stop when collapsed");
 
@@ -361,10 +364,10 @@ static class MusicTests
     private static void ArtLoader()
     {
         var art = AlbumArtLoader.Decode(new MemoryStream(Png(640, 360, Color.FromRgb(20, 60, 200), Color.FromRgb(240, 100, 160))));
-        Check(art.Image is { IsFrozen: true, PixelWidth: AlbumArtLoader.PixelSize, PixelHeight: AlbumArtLoader.PixelSize } && art.Tint != null,
-            "16:9 art becomes a frozen 96 px square with a tint");
+        Check(art.Image is { IsFrozen: true, PixelWidth: AlbumArtLoader.PixelSize, PixelHeight: 288 } && art.Tint != null,
+            "16:9 art keeps its aspect, longest side 512, frozen, with a tint");
         var small = AlbumArtLoader.Decode(new MemoryStream(Png(40, 50, Colors.Orange, Colors.Purple)));
-        Check(small.Image?.PixelWidth == 40 && small.Image.PixelHeight == 40, "small art is cropped, never enlarged");
+        Check(small.Image?.PixelWidth == 40 && small.Image.PixelHeight == 50, "small art is kept as is, never enlarged");
         Check(AlbumArtLoader.Decode(new MemoryStream(new byte[] { 1, 2, 3, 4, 5 })).Image == null, "corrupt art gives none");
 
         var loader = new AlbumArtLoader();
@@ -438,6 +441,168 @@ static class MusicTests
         module.Stop();
     }
 
+    private static void VolumeAndMini()
+    {
+        // 1. Output pill contents
+        var bar = new AgyPet.Controls.MusicOutputPill();
+        bar.Apply(new AgyPet.Native.OutputVolume(64, false), "Speakers");
+        Check(bar.IsVisible || bar.Visibility == Visibility.Visible, "volume and device: shown");
+        Check(bar.PercentText == "64%" && bar.Device == "Speakers" && !bar.IsMuted, "64%: percent and device");
+        bar.Apply(new AgyPet.Native.OutputVolume(0, true), "Speakers");
+        Check(bar.IsMuted && bar.PercentText == "0%", "muted");
+        bar.Apply(null, "Speakers");
+        Check(bar.Visibility == Visibility.Visible && bar.PercentText == "" && bar.Volume == null, "device only: no percent");
+        bar.Apply(null, null);
+        Check(bar.Visibility == Visibility.Collapsed, "nothing known: hidden");
+
+        // 2. Wheel interaction
+        int requestedDelta = 0;
+        bar.VolumeChangeRequested += d => requestedDelta += d;
+
+        var wheelMethod = typeof(AgyPet.Controls.MusicOutputPill).GetMethod("OnPreviewMouseWheel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        void SendWheel(int delta)
+        {
+            var e = new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, delta)
+            {
+                RoutedEvent = UIElement.PreviewMouseWheelEvent
+            };
+            wheelMethod.Invoke(bar, new object[] { e });
+        }
+
+        bar.Apply(null, null);
+        requestedDelta = 0;
+        SendWheel(120);
+        Check(requestedDelta == 0, "unknown volume ignores wheel");
+
+        bar.Apply(new AgyPet.Native.OutputVolume(50, false), "Speakers");
+        SendWheel(120);
+        Check(requestedDelta == 2, "+120 delta requests +2");
+
+        requestedDelta = 0;
+        SendWheel(-360);
+        Check(requestedDelta == -6, "-360 delta requests -6");
+
+        requestedDelta = 0;
+        SendWheel(40); Check(requestedDelta == 0, "first +40 accumulates");
+        SendWheel(40); Check(requestedDelta == 0, "second +40 accumulates");
+        SendWheel(40); Check(requestedDelta == 2, "third +40 triggers +2");
+
+        // 3. Module ChangeVolume
+        var now = TimeSpan.Zero;
+        AgyPet.Config.SettingsService.Instance.MusicEnabled = true;
+        AgyPet.Config.SettingsService.Instance.UpdateMusic(m => { m.Enabled = true; m.IgnoredApps = new(); m.LastAppId = null; });
+        string? lastSetDevice = null;
+        int lastSetPercent = -1;
+        bool lastSetUnmute = false;
+        var fake = new FakeMediaSource();
+        var module = new MusicModule(new MusicServices
+        {
+            Clock = () => now,
+            WallClock = () => Wall(now),
+            UseSystemEvents = false,
+            CreateSource = _ => Task.FromResult<IMediaSource?>(fake),
+            ReadAudio = _ => new AgyPet.Native.AppAudio(new AgyPet.Native.OutputVolume(50, false), "Speakers"),
+            SetDeviceVolume = (dev, pct, unmute) =>
+            {
+                lastSetDevice = dev;
+                lastSetPercent = pct;
+                lastSetUnmute = unmute;
+                return true;
+            }
+        });
+        module.ChangeVolume(2);
+        Check(lastSetDevice == null, "nothing called when volume/device unknown");
+
+        typeof(MusicModule).GetField("_volume", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(module, new AgyPet.Native.OutputVolume(99, false));
+        typeof(MusicModule).GetField("_deviceId", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(module, "endpoint1");
+
+        module.ChangeVolume(4);
+        Check(lastSetPercent == 100 && module.Volume!.Percent == 100, "clamps at 100, optimistic update shows straight away");
+
+        module.ChangeVolume(-150);
+        Check(lastSetPercent == 0 && module.Volume!.Percent == 0, "clamps at 0");
+
+        typeof(MusicModule).GetField("_volume", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(module, new AgyPet.Native.OutputVolume(30, true));
+        module.ChangeVolume(2);
+        Check(lastSetUnmute == true && !module.Volume!.Muted, "scrolling up while muted unmutes");
+
+        typeof(MusicModule).GetField("_volume", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(module, new AgyPet.Native.OutputVolume(30, true));
+        module.ChangeVolume(-2);
+        Check(lastSetUnmute == false && module.Volume!.Muted, "scrolling down while muted stays muted");
+
+        // 4. LastPaused and Mini states
+        var tracker = new NowPlayingTracker();
+        Up(tracker, 0, Snap("s1", "Track 1", MediaPlaybackState.Playing));
+        Check(tracker.LastPaused == null, "playing session is not LastPaused");
+        Up(tracker, 10, Snap("s1", "Track 1", MediaPlaybackState.Paused, reported: 10));
+        Check(tracker.LastPaused?.Track.Title == "Track 1", "paused session is LastPaused");
+        tracker.Tick(S(50));
+        Check(tracker.State.Form == NowPlayingForm.Hidden, "card hidden after grace");
+        Check(tracker.LastPaused?.Track.Title == "Track 1", "LastPaused still finds it after paused-hide");
+
+        // 5. Mini states in MusicMini
+        var mini = module.Minis[0];
+        Check(mini.MiniId == "music.resume", "MiniId is music.resume");
+        Check(mini.MiniName == "Music", "MiniName is Music");
+
+        module.Start();
+        fake.Sessions = new[] { Snap("s1", "Playing Song", MediaPlaybackState.Playing) };
+        fake.CurrentSessionId = "s1";
+        fake.Raise();
+        module.Evaluate();
+        Check(!mini.MiniPresentation.Visible, "mini hidden while playing");
+
+        fake.Sessions = new[] { Snap("s1", "Paused Song", MediaPlaybackState.Paused, reported: 0) };
+        fake.Raise();
+        module.Evaluate();
+        Check(mini.MiniPresentation.Visible && mini.MiniPresentation.Text == "Paused Song", "mini resume shows title");
+        Check(mini.MiniPresentation.Icon == AgyPet.Controls.MaterialSymbols.PlayCircle, "mini resume uses PlayCircle");
+
+        AgyPet.Config.SettingsService.Instance.UpdateMusic(m => m.LastAppId = "Spotify.exe");
+        fake.Sessions = Array.Empty<MediaSessionSnapshot>();
+        fake.Raise();
+        module.Evaluate();
+        Check(mini.MiniPresentation.Visible && mini.MiniPresentation.Text == "Spotify", "mini open app shows app name");
+        Check(mini.MiniPresentation.Icon == AgyPet.Controls.MaterialSymbols.MusicNote, "mini open app uses MusicNote");
+
+        AgyPet.Config.SettingsService.Instance.UpdateMusic(m => m.IgnoredApps = new System.Collections.Generic.List<string> { "Spotify.exe" });
+        module.Evaluate();
+        Check(!mini.MiniPresentation.Visible, "mini hidden when remembered app is ignored");
+        AgyPet.Config.SettingsService.Instance.UpdateMusic(m => { m.LastAppId = null; m.IgnoredApps = new(); });
+        module.Evaluate();
+        Check(!mini.MiniPresentation.Visible, "mini hidden with no remembered app");
+
+        // 6. LastAppId saved once per change, not per tick
+        AgyPet.Config.SettingsService.Instance.Music.LastAppId = null;
+        fake.Sessions = new[] { Snap("s1", "Song A", MediaPlaybackState.Playing, app: "AppOne.exe") };
+        fake.Raise();
+        Check(AgyPet.Config.SettingsService.Instance.Music.LastAppId == "AppOne.exe", "LastAppId set on play");
+        string currentLast = AgyPet.Config.SettingsService.Instance.Music.LastAppId!;
+        fake.Raise(); module.Evaluate();
+        Check(AgyPet.Config.SettingsService.Instance.Music.LastAppId == currentLast, "LastAppId not saved repeatedly on tick");
+
+        // 7. Launch validation
+        Check(!AgyPet.Native.AppLauncher.LaunchApp(""), "empty app rejected");
+        Check(!AgyPet.Native.AppLauncher.LaunchApp("bad;cmd.exe"), "invalid chars rejected");
+        Check(!AgyPet.Native.AppLauncher.LaunchApp("test&calc.exe"), "ampersand rejected");
+        Check(!AgyPet.Native.AppLauncher.LaunchApp("test\"quote"), "quote rejected");
+        Check(!AgyPet.Native.AppLauncher.LaunchApp(@"C:\Windows\calc.exe"), "path separator rejected");
+
+        // 8. Contrast
+        for (int h = 0; h < 360; h += 30)
+        {
+            var surface = ArtPalette.EnsureContrast(ArtPalette.FromHsl(h, 0.9, 0.1));
+            Check(ArtPalette.ContrastWithBlack(surface) >= 7.0, $"dark hue {h} brought to >= 7:1 contrast");
+            var midGrey = ArtPalette.EnsureContrast(Color.FromRgb(50, 50, 50));
+            Check(ArtPalette.ContrastWithBlack(midGrey) >= 7.0, "mid grey brought to >= 7:1 contrast");
+        }
+        module.Stop();
+    }
+
     // The whole module against real sessions (temporary config): prints what the card would show.
     // dotnet run --project Tests -- --music-probe [seconds] --module
     private static void ProbeModule(int seconds)
@@ -453,7 +618,7 @@ static class MusicTests
             string line = $"{p.Visibility} key={p.ContentKey} | {s.Form} \"{s.Track.Title}\"" +
                 (s.NextTrack != null ? $" -> \"{s.NextTrack.Title}\"" : "") +
                 $" {(s.Progress is { } progress ? $"{progress:P0} ({AgyPet.Controls.MusicCardView.Format(s.Position)}/{AgyPet.Controls.MusicCardView.Format(s.Duration)})" : "no arc")}" +
-                $" sessions={s.SessionCount} volume={(module.Volume is { } v ? $"{v.Percent}{(v.Muted ? " muted" : "")}" : "none")} art={(module.ArtFor(s.TrackKey).Image is { } image ? $"{image.PixelWidth}px" : "none")} colour={p.CardColor} status={module.Status}";
+                $" sessions={s.SessionCount} app={(s.AppId.Length > 0 ? module.AppTitle(s.AppId) : "-")} device={module.Device ?? "none"} volume={(module.Volume is { } v ? $"{v.Percent}{(v.Muted ? " muted" : "")}" : "none")} art={(module.ArtFor(s.TrackKey).Image is { } image ? $"{image.PixelWidth}px" : "none")} colour={p.CardColor} status={module.Status}";
             if (line == last) return;
             last = line;
             Console.WriteLine($"[{DateTime.Now.ToString("HH:mm:ss.f", System.Globalization.CultureInfo.InvariantCulture)}] {line}");

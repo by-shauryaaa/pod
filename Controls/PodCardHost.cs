@@ -15,13 +15,15 @@ public sealed class PodCardHost : Border
 {
     public const double MorphDurationMs = 300.0;
 
+    private readonly Grid _root = new();
     private readonly Grid _layers = new();
+    private MeshGradientSurface? _mesh;
     private FrameworkElement _active;
     private FrameworkElement _incoming;
     private readonly Func<bool> _canHover;
     private readonly Func<bool> _canCollapseHover;
-    private readonly DispatcherTimer _hoverExpandTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
-    private readonly DispatcherTimer _hoverCollapseTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    private readonly DispatcherTimer _hoverExpandTimer = new() { Interval = TimeSpan.FromMilliseconds(PodVisualSpec.HoverExpandDelayMs) };
+    private readonly DispatcherTimer _hoverCollapseTimer = new();
     private bool _isHovering;
     private bool _initialized;
 
@@ -36,6 +38,7 @@ public sealed class PodCardHost : Border
     public double TargetWidth => _targetW;
     public double TargetHeight => _targetH;
     public FrameworkElement ActiveView => _active;
+    public MeshGradientSurface? MeshSurface => _mesh;
 
     // Lets the shell hold back a change (for example while another card must stay still).
     public Func<PodCardHost, CardPresentation, bool>? Gate { get; set; }
@@ -65,7 +68,8 @@ public sealed class PodCardHost : Border
         _incoming.IsHitTestVisible = false;
         _layers.Children.Add(_active);
         _layers.Children.Add(_incoming);
-        Child = _layers;
+        _root.Children.Add(_layers);
+        Child = _root;
 
         _hoverExpandTimer.Tick += (s, e) =>
         {
@@ -85,6 +89,16 @@ public sealed class PodCardHost : Border
         };
     }
 
+    private MeshGradientSurface EnsureMesh()
+    {
+        if (_mesh == null)
+        {
+            _mesh = new MeshGradientSurface();
+            _root.Children.Insert(0, _mesh);
+        }
+        return _mesh;
+    }
+
     public double NormalWidth => PodVisualSpec.GetNormalCardWidth(Module.NormalSize);
 
     // Settles the card on the module's current presentation without animating.
@@ -99,6 +113,19 @@ public sealed class PodCardHost : Border
         Height = _targetH;
         Background = new SolidColorBrush(_targetColor);
         Visibility = p.Visibility == CardVisibility.Hidden ? Visibility.Collapsed : Visibility.Visible;
+
+        if (p.Mesh != null)
+        {
+            var mesh = EnsureMesh();
+            mesh.Visibility = Visibility.Visible;
+            mesh.MotionEnabled = p.MeshMotion;
+            mesh.SetPalette(p.Mesh, animate: false);
+        }
+        else if (_mesh != null)
+        {
+            _mesh.Visibility = Visibility.Collapsed;
+        }
+
         Applied = p;
         _initialized = true;
     }
@@ -108,7 +135,10 @@ public sealed class PodCardHost : Border
     {
         if (!_initialized) { Initialize(); return; }
         var p = Module.Presentation;
-        bool stateChanged = p.Visibility != Applied.Visibility || p.ContentKey != Applied.ContentKey || p.CardColor != Applied.CardColor;
+        bool stateChanged = p.Visibility != Applied.Visibility ||
+                            p.ContentKey != Applied.ContentKey ||
+                            p.CardColor != Applied.CardColor ||
+                            p.Mesh != Applied.Mesh;
 
         if (stateChanged)
         {
@@ -123,6 +153,10 @@ public sealed class PodCardHost : Border
         }
 
         HasPendingChange = false;
+        if (_mesh != null && p.MeshMotion != Applied.MeshMotion)
+        {
+            _mesh.MotionEnabled = p.MeshMotion;
+        }
         Module.ApplyContent(_active);
         if (IsMorphing) Module.ApplyContent(_incoming);
         Applied = p;
@@ -152,12 +186,32 @@ public sealed class PodCardHost : Border
         _startW = Width;
         _startH = Height;
         _startColor = (Background as SolidColorBrush)?.Color ?? Colors.Transparent;
-        if (Visibility != Visibility.Visible)
+        bool appearing = Visibility != Visibility.Visible;
+        if (appearing)
         {
             // Appearing cards grow out of the shell from zero width in their own colour.
             _startW = 0;
             _startColor = p.CardColor;
             Visibility = Visibility.Visible;
+        }
+
+        if (p.Mesh != null)
+        {
+            var mesh = EnsureMesh();
+            mesh.Visibility = Visibility.Visible;
+            mesh.MotionEnabled = p.MeshMotion;
+            if (appearing)
+            {
+                mesh.SetPalette(p.Mesh, animate: false);
+            }
+            else if (!hiding)
+            {
+                mesh.SetPalette(p.Mesh, animate: true);
+            }
+        }
+        else if (_mesh != null && !hiding)
+        {
+            _mesh.Visibility = Visibility.Collapsed;
         }
 
         _targetW = PodVisualSpec.GetCardWidth(p.Visibility, Module.NormalSize);
@@ -186,7 +240,7 @@ public sealed class PodCardHost : Border
     public bool Tick()
     {
         if (!IsMorphing) return false;
-        double progress = Math.Clamp(_morphClock.Elapsed.TotalMilliseconds / MorphDurationMs, 0.0, 1.0);
+        double progress = PodMotion.Morphs ? Math.Clamp(_morphClock.Elapsed.TotalMilliseconds / MorphDurationMs, 0.0, 1.0) : 1.0;
         double ease = 1.0 - Math.Pow(1.0 - progress, 3); // Ease-out cubic.
 
         Width = _startW + (_targetW - _startW) * ease;
@@ -227,7 +281,11 @@ public sealed class PodCardHost : Border
         base.OnMouseLeave(e);
         _isHovering = false;
         _hoverExpandTimer.Stop();
-        if (_canCollapseHover()) _hoverCollapseTimer.Start();
+        if (_canCollapseHover())
+        {
+            _hoverCollapseTimer.Interval = TimeSpan.FromMilliseconds(PodVisualSpec.PodLeaveDelayMs);
+            _hoverCollapseTimer.Start();
+        }
     }
 
     public bool IsHovering => _isHovering;

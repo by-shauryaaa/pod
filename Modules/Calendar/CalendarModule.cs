@@ -15,6 +15,7 @@ using System.Windows.Threading;
 using AgyPet.Config;
 using AgyPet.Controls;
 using AgyPet.Modules.Calendar.Google;
+using AgyPet.Modules.Minis;
 using AgyPet.Notifications;
 using AgyPet.Security;
 using AgyPet.Utils;
@@ -66,15 +67,15 @@ public enum CalendarDemoKind
     LongEventMini,
     Birthday,
     Privacy,
-    Overlap
+    Overlap,
+    TodayMini
 }
 
 // The Calendar module: shows the next relevant Google Calendar event as an M-width card.
-public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, IPodModuleAccess
+public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, IPodModuleAccess, IMiniSource
 {
     public const string ModuleId = "calendar";
     public static readonly Color CardSurface = Color.FromRgb(0xED, 0xED, 0xED);
-    private const int PrivacyHotkeyId = 0xCA1;
     private static readonly TimeSpan SyncInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ListRefreshInterval = TimeSpan.FromHours(6);
     private static readonly TimeSpan[] Backoff = { TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15) };
@@ -83,6 +84,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
 
     private CalendarSyncService _sync;
     private CalendarCache _cache;
+    private readonly TodayEventsMini _todayMini;
     private CalendarCacheData _data = new();
     private DispatcherTimer? _timer;
     private bool _started;
@@ -100,17 +102,25 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
     private DateTimeOffset _nextSyncUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastListRefreshUtc = DateTimeOffset.MinValue;
     private int _failures;
-    private string _registeredHotkey = "";
     private string _selectionSignature = "";
     private List<CalendarEvent>? _demoEvents;
     private bool _demoPrivacy;
     private bool _demoWholeDuration;
+    private bool _todayMiniDemo;
+    private DateTimeOffset? _demoNow;
+
+    public IReadOnlyList<IMiniProvider> Minis { get; }
+    public TodayEventsMini TodayMini => _todayMini;
 
     public CalendarModule(CalendarServices? services = null)
     {
         Services = services ?? new CalendarServices();
-        _sync = new CalendarSyncService(Services.Secrets, Services.Http, Services.Now);
+        _sync = new CalendarSyncService(Services.Secrets, Services.Http, () => _demoNow ?? Services.Now());
         _cache = new CalendarCache(Services.CacheDirectory);
+        _todayMini = new TodayEventsMini(this);
+        Minis = new IMiniProvider[] { _todayMini };
+        PresentationChanged += (_, _) => _todayMini.Refresh();
+        StatusChanged += (_, _) => _todayMini.Refresh();
     }
 
     public CalendarServices Services { get; private set; }
@@ -119,7 +129,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
     public void UseServices(CalendarServices services)
     {
         Services = services;
-        _sync = new CalendarSyncService(services.Secrets, services.Http, services.Now);
+        _sync = new CalendarSyncService(services.Secrets, services.Http, () => _demoNow ?? services.Now());
         _cache = new CalendarCache(services.CacheDirectory);
     }
 
@@ -131,7 +141,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
 
     public bool IsEnabled
     {
-        get => SettingsService.Instance.CalendarEnabled;
+        get => SettingsService.Instance.CalendarActive;
         set => SettingsService.Instance.CalendarEnabled = value;
     }
 
@@ -143,7 +153,8 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
     public DateTimeOffset? LastSyncUtc { get; private set; }
     public SyncProblem LastProblem { get; private set; }
     public bool IsSyncing { get; private set; }
-    public bool HotkeyFailed { get; private set; }
+    // The shortcut now belongs to the app; kept for the classic settings window.
+    public bool HotkeyFailed => PrivacyShortcut.HotkeyFailed;
     public bool IsActive => _active;
     public PhaseResult? CurrentResult => _result;
     public bool IsDemo => _demoEvents != null;
@@ -151,7 +162,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
     public string? ClientId => OAuthClientStore.Load(Services.Secrets)?.ClientId;
 
     private static CalendarSettings Settings => SettingsService.Instance.Calendar;
-    private bool Privacy => PodPrivacy.IsOn || _demoPrivacy;
+    private bool Privacy => PodPrivacy.Hides(PodPrivacy.Calendar) || _demoPrivacy;
 
     #region Lifecycle
 
@@ -196,7 +207,6 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
         _data = _cache.Load();
         _selectionSignature = SelectionSignature();
         _nextSyncUtc = Services.Now();
-        RegisterHotkey();
         _timer ??= CreateTimer();
         Evaluate();
     }
@@ -207,8 +217,6 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
         _active = false;
         _timer?.Stop();
         _syncCts?.Cancel();
-        GlobalHotkeys.Unregister(PrivacyHotkeyId);
-        _registeredHotkey = "";
         _hovered = _pinned = false;
         _hoverEvents = Array.Empty<PhaseItem>();
         _autoExpandKey = null;
@@ -225,14 +233,13 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SettingsService.CalendarEnabled))
+        if (e.PropertyName == nameof(SettingsService.CalendarActive))
         {
             if (IsEnabled) Activate(); else Deactivate();
             OnPropertyChanged(nameof(IsEnabled));
         }
-        else if (e.PropertyName == nameof(SettingsService.Calendar) && _active)
+        else if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyHides) && _active)
         {
-            if (Settings.PrivacyHotkey != _registeredHotkey) RegisterHotkey();
             string signature = SelectionSignature();
             if (signature != _selectionSignature)
             {
@@ -380,6 +387,18 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
         return Settings.Calendars.FirstOrDefault(c => c.AccountId == e.AccountId && c.CalendarId == e.CalendarId);
     }
 
+    internal DateTimeOffset CurrentNow => _demoNow ?? Services.Now();
+    internal IReadOnlyList<CalendarEvent> TodayEvents(DateTimeOffset now) => CurrentEvents();
+    internal CalendarSelection? CalendarOfEvent(CalendarEvent e) => CalendarOf(e);
+    internal bool IsPrivacy => Privacy;
+    internal bool IsTodayMiniDemo => _todayMiniDemo;
+    internal bool IsTodayEventsMiniVisible() => IsDemo || (Settings.Accounts.Any(a => a.Status == CalendarAccountStatus.Connected) && Settings.Calendars.Any(c => c.Enabled && c.IsAvailable));
+    public void OpenCalendarDay()
+    {
+        try { Services.OpenUri(new Uri("https://calendar.google.com/calendar/r/day")); }
+        catch { }
+    }
+
     // Toasts follow the event's own Google Calendar notification reminders.
     private void ProcessReminders(DateTimeOffset now, IReadOnlyList<CalendarEvent> events, PhaseResult result)
     {
@@ -477,7 +496,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
             if (primary == null || (!_active && _demoEvents == null)) return CardPresentation.Hidden;
             bool userExpanded = _hovered || _pinned;
             CardVisibility visibility = _result!.Form == CalendarCardForm.Mini
-                ? (userExpanded ? CardVisibility.Expanded : CardVisibility.Mini)
+                ? (userExpanded ? CardVisibility.Expanded : CardVisibility.Compact)
                 : (userExpanded || _autoExpandKey != null ? CardVisibility.Expanded : CardVisibility.Normal);
             return new CardPresentation(visibility, CardSurface,
                 $"{visibility}|{primary.Event.InstanceKey}|{primary.Phase}|{Privacy}");
@@ -497,7 +516,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
         if (view is not CalendarCardView card || _result == null) return;
         var layout = Presentation.Visibility switch
         {
-            CardVisibility.Mini => CardLayout.Mini,
+            CardVisibility.Compact => CardLayout.Mini,
             CardVisibility.Expanded => CardLayout.Expanded,
             _ => CardLayout.Normal
         };
@@ -584,24 +603,6 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
         _statusText = text;
         _statusUntil = Services.Now() + StatusDuration;
         Evaluate();
-    }
-
-    public void TogglePrivacy() => SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = !c.PrivacyMode);
-
-    private void RegisterHotkey()
-    {
-        string gesture = Settings.PrivacyHotkey ?? "";
-        _registeredHotkey = gesture;
-        if (string.IsNullOrWhiteSpace(gesture))
-        {
-            GlobalHotkeys.Unregister(PrivacyHotkeyId);
-            HotkeyFailed = false;
-        }
-        else
-        {
-            HotkeyFailed = !GlobalHotkeys.Register(PrivacyHotkeyId, gesture, () => OnUi(TogglePrivacy));
-        }
-        StatusChanged?.Invoke(this, EventArgs.Empty);
     }
 
     #endregion
@@ -866,6 +867,70 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
             RaisePresentation();
             return;
         }
+        if (kind == CalendarDemoKind.TodayMini)
+        {
+            _todayMiniDemo = true;
+            var zone = Services.Zone();
+            var demoDate = new DateOnly(2026, 10, 28);
+            var offset = zone.GetUtcOffset(demoDate.ToDateTime(new TimeOnly(13, 58)));
+            var baseTime = new DateTimeOffset(2026, 10, 28, 0, 0, 0, offset);
+            _demoNow = new DateTimeOffset(2026, 10, 28, 13, 58, 0, offset);
+
+            MeetingLinkDetector.TryValidate("https://meet.google.com/abc-pqr-xyz", out var meetLink);
+
+            _demoEvents = new List<CalendarEvent>
+            {
+                new CalendarEvent
+                {
+                    InstanceKey = "demo-birthday",
+                    AccountId = "demo",
+                    CalendarId = "birthdays",
+                    Title = "Alicia's Birthday",
+                    IsAllDay = true,
+                    IsBirthday = true,
+                    StartDate = demoDate,
+                    EndDateExclusive = demoDate.AddDays(1),
+                    StartUtc = baseTime.ToUniversalTime(),
+                    EndUtc = baseTime.AddDays(1).ToUniversalTime(),
+                    EventTimeZoneId = zone.Id
+                },
+                new CalendarEvent
+                {
+                    InstanceKey = "demo-lab",
+                    AccountId = "demo",
+                    CalendarId = "classes",
+                    Title = "Database System Lab",
+                    StartUtc = new DateTimeOffset(2026, 10, 28, 9, 10, 0, offset).ToUniversalTime(),
+                    EndUtc = new DateTimeOffset(2026, 10, 28, 10, 50, 0, offset).ToUniversalTime(),
+                    EventTimeZoneId = zone.Id
+                },
+                new CalendarEvent
+                {
+                    InstanceKey = "demo-ml",
+                    AccountId = "demo",
+                    CalendarId = "classes",
+                    Title = "Machine Learning Essentials",
+                    StartUtc = new DateTimeOffset(2026, 10, 28, 11, 40, 0, offset).ToUniversalTime(),
+                    EndUtc = new DateTimeOffset(2026, 10, 28, 12, 30, 0, offset).ToUniversalTime(),
+                    EventTimeZoneId = zone.Id
+                },
+                new CalendarEvent
+                {
+                    InstanceKey = "demo-meeting",
+                    AccountId = "demo",
+                    CalendarId = "work",
+                    Title = "Weekly Review Meeting",
+                    StartUtc = new DateTimeOffset(2026, 10, 28, 14, 0, 0, offset).ToUniversalTime(),
+                    EndUtc = new DateTimeOffset(2026, 10, 28, 14, 30, 0, offset).ToUniversalTime(),
+                    Meeting = meetLink,
+                    EventTimeZoneId = zone.Id
+                }
+            };
+
+            _todayMini.Refresh();
+            RaisePresentation();
+            return;
+        }
         _timer ??= CreateTimer();
         Evaluate();
     }
@@ -876,8 +941,11 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
         _demoEvents = null;
         _demoPrivacy = false;
         _demoWholeDuration = false;
+        _todayMiniDemo = false;
+        _demoNow = null;
         _pinned = false;
         _hoverEvents = Array.Empty<PhaseItem>();
+        _todayMini.Refresh();
         if (_active) Evaluate();
         else
         {
@@ -887,9 +955,13 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
         }
     }
 
-    private static CalendarSelection DemoCalendar(string id) => id == "classes"
-        ? new CalendarSelection { AccountId = "demo", CalendarId = id, Name = "Classes", ColorHex = "#6CECFA", Enabled = true }
-        : new CalendarSelection { AccountId = "demo", CalendarId = id, Name = "Design Club", ColorHex = "#D084E7", Enabled = true };
+    private static CalendarSelection DemoCalendar(string id) => id switch
+    {
+        "classes" => new CalendarSelection { AccountId = "demo", CalendarId = id, Name = "Classes", ColorHex = "#6CECFA", Enabled = true },
+        "birthdays" => new CalendarSelection { AccountId = "demo", CalendarId = id, Name = "Birthdays", ColorHex = "#E5BA2B", Enabled = true },
+        "work" => new CalendarSelection { AccountId = "demo", CalendarId = id, Name = "Work", ColorHex = "#BC77D1", Enabled = true },
+        _ => new CalendarSelection { AccountId = "demo", CalendarId = id, Name = "Design Club", ColorHex = "#D084E7", Enabled = true }
+    };
 
     #endregion
 

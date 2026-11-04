@@ -24,6 +24,7 @@ static partial class Program
             Culture = () => new System.Globalization.CultureInfo("en-US", false), UseSystemEvents = false,
             OpenUri = _ => { }, ShowReminder = (_, _, _, _, _) => { }, RemoveReminder = _ => { }
         });
+        SettingsService.Instance.DeveloperMode = true; // unlocks Calendar
         SettingsService.Instance.CalendarEnabled = true;
         SettingsService.Instance.EnableAntigravity = false;
         var window = CreateQuietPod();

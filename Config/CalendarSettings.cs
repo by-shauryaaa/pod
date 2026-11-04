@@ -10,7 +10,7 @@ public class CalendarSettings
     public bool Enabled { get; set; } = false;
     public bool AutoExpandEnabled { get; set; } = true;
     public int AutoExpandLeadMinutes { get; set; } = 5;
-    public bool ToastsEnabled { get; set; } = true;
+    public bool ToastsEnabled { get; set; } = false;
     public bool ShowAllDay { get; set; } = false;
     // Off: an event shows from its earliest Google reminder (if any), as it starts, and in its
     // last 5 minutes. On: it also stays for its whole duration.

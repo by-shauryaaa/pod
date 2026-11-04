@@ -36,7 +36,7 @@ static partial class Program
                 before = Private();
                 var first = Stopwatch.StartNew(); var v = AgyPet.Native.AppAudioVolume.Read(filter); first.Stop();
                 var repeat = Stopwatch.StartNew(); for (int i = 0; i < 20; i++) AgyPet.Native.AppAudioVolume.Read(filter); repeat.Stop();
-                Console.WriteLine($"Volume read: first {first.Elapsed.TotalMilliseconds:0.0} ms, then {repeat.Elapsed.TotalMilliseconds / 20:0.0} ms each (volume {v?.Percent}); +{Private() - before:0.0} MB private");
+                Console.WriteLine($"Volume read: first {first.Elapsed.TotalMilliseconds:0.0} ms, then {repeat.Elapsed.TotalMilliseconds / 20:0.0} ms each (volume {v.Volume?.Percent}, device {v.Device}); +{Private() - before:0.0} MB private");
             }
             source.Dispose();
             frame.Continue = false;

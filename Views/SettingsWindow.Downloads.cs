@@ -57,11 +57,11 @@ public partial class SettingsWindow
         back.HorizontalAlignment = HorizontalAlignment.Left; back.Margin = new Thickness(0, 0, 0, 12); _downloadsPage.Children.Add(back);
         var heading = DownloadsLabel("Downloads Module", true); heading.FontSize = 20; heading.Margin = new Thickness(0, 0, 0, 4);
         _downloadsPage.Children.Add(heading);
-        var brief = DownloadsLabel("Watches browser temporary files in your Downloads folder. Size so far and speed are estimates; the ring shows activity, not a percentage.");
+        var brief = DownloadsLabel("Watches browser temporary files in your Downloads folder. Size so far and speed are estimates.");
         brief.Margin = new Thickness(0, 0, 0, 16); _downloadsPage.Children.Add(brief);
         _downloadsPage.Children.Add(DownloadsSetting("Enable Downloads", "Show downloading and paused files in the pod", _downloadsEnable,
             () => SettingsService.Instance.DownloadsEnabled = _downloadsEnable.IsChecked == true));
-        _downloadsPage.Children.Add(DownloadsSetting("Show when a download finishes", "A green card for four seconds; click to show the file in Explorer", _downloadsFinished,
+        _downloadsPage.Children.Add(DownloadsSetting("Show when a download finishes", "A chartreuse card for four seconds; click to show the file in Explorer", _downloadsFinished,
             () => SettingsService.Instance.UpdateDownloads(d => d.ShowFinished = _downloadsFinished.IsChecked == true)));
         _downloadsPage.Children.Add(DownloadsSetting("Notify when a download finishes", "Optional Windows notification, off by default", _downloadsToasts,
             () => SettingsService.Instance.UpdateDownloads(d => d.NotificationsEnabled = _downloadsToasts.IsChecked == true)));

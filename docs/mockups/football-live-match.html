@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Football Live Match</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@500;600;700;800&family=Geist+Mono:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page: #B4B4B4; --ink: #1A1A1A; --muted: #3F3F3F; --rule: #9C9C9C;
+    --live: #E60E13; --goal: #2DC66B; --yellow: #FFCC00; --grey: #6B6B6B;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --page: #141414; --ink: #EDEDED; --muted: #9A9A9A; --rule: #2A2A2A; }
+  }
+  :root[data-theme="dark"] { --page: #141414; --ink: #EDEDED; --muted: #9A9A9A; --rule: #2A2A2A; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font-family: Geist, "Segoe UI", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 40px 0 4px; }
+  p.lead, p.note { color: var(--muted); font-size: 13px; margin: 0 0 16px; line-height: 1.5; max-width: 74ch; }
+  .grid { display: flex; flex-wrap: wrap; gap: 28px 40px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.5; max-width: 560px; }
+  figcaption b { color: var(--ink); font-weight: 600; }
+
+  /* Authored at 1x pod pixels, zoomed for viewing. */
+  .px { zoom: 3; } .px.x2 { zoom: 2; }
+  @media (max-width: 640px) { .px { zoom: 1.7; } .px.x2 { zoom: 1.4; } }
+
+  .shell { background: #000; border-radius: 23px; padding: 3px; display: inline-block; }
+  .card { width: 200px; height: 40px; border-radius: 20px; background: #fff; color: #000; overflow: hidden; display: flex; }
+  .mono { font-family: "Geist Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+
+  /* ---- Collapsed: one match ---- */
+  .side { width: 70px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+          background: linear-gradient(180deg, var(--c) 0%, rgba(255,255,255,0) 100%); }
+  .side.home { padding-left: 10px; } .side.away { padding-right: 10px; }
+  .side.solid { background: var(--c); }
+  .tla { font-weight: 800; font-size: 12px; line-height: 15px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 2px; }
+  .rc { width: 4px; height: 6px; border-radius: 1px; background: var(--live); border: .75px solid #000; flex: none; }
+  .yc { width: 4px; height: 6px; border-radius: 1px; background: var(--yellow); border: .75px solid #000; flex: none; }
+  .centre { width: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+  .score { font-family: "Geist Mono", monospace; font-weight: 800; font-size: 14px; line-height: 16px; letter-spacing: -0.04em; }
+  .score.ko { font-size: 12px; }
+  .pill { height: 10px; padding: 0 3px; border-radius: 3px; background: #000; color: #fff; display: inline-flex; align-items: center;
+          font-weight: 700; font-size: 8px; line-height: 10px; letter-spacing: -0.02em; white-space: nowrap; }
+  .pill.ht { background: var(--grey); } .pill.goal { background: var(--goal); color: #000; } .pill.ft { background: #fff; color: #000; box-shadow: inset 0 0 0 1px #000; }
+  .pill.var { background: var(--yellow); color: #000; } .pill.live { background: var(--live); }
+  .pill.ghost { background: rgba(0,0,0,.6); }
+
+  /* ---- Collapsed: two matches ---- */
+  .half { width: 100px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+          background: linear-gradient(180deg, rgba(255,255,255,0) 0%, #fff 100%), linear-gradient(90deg, var(--h) 0%, var(--h) 45%, var(--a) 55%, var(--a) 100%); }
+  .half + .half { border-left: 1px solid rgba(0,0,0,.15); }
+  .half.l { padding-left: 6px; } .half.r { padding-right: 6px; }
+  .mini { font-weight: 800; font-size: 10px; line-height: 13px; letter-spacing: -0.02em; display: flex; gap: 3px; align-items: center; }
+  .mini .mono { font-weight: 800; }
+
+  /* ---- Expanded ---- */
+  .exp { width: 200px; border-radius: 20px; padding: 5px 8px 8px; background: #fff; color: #000; display: flex; flex-direction: column; gap: 6px; }
+  .h1 { font-weight: 700; font-size: 12px; line-height: 16px; letter-spacing: -0.02em; }
+  .meta { display: flex; align-items: center; gap: 4px; font-size: 10px; line-height: 13px; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; }
+  .meta b { font-weight: 700; } .meta span { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  .meta .pill { font-family: "Geist Mono", monospace; }
+  .bar { height: 10px; display: flex; gap: 1px; position: relative; }
+  .bar .fill { background: #000; border-radius: 3px; color: #fff; font-family: "Geist Mono", monospace; font-weight: 700; font-size: 8px;
+               line-height: 10px; padding: 0 3px; letter-spacing: -0.02em; white-space: nowrap; }
+  .bar .rest { flex: 1; background: rgba(0,0,0,.6); border-radius: 3px; }
+  .bar .tick { position: absolute; top: -2px; bottom: -2px; width: 1px; background: #fff; left: 50%; }
+  .sb { display: grid; grid-template-columns: 1fr 44px 1fr; align-items: center; height: 20px; }
+  .sb .team { height: 20px; border-radius: 4px; display: flex; align-items: center; padding: 0 5px; font-weight: 700; font-size: 10px; letter-spacing: -0.02em; gap: 3px; }
+  .sb .team.h { background: linear-gradient(90deg, var(--c), rgba(255,255,255,0)); }
+  .sb .team.a { background: linear-gradient(270deg, var(--c), rgba(255,255,255,0)); justify-content: flex-end; }
+  .sb .score { text-align: center; font-size: 15px; }
+  .box { background: rgba(0,0,0,.10); border-radius: 8px; padding: 4px 6px; display: flex; flex-direction: column; gap: 2px; }
+  .label { font-weight: 700; font-size: 8px; line-height: 10px; letter-spacing: .02em; opacity: .55; text-transform: uppercase; }
+  .ev { height: 13px; display: grid; grid-template-columns: 22px 10px 1fr 26px; align-items: center; column-gap: 4px;
+        font-size: 10px; line-height: 13px; letter-spacing: -0.02em; }
+  .ev .m { font-family: "Geist Mono", monospace; font-weight: 600; text-align: right; }
+  .ev .p { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 3px; align-items: center; }
+  .ev .p i { font-style: normal; font-weight: 500; opacity: .55; font-size: 8px; }
+  .ev .s { font-family: "Geist Mono", monospace; font-weight: 700; text-align: right; }
+  .ev .ico { display: grid; place-items: center; }
+  .ball { width: 8px; height: 8px; border-radius: 4px; background: #fff; border: 1.5px solid #000; position: relative; }
+  .ball::after { content: ""; position: absolute; inset: 1.5px; border-radius: 2px; background: #000; }
+  .ev .ico .rc, .ev .ico .yc { width: 5px; height: 7px; }
+  .teamdot { width: 3px; height: 9px; border-radius: 1px; background: var(--c); display: inline-block; flex: none; }
+  .ml { height: 15px; display: grid; grid-template-columns: 30px 1fr 30px 1fr; align-items: center; column-gap: 4px; font-size: 10px; letter-spacing: -0.02em; }
+  .ml .st { display: flex; } .ml .st .pill { font-family: "Geist Mono", monospace; }
+  .ml .t { font-weight: 700; display: flex; align-items: center; gap: 3px; }
+  .ml .t.r { justify-content: flex-end; } .ml .t.l { justify-content: flex-start; }
+  .ml .sc { font-family: "Geist Mono", monospace; font-weight: 800; text-align: center; }
+  .ml.me { box-shadow: inset 0 0 0 1px #000; border-radius: 4px; margin: 0 -3px; padding: 0 3px; }
+  .btn { height: 24px; border-radius: 12px; border: 1px solid #000; display: grid; place-items: center; font-weight: 600; font-size: 10px; }
+
+  .spec { font-size: 12px; border-collapse: collapse; margin-top: 8px; }
+  .spec td { padding: 5px 16px 5px 0; border-top: 1px solid var(--rule); vertical-align: top; }
+  .spec td:first-child { color: var(--muted); white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Football card: live match</h1>
+  <p class="lead">Built on the F1 card's language: white card, team-colour panels fading to white, ExtraBold codes, a black status pill. Collapsed frames at 3×, expanded at 2×. Followed team: Arsenal. Team colours approximate; dark kits (Chelsea, Barcelona) use a lighter tint so black text stays readable.</p>
+
+  <h2>Collapsed: one match (Large, 200 × 40)</h2>
+  <p class="note">Home panel 70 · score 60 · away panel 70. The score is the biggest thing on the card; the pill under it carries the match clock and the state, just like the lap pill on the F1 card.</p>
+  <div class="grid">
+    <figure>
+      <div class="px"><div class="shell"><div class="card" id="m-live"></div></div></div>
+      <figcaption><b>A · Live, 67th minute.</b> The default.</figcaption>
+    </figure>
+    <figure>
+      <div class="px"><div class="shell"><div class="card" id="m-goal"></div></div></div>
+      <figcaption><b>B · Goal flash (5 s).</b> The scoring side's panel goes solid and the pill turns green. Then back to A.</figcaption>
+    </figure>
+    <figure>
+      <div class="px"><div class="shell"><div class="card" id="m-red"></div></div></div>
+      <figcaption><b>C · Red card.</b> A red pip next to the code, one per sending-off. Stays for the rest of the match.</figcaption>
+    </figure>
+    <figure>
+      <div class="px"><div class="shell"><div class="card" id="m-var"></div></div></div>
+      <figcaption><b>D · VAR check.</b> Yellow pill while a goal is being reviewed (if the source reports it).</figcaption>
+    </figure>
+  </div>
+
+  <h2>Collapsed: match phases</h2>
+  <p class="note">Only the pill changes.</p>
+  <div class="grid">
+    <figure>
+      <div class="px"><div class="shell"><div class="card" id="m-pre"></div></div></div>
+      <figcaption><b>Before kick-off.</b> Kick-off time instead of a score; pill counts down. Shown from 30 min before (the reminder window).</figcaption>
+    </figure>
+    <figure>
+      <div class="px"><div class="shell"><div class="card" id="m-ht"></div></div></div>
+      <figcaption><b>Half time.</b> Grey pill.</figcaption>
+    </figure>
+    <figure>
+      <div class="px"><div class="shell"><div class="card" id="m-st"></div></div></div>
+      <figcaption><b>Stoppage time.</b> <i>90+3'</i> still fits the pill.</figcaption>
+    </figure>
+    <figure>
+      <div class="px"><div class="shell"><div class="card" id="m-ft"></div></div></div>
+      <figcaption><b>Full time.</b> Outlined pill; the card stays for 30 min, then hides.</figcaption>
+    </figure>
+    <figure>
+      <div class="px"><div class="shell"><div class="card" id="m-pen"></div></div></div>
+      <figcaption><b>Penalty shoot-out.</b> Shoot-out score in the pill, match score above.</figcaption>
+    </figure>
+  </div>
+
+  <h2>Collapsed: two matches at once</h2>
+  <p class="note">When two followed teams play at the same time, the card splits into two halves of 100. Each half blends the two kits left to right. A third live match goes into the expanded list.</p>
+  <div class="grid">
+    <figure>
+      <div class="px"><div class="shell"><div class="card" id="m-two"></div></div></div>
+      <figcaption><b>Two live matches.</b> Same pill rules per half.</figcaption>
+    </figure>
+  </div>
+
+  <h2>Expanded (hover)</h2>
+  <p class="note">Same structure as your F1 expanded card: title, LIVE line, progress bar, then detail boxes and one outline button.</p>
+  <div class="grid">
+    <figure>
+      <div class="px x2"><div class="shell"><div class="exp" id="e-match">
+        <div>
+          <div class="h1">Arsenal vs Chelsea</div>
+          <div class="meta"><span class="pill live">LIVE</span><b>Premier League</b><span>Emirates Stadium</span></div>
+        </div>
+        <div class="bar"><div class="fill" style="width:137px">67'</div><div class="rest"></div><div class="tick"></div></div>
+        <div class="sb">
+          <div class="team h" style="--c:#EF0107">Arsenal</div>
+          <div class="score">2–1</div>
+          <div class="team a" style="--c:#4D7CC4"><span class="rc"></span>Chelsea</div>
+        </div>
+        <div class="box">
+          <span class="label">Match events</span>
+          <div class="ev"><span class="m">23'</span><span class="ico"><span class="ball"></span></span><span class="p"><span class="teamdot" style="--c:#EF0107"></span>Saka</span><span class="s">1–0</span></div>
+          <div class="ev"><span class="m">38'</span><span class="ico"><span class="yc"></span></span><span class="p"><span class="teamdot" style="--c:#4D7CC4"></span>Caicedo</span><span class="s"></span></div>
+          <div class="ev"><span class="m">51'</span><span class="ico"><span class="ball"></span></span><span class="p"><span class="teamdot" style="--c:#EF0107"></span>Ødegaard <i>pen</i></span><span class="s">2–0</span></div>
+          <div class="ev"><span class="m">58'</span><span class="ico"><span class="ball"></span></span><span class="p"><span class="teamdot" style="--c:#4D7CC4"></span>Palmer</span><span class="s">2–1</span></div>
+          <div class="ev"><span class="m">63'</span><span class="ico"><span class="rc"></span></span><span class="p"><span class="teamdot" style="--c:#4D7CC4"></span>James</span><span class="s"></span></div>
+        </div>
+        <div class="box">
+          <span class="label">Also live</span>
+          <div class="ml"><span class="st"><span class="pill">34'</span></span><span class="t r">LIV<span class="teamdot" style="--c:#C8102E"></span></span><span class="sc">0–0</span><span class="t l"><span class="teamdot" style="--c:#6CABDD"></span>MCI</span></div>
+          <div class="ml"><span class="st"><span class="pill ht">HT</span></span><span class="t r">RMA<span class="teamdot" style="--c:#FEBE10"></span></span><span class="sc">1–0</span><span class="t l"><span class="teamdot" style="--c:#C9467A"></span>BAR</span></div>
+        </div>
+        <div class="btn">All matches today</div>
+      </div></div></div>
+      <figcaption><b>Hover · followed match (200 × <span data-h="e-match"></span>).</b> Progress bar fills to the minute (67/90) with a tick at half time. Scoreboard row repeats the kits as horizontal gradients. Events list goals (ball), cards and penalties with the score after each goal. "Also live" shows other matches in followed leagues.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="px x2"><div class="shell"><div class="exp" id="e-all">
+        <div>
+          <div class="h1">Today's matches</div>
+          <div class="meta"><span class="pill live">3 LIVE</span><b>Tue 27 Oct</b><span>Followed leagues</span></div>
+        </div>
+        <div class="box">
+          <span class="label">Premier League</span>
+          <div class="ml me"><span class="st"><span class="pill">67'</span></span><span class="t r">ARS<span class="teamdot" style="--c:#EF0107"></span></span><span class="sc">2–1</span><span class="t l"><span class="teamdot" style="--c:#4D7CC4"></span>CHE</span></div>
+          <div class="ml"><span class="st"><span class="pill">34'</span></span><span class="t r">LIV<span class="teamdot" style="--c:#C8102E"></span></span><span class="sc">0–0</span><span class="t l"><span class="teamdot" style="--c:#6CABDD"></span>MCI</span></div>
+          <div class="ml"><span class="st"><span class="pill ft">FT</span></span><span class="t r">TOT<span class="teamdot" style="--c:#8A93B5"></span></span><span class="sc">1–3</span><span class="t l"><span class="teamdot" style="--c:#7A263A"></span>AVL</span></div>
+          <div class="ml"><span class="st"><span class="pill ghost">20:00</span></span><span class="t r">NEW<span class="teamdot" style="--c:#555"></span></span><span class="sc">–</span><span class="t l"><span class="teamdot" style="--c:#DA291C"></span>MUN</span></div>
+        </div>
+        <div class="box">
+          <span class="label">La Liga</span>
+          <div class="ml"><span class="st"><span class="pill ht">HT</span></span><span class="t r">RMA<span class="teamdot" style="--c:#FEBE10"></span></span><span class="sc">1–0</span><span class="t l"><span class="teamdot" style="--c:#C9467A"></span>BAR</span></div>
+          <div class="ml"><span class="st"><span class="pill ghost">21:30</span></span><span class="t r">ATM<span class="teamdot" style="--c:#CB3524"></span></span><span class="sc">–</span><span class="t l"><span class="teamdot" style="--c:#6E9FD6"></span>SEV</span></div>
+        </div>
+        <div class="box">
+          <span class="label">Champions League · tomorrow</span>
+          <div class="ml"><span class="st"><span class="pill ghost">Wed</span></span><span class="t r">ARS<span class="teamdot" style="--c:#EF0107"></span></span><span class="sc">–</span><span class="t l"><span class="teamdot" style="--c:#E2001A"></span>BAY</span></div>
+        </div>
+        <div class="btn">Back to match</div>
+      </div></div></div>
+      <figcaption><b>All matches today (200 × <span data-h="e-all"></span>).</b> Grouped by competition. Followed team's match is outlined. Status pill: black minute, grey HT, outlined FT, faded kick-off time. Clicking a row makes it the main match.</figcaption>
+    </figure>
+  </div>
+
+  <h2>Measurements</h2>
+  <table class="spec">
+    <tr><td>Collapsed</td><td>200 × 40, no card padding. Home 70 (10 left inset) · centre 60 · away 70 (10 right inset), so the codes clear the 20 radius.</td></tr>
+    <tr><td>Side panel</td><td>Team colour → transparent white, top to bottom. Code ExtraBold 12/15. Card pips 4 × 6, 0.75 black border, 2 gap.</td></tr>
+    <tr><td>Centre</td><td>Score Mono ExtraBold 14/16 (kick-off time 12). Pill 10 high, radius 3, Geist Bold 8, padding 0/3, 1 gap.</td></tr>
+    <tr><td>Pill states</td><td>Live minute black · GOAL green #2DC66B · VAR yellow #FFCC00 · HT grey #6B6B6B · FT outlined · kick-off faded black 60 %.</td></tr>
+    <tr><td>Two matches</td><td>Halves of 100 with a 1 px divider; row ExtraBold 10/13 "ARS 2–1 CHE"; same pill.</td></tr>
+    <tr><td>Expanded</td><td>Padding 5/8/8, section gap 6. Progress bar 10 (fill = minute / 90, never narrower than its label). Scoreboard 20. Event rows 13, gap 2. Match rows 15. Boxes black 10 %, radius 8, padding 4/6.</td></tr>
+    <tr><td>Data note</td><td>Score, status and minute are the core. Goal scorers and cards depend on what football-data.org's free tier returns; if they're missing, the events box hides and the card still works.</td></tr>
+  </table>
+</main>
+
+<script>
+  const K = { ARS:"#EF0107", CHE:"#4D7CC4", LIV:"#C8102E", MCI:"#6CABDD", RMA:"#FEBE10", BAR:"#C9467A" };
+
+  function side(code, cls, extra = "", solid = false) {
+    return `<div class="side ${cls}${solid ? " solid" : ""}" style="--c:${K[code]}"><span class="tla">${cls === "away" ? extra : ""}${code}${cls === "home" ? extra : ""}</span></div>`;
+  }
+  function match(id, o) {
+    document.getElementById(id).innerHTML =
+      side(o.h, "home", o.hx || "", o.solid === "h") +
+      `<div class="centre"><span class="score${o.ko ? " ko" : ""}">${o.score}</span><span class="pill ${o.pc || ""}">${o.pill}</span></div>` +
+      side(o.a, "away", o.ax || "", o.solid === "a");
+  }
+  const rc = '<span class="rc"></span>';
+  match("m-live", { h:"ARS", a:"CHE", score:"2–1", pill:"67'" });
+  match("m-goal", { h:"ARS", a:"CHE", score:"2–1", pill:"GOAL", pc:"goal", solid:"h" });
+  match("m-red",  { h:"ARS", a:"CHE", score:"2–1", pill:"63'", ax: rc });
+  match("m-var",  { h:"ARS", a:"CHE", score:"2–1", pill:"VAR", pc:"var" });
+  match("m-pre",  { h:"ARS", a:"CHE", score:"20:00", ko:true, pill:"in 25 min", pc:"ghost" });
+  match("m-ht",   { h:"ARS", a:"CHE", score:"1–0", pill:"HT", pc:"ht" });
+  match("m-st",   { h:"ARS", a:"CHE", score:"2–2", pill:"90+3'" });
+  match("m-ft",   { h:"ARS", a:"CHE", score:"3–1", pill:"FT", pc:"ft" });
+  match("m-pen",  { h:"RMA", a:"BAR", score:"1–1", pill:"PENS 4–3" });
+
+  document.getElementById("m-two").innerHTML =
+    `<div class="half l" style="--h:${K.ARS};--a:${K.CHE}"><span class="mini">ARS <span class="mono">2–1</span> CHE</span><span class="pill">67'</span></div>` +
+    `<div class="half r" style="--h:${K.RMA};--a:${K.BAR}"><span class="mini">RMA <span class="mono">1–0</span> BAR</span><span class="pill ht">HT</span></div>`;
+
+  addEventListener("load", () => document.querySelectorAll("[data-h]").forEach(s =>
+    s.textContent = document.getElementById(s.dataset.h).offsetHeight));
+</script>
+</body>
+</html>

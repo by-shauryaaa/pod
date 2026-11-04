@@ -78,7 +78,8 @@ public sealed class NativeApi : IDisposable
             if ($p.ExecutablePath -notlike '*\Antigravity\resources\bin\language_server.exe') { return }
             if ($p.CommandLine -notmatch '--csrf_token\s+(\S+)') { return }
             $token=$Matches[1].Trim('"')
-            $ports=@(Get-NetTCPConnection -OwningProcess $p.ProcessId -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique)
+            # Loopback listeners. Some Windows builds (26300) report a listener's state as 0 instead of Listen (2).
+            $ports=@(Get-NetTCPConnection -OwningProcess $p.ProcessId -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -in '127.0.0.1','::1' -and $_.RemotePort -eq 0 -and [int]$_.State -in 0,2 } | Select-Object -ExpandProperty LocalPort -Unique)
             $file=Get-Item -LiteralPath $p.ExecutablePath
             [pscustomobject]@{ProcessId=[int]$p.ProcessId; WindowProcessId=[int]$p.ParentProcessId; Token=$token; BinaryId=($file.Length.ToString()+':'+$file.LastWriteTimeUtc.Ticks.ToString()); Ports=$ports}
         })

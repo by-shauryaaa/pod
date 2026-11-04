@@ -15,7 +15,7 @@ public sealed class PodLauncherController
 
     public void Refresh(IEnumerable<IModule> modules)
     {
-        EnabledModules = modules.OfType<IPodCardModule>().Where(m => m.IsEnabled).ToArray();
+        EnabledModules = modules.OfType<IPodCardModule>().Where(m => m.IsEnabled && m is not IPodDrawerHidden).ToArray();
         if (SelectedModule == null) SelectedModuleId = null;
         if (EnabledModules.Count == 0) Close();
     }

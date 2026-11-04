@@ -73,10 +73,13 @@ public partial class SettingsWindow
         _musicStatus.FontSize = 11; _musicStatus.Margin = new Thickness(0, 12, 0, 0);
         _musicStatus.SetResourceReference(TextBlock.ForegroundProperty, "SettingsTextSecondary");
         _musicPage.Children.Add(_musicStatus);
-        var privacy = DownloadsLabel("Song details, album art and the app's volume are read from Windows and stay on this device; nothing is saved. "
+        var privacy = DownloadsLabel("Song details, album art, the output device and its volume are read from Windows and stay on this device; nothing is saved. "
             + "Privacy mode doesn't hide music.");
         privacy.Margin = new Thickness(0, 4, 0, 0); privacy.SetResourceReference(TextBlock.ForegroundProperty, "SettingsTextSecondary");
         _musicPage.Children.Add(privacy);
+        var hints = DownloadsLabel("Scroll over the volume bar in the expanded card to change the volume of the device it plays on. Turn on the Music mini in Settings → AOD.");
+        hints.Margin = new Thickness(0, 4, 0, 0); hints.SetResourceReference(TextBlock.ForegroundProperty, "SettingsTextSecondary");
+        _musicPage.Children.Add(hints);
 
         _musicSettingsHandler = (_, e) =>
         {
@@ -116,7 +119,7 @@ public partial class SettingsWindow
     {
         var ignored = SettingsService.Instance.Music.IgnoredApps;
         var apps = (MusicModule?.SeenApps ?? Array.Empty<string>()).Concat(ignored).Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(a => Modules.Music.MusicModule.AppName(a), StringComparer.OrdinalIgnoreCase).ToList();
+            .OrderBy(AppTitle, StringComparer.OrdinalIgnoreCase).ToList();
         _musicApps.Children.Clear();
         if (apps.Count == 0)
         {
@@ -126,7 +129,7 @@ public partial class SettingsWindow
         }
         foreach (string app in apps)
         {
-            string name = Modules.Music.MusicModule.AppName(app);
+            string name = AppTitle(app);
             var toggle = new CheckBox { IsChecked = !ignored.Contains(app, StringComparer.OrdinalIgnoreCase) };
             _musicApps.Children.Add(DownloadsSetting(name == "Media" ? "Unnamed app" : name, "App ID: " + app, toggle, () =>
             {
@@ -141,6 +144,8 @@ public partial class SettingsWindow
         var module = MusicModule;
         _musicStatus.Text = module == null ? "Unavailable" : module.IsDemo ? "Showing a demo state" : module.Status;
     }
+
+    private static string AppTitle(string appId) => MusicModule?.AppTitle(appId) ?? Modules.Music.MusicModule.AppName(appId);
 
     private void DisposeMusicPage()
     {

@@ -3,7 +3,7 @@ namespace AgyPet.Modules.Downloads;
 public enum DownloadState { Pending, Active, Paused, Dormant, Completed }
 public enum DownloadForm { Hidden, Active, Paused, Finished }
 public sealed record DownloadRow(string Id, string TempPath, string DisplayName, long Bytes, double Speed,
-    DownloadState State, string? FinalPath, TimeSpan? CompletedAt);
+    DownloadState State, string? FinalPath, TimeSpan? CompletedAt, TimeSpan FirstSeen = default, TimeSpan? Duration = null);
 public sealed record DownloadSnapshot(IReadOnlyList<DownloadRow> Rows, DownloadForm Form, long Bytes, double Speed, int ActivityStep)
 {
     public int LiveCount => Rows.Count(r => r.State != DownloadState.Completed);
@@ -19,8 +19,9 @@ public sealed class DownloadTracker
         public string Id = Guid.NewGuid().ToString("N");
         public TempFileInfo Info = null!;
         public long Bytes;
-        public TimeSpan FirstSeen, LastGrowth, LastProbe;
-        public TimeSpan? CompletedAt;
+        public TimeSpan FirstSeen, LastGrowth, LastProbe, StartedAt;
+        public bool FromScan;
+        public TimeSpan? CompletedAt, Duration;
         public DownloadState State;
         public bool HasGrowth;
         public readonly Queue<(TimeSpan Time, long Bytes)> Samples = new();
@@ -36,7 +37,7 @@ public sealed class DownloadTracker
         if (!TempFileRules.TryParse(path, out var info)) return;
         if (_items.TryGetValue(path, out var existing) && existing.State != DownloadState.Completed) return;
         var item = new Item { Info = info, Bytes = Math.Max(0, size ?? 0), FirstSeen = now, LastGrowth = now,
-            LastProbe = now, State = DownloadState.Pending };
+            LastProbe = now, State = DownloadState.Pending, StartedAt = now, FromScan = fromScan };
         item.Samples.Enqueue((now, item.Bytes));
         _items[path] = item;
     }
@@ -94,6 +95,7 @@ public sealed class DownloadTracker
     {
         item.State = DownloadState.Completed;
         item.CompletedAt = now;
+        item.Duration = item.FromScan ? null : now - item.StartedAt;
         _completions.Enqueue(Row(item));
     }
 
@@ -161,7 +163,7 @@ public sealed class DownloadTracker
             if (seconds > 0) speed = Math.Max(0, (last.Bytes - first.Bytes) / seconds);
         }
         return new(item.Id, item.Info.Path, item.Info.DisplayName, item.Bytes, speed, item.State,
-            item.State == DownloadState.Completed ? item.Info.FinalPath : null, item.CompletedAt);
+            item.State == DownloadState.Completed ? item.Info.FinalPath : null, item.CompletedAt, item.FirstSeen, item.Duration);
     }
 
     public DownloadSnapshot Snapshot(TimeSpan now, bool showFinished = true)

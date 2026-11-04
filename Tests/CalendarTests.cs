@@ -40,6 +40,7 @@ static class CalendarTests
         StorageTests();
         AuthTests();
         SyncTests();
+        TodayEventsTests();
         RunOnDispatcher(ModuleIntegrationTest);
         Console.WriteLine("Calendar phase engine, birthdays, DST, formatting, links, mapper, OAuth client, presenter, storage, sign-in, sync and module reminder/privacy/secret-hygiene tests passed.");
     }
@@ -512,7 +513,7 @@ static class CalendarTests
 
         var ok = SignIn(q => "state=" + Uri.EscapeDataString(q["state"]) + "&code=CODE123");
         Check(ok.Success && ok.Tokens!.RefreshToken == "RT" && ok.Tokens.AccessToken == "AT", "sign-in exchanges code with PKCE");
-        Check(ok.Tokens.ToString() == "TokenSet(redacted)", "token ToString redacted");
+        Check(ok.Tokens!.ToString() == "TokenSet(redacted)", "token ToString redacted");
         Check(SignIn(q => "state=" + Uri.EscapeDataString(q["state"]) + "&error=access_denied").Error == AuthError.AccessDenied, "access denied mapped");
         Check(SignIn(q => "state=" + Uri.EscapeDataString(q["state"]) + "&error=admin_policy_enforced").Error == AuthError.BlockedByAdmin, "admin block mapped");
 
@@ -592,6 +593,148 @@ static class CalendarTests
         var limited = new CalendarSyncService(secrets, new HttpClient(google), () => IstTime(9, 0))
             .SyncAsync(accounts.Take(1).ToList(), selections.Take(1).ToList(), false, true, CancellationToken.None).GetAwaiter().GetResult();
         Check(limited.Problem == SyncProblem.RateLimited, "rate limiting detected");
+    }
+
+    static void TodayEventsTests()
+    {
+        var baseOffset = TimeSpan.FromHours(-4); // EDT
+        var startOfDay = new DateTimeOffset(2026, 10, 28, 0, 0, 0, baseOffset);
+        var settings = new CalendarSettings
+        {
+            AutoExpandLeadMinutes = 5,
+            ShowBirthdays = true,
+            ShowAllDay = true,
+            HideDeclined = false
+        };
+
+        var cal1 = new CalendarSelection { AccountId = "a1", CalendarId = "c1", Name = "Classes", ColorHex = "#6CECFA", Order = 1, Enabled = true };
+        var cal2 = new CalendarSelection { AccountId = "a1", CalendarId = "c2", Name = "Work", ColorHex = "#BC77D1", Order = 2, Enabled = true };
+        CalendarSelection? CalOf(CalendarEvent e) => e.CalendarId == "c1" ? cal1 : cal2;
+
+        MeetingLinkDetector.TryValidate("https://meet.google.com/xyz-abcd-efg", out var meet);
+
+        CalendarEvent Ev(string key, DateTimeOffset start, TimeSpan dur, bool isMeet = false, bool isAllDay = false, bool isBday = false, SelfResponse self = SelfResponse.None, string calId = "c1", string title = "Event") =>
+            new()
+            {
+                InstanceKey = key,
+                Title = title,
+                CalendarId = calId,
+                AccountId = "a1",
+                StartUtc = start.ToUniversalTime(),
+                EndUtc = (start + dur).ToUniversalTime(),
+                IsAllDay = isAllDay,
+                IsBirthday = isBday,
+                StartDate = isAllDay ? DateOnly.FromDateTime(start.DateTime) : null,
+                EndDateExclusive = isAllDay ? DateOnly.FromDateTime(start.DateTime).AddDays(1) : null,
+                Meeting = isMeet ? meet : null,
+                Self = self
+            };
+
+        // 1. Header: before anything ended -> "4 events today"
+        var e1 = Ev("e1", startOfDay.AddHours(9), TimeSpan.FromHours(1), title: "E1");
+        var e2 = Ev("e2", startOfDay.AddHours(11), TimeSpan.FromHours(1), title: "E2");
+        var e3 = Ev("e3", startOfDay.AddHours(13), TimeSpan.FromHours(1), title: "E3");
+        var e4 = Ev("e4", startOfDay.AddHours(15), TimeSpan.FromHours(1), title: "E4");
+        var t0 = startOfDay.AddHours(8); // 8:00 AM
+        var m0 = TodayEventsRules.Build(new[] { e1, e2, e3, e4 }, t0, NewYork, settings, CalOf, culture: Us);
+        Check(m0.Header == "4 events today", "before anything ended: 4 events today");
+        Check(m0.Secondary == "Wed 28", "secondary text is Wed 28");
+
+        // Singular: 1 event today
+        var m1 = TodayEventsRules.Build(new[] { e1 }, t0, NewYork, settings, CalOf, culture: Us);
+        Check(m1.Header == "1 event today", "singular: 1 event today");
+
+        // 2. One ended, one in progress -> "N more events" (excluding highlighted)
+        var tInProgress = startOfDay.AddHours(11).AddMinutes(30); // 11:30 AM (e1 ended at 10:00, e2 in progress 11:00-12:00)
+        var mInProg = TodayEventsRules.Build(new[] { e1, e2, e3, e4 }, tInProgress, NewYork, settings, CalOf, culture: Us);
+        Check(mInProg.Header == "2 more events", "one ended, one in progress: 2 more events");
+        Check(mInProg.HighlightedKey == "e2", "in progress event is highlighted");
+
+        // Singular more: one remaining excluding highlighted
+        var mSingularMore = TodayEventsRules.Build(new[] { e1, e2, e3 }, tInProgress, NewYork, settings, CalOf, culture: Us);
+        Check(mSingularMore.Header == "1 more event", "singular: 1 more event");
+
+        // 3. After last ended -> "No more events"
+        var tAfterLast = startOfDay.AddHours(17);
+        var mEnded = TodayEventsRules.Build(new[] { e1, e2, e3, e4 }, tAfterLast, NewYork, settings, CalOf, culture: Us);
+        Check(mEnded.Header == "No more events", "after last ended: No more events");
+        Check(mEnded.Rows.Count == 0, "no rows when all ended");
+
+        // 4. Empty day -> "No events today"
+        var mEmpty = TodayEventsRules.Build(Array.Empty<CalendarEvent>(), t0, NewYork, settings, CalOf, culture: Us);
+        Check(mEmpty.Header == "No events today", "empty day: No events today");
+
+        // 5. Inclusion: crossing midnight
+        var crossMidnight = Ev("cross", startOfDay.AddHours(-1), TimeSpan.FromHours(3), title: "Cross");
+        var mCross = TodayEventsRules.Build(new[] { crossMidnight }, startOfDay.AddMinutes(30), NewYork, settings, CalOf, culture: Us);
+        Check(mCross.Rows.Count == 1 && mCross.Rows[0].InstanceKey == "cross", "timed event crossing midnight counts on both days");
+
+        // 6. Inclusion: all-day with ShowAllDay off
+        var allDay = Ev("allday", startOfDay, TimeSpan.FromDays(1), isAllDay: true, title: "AllDay");
+        settings.ShowAllDay = false;
+        var mAllDay = TodayEventsRules.Build(new[] { allDay }, t0, NewYork, settings, CalOf, culture: Us);
+        Check(mAllDay.Rows.Count == 1 && mAllDay.Rows[0].TimeText == "All Day", "all-day events included even with ShowAllDay off");
+        settings.ShowAllDay = true;
+
+        // 7. Inclusion: declined events hidden with HideDeclined
+        var declined = Ev("dec", startOfDay.AddHours(9), TimeSpan.FromHours(1), self: SelfResponse.Declined);
+        settings.HideDeclined = true;
+        var mDec = TodayEventsRules.Build(new[] { declined }, t0, NewYork, settings, CalOf, culture: Us);
+        Check(mDec.Rows.Count == 0, "declined events hidden with HideDeclined");
+        settings.HideDeclined = false;
+
+        // 8. Inclusion: birthdays hidden with ShowBirthdays off
+        var bday = Ev("bday", startOfDay, TimeSpan.FromDays(1), isAllDay: true, isBday: true, title: "Birthday");
+        settings.ShowBirthdays = false;
+        var mBday = TodayEventsRules.Build(new[] { bday }, t0, NewYork, settings, CalOf, culture: Us);
+        Check(mBday.Rows.Count == 0, "birthdays hidden with ShowBirthdays off");
+        settings.ShowBirthdays = true;
+
+        // 9. Order: birthdays -> all-day -> timed by start; at most 4 rows
+        var timed1 = Ev("t1", startOfDay.AddHours(9), TimeSpan.FromHours(1), title: "T1");
+        var timed2 = Ev("t2", startOfDay.AddHours(14), TimeSpan.FromHours(1), title: "T2");
+        var timed3 = Ev("t3", startOfDay.AddHours(16), TimeSpan.FromHours(1), title: "T3");
+        var timed4 = Ev("t4", startOfDay.AddHours(18), TimeSpan.FromHours(1), title: "T4");
+        var mOrder = TodayEventsRules.Build(new[] { timed2, allDay, timed1, bday, timed3, timed4 }, t0, NewYork, settings, CalOf, culture: Us);
+        Check(mOrder.Rows.Count == 4, "at most 4 rows");
+        Check(mOrder.Rows[0].InstanceKey == "bday", "order 0: birthday");
+        Check(mOrder.Rows[1].InstanceKey == "allday", "order 1: all-day");
+        Check(mOrder.Rows[2].InstanceKey == "t1", "order 2: timed by start (9am)");
+        Check(mOrder.Rows[3].InstanceKey == "t2", "order 3: timed by start (2pm)");
+
+        // 10. Highlight: in-progress wins, otherwise starting within lead time, none when further
+        var tLead = startOfDay.AddHours(8).AddMinutes(56); // 8:56 AM, t1 starts at 9:00 AM (4 min away, lead is 5 min)
+        var mLead = TodayEventsRules.Build(new[] { timed1 }, tLead, NewYork, settings, CalOf, culture: Us);
+        Check(mLead.HighlightedKey == "t1", "starts within lead time is highlighted");
+
+        var tFar = startOfDay.AddHours(8).AddMinutes(50); // 8:50 AM (10 min away)
+        var mFar = TodayEventsRules.Build(new[] { timed1 }, tFar, NewYork, settings, CalOf, culture: Us);
+        Check(mFar.HighlightedKey == null, "none highlighted when next event is further away");
+
+        // 11. Joinable: exactly at start - lead, false at end, false without meeting
+        var meetEv = Ev("meet", startOfDay.AddHours(9), TimeSpan.FromHours(1), isMeet: true, title: "Meet");
+        var tExactLead = startOfDay.AddHours(8).AddMinutes(55); // exactly 5 min before 9:00
+        var mExact = TodayEventsRules.Build(new[] { meetEv }, tExactLead, NewYork, settings, CalOf, culture: Us);
+        Check(mExact.Joinable && mExact.Rows[0].IsJoinable, "joinable exactly at start - lead");
+
+        var tEnd = startOfDay.AddHours(10); // exact end
+        var mEnd = TodayEventsRules.Build(new[] { meetEv }, tEnd, NewYork, settings, CalOf, culture: Us);
+        Check(!mEnd.Joinable, "not joinable at end");
+
+        var noMeetEv = Ev("nomeet", startOfDay.AddHours(9), TimeSpan.FromHours(1), isMeet: false);
+        var mNoMeet = TodayEventsRules.Build(new[] { noMeetEv }, tExactLead, NewYork, settings, CalOf, culture: Us);
+        Check(!mNoMeet.Joinable, "not joinable without meeting link");
+
+        // 12. Privacy
+        var mPriv = TodayEventsRules.Build(new[] { meetEv }, tExactLead, NewYork, settings, CalOf, privacy: true, culture: Us);
+        Check(mPriv.Rows[0].Title == CalendarPresenter.Busy, "privacy title is Busy");
+        Check(mPriv.Rows[0].CalendarName == "Calendar", "privacy calendar name is Calendar");
+        Check(!mPriv.Joinable && !mPriv.Rows[0].IsJoinable, "privacy hides Join now");
+
+        // 13. Signature unchanged between identical minutes
+        var sig1 = mExact.Signature;
+        var sig2 = TodayEventsRules.Build(new[] { meetEv }, tExactLead, NewYork, settings, CalOf, culture: Us).Signature;
+        Check(sig1 == sig2, "signature unchanged between identical minutes");
     }
 
     // ---------- Module integration (reminders, auto-expand, restart, privacy, cancel, hygiene) ----------
@@ -675,6 +818,7 @@ static class CalendarTests
         };
 
         var settings = SettingsService.Instance;
+        settings.DeveloperMode = true; // Calendar is "Coming soon" unless Developer mode is on.
         settings.UpdateCalendar(c =>
         {
             c.Enabled = true;
@@ -776,6 +920,7 @@ static class CalendarTests
         {
             module.Stop();
             settings.UpdateCalendar(c => { c.Enabled = false; c.Accounts = new(); c.Calendars = new(); c.GoogleClientConfigured = false; });
+            settings.DeveloperMode = false;
             if (Directory.Exists(cacheDir)) Directory.Delete(cacheDir, true);
         }
     }

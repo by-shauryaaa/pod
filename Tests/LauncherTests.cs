@@ -48,6 +48,7 @@ static partial class Program
         Check(catalogueScroll.ScrollableWidth > 0, "Overflow catalogue has a reachable scroll extent");
         var settings = SettingsService.Instance;
         settings.EnableAntigravity = true;
+        settings.DeveloperMode = true; // unlocks Calendar
         settings.CalendarEnabled = true;
         var calendarModule = (AgyPet.Modules.Calendar.CalendarModule)ModuleRegistry.Get("calendar")!;
         calendarModule.UseServices(new AgyPet.Modules.Calendar.CalendarServices
@@ -200,6 +201,7 @@ static partial class Program
                     Next(); break;
                 case 15:
                     Call("TrackLauncherPointerAt", new Point(-100, -100), false);
+                    if (clock.Elapsed.TotalMilliseconds < AgyPet.Controls.PodVisualSpec.LauncherDismissDelayMs + 200) return;
                     Check(!window.IsModuleDrawerOpen && window.Visibility == Visibility.Hidden,
                         "Leaving the drawer dismisses after the grace period and restores automatic visibility");
                     timer.Stop(); window.Close(); phase++; break;

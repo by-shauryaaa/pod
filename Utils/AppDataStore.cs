@@ -1,0 +1,96 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using AgyPet.Config;
+using AgyPet.Modules.Calendar;
+using AgyPet.Modules.Scrobbler.LastFm;
+using AgyPet.Security;
+
+namespace AgyPet.Utils;
+
+// What agPod keeps on this PC, for Settings → Privacy & data: clearing the cache and logs, and erasing everything.
+public static class AppDataStore
+{
+    private static string Roaming => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+    private static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+    // Tests point these at a temporary folder.
+    public static string RoamingDir { get; set; } = Path.Combine(Roaming, "agPod");
+    public static string LegacyDir { get; set; } = Path.Combine(Roaming, "AgyPet");
+    public static string LocalDir { get; set; } = Path.Combine(Local, "agPod");
+
+    // Logs and caches that can go at any time: crash reports, the native-approval and decision logs,
+    // and the saved Calendar events (fetched again on the next sync).
+    public static IEnumerable<string> CacheAndLogFiles()
+    {
+        var files = new List<string>
+        {
+            Path.Combine(RoamingDir, "crash.log"),
+            Path.Combine(RoamingDir, "dispatcher_crash.log"),
+            Path.Combine(LegacyDir, "native-approvals.log"),
+            Path.Combine(LegacyDir, "hooks.jsonl")
+        };
+        string calendarCache = Path.Combine(LocalDir, "calendar");
+        if (Directory.Exists(calendarCache)) files.AddRange(SafeFiles(calendarCache));
+        return files.Where(File.Exists);
+    }
+
+    public static long CacheAndLogSize() => CacheAndLogFiles().Sum(f => { try { return new FileInfo(f).Length; } catch (IOException) { return 0L; } });
+
+    // Returns how many files couldn't be deleted (in use).
+    public static int ClearCacheAndLogs()
+    {
+        int failed = 0;
+        foreach (string file in CacheAndLogFiles().ToList())
+        {
+            try { File.Delete(file); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failed++; }
+        }
+        return failed;
+    }
+
+    // Signs out of Google and Last.fm, deletes settings, cache and logs. Antigravity hooks and startup stay as they are.
+    public static async Task EraseEverythingAsync()
+    {
+        using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
+        {
+            try { await CalendarSyncService.PurgeAllAsync(CredentialManagerStore.Instance, CalendarServices.SharedHttp, cts.Token); }
+            catch (Exception) { }
+        }
+        try { LastFmCredentials.DeleteAll(CredentialManagerStore.Instance); } catch (Exception) { }
+        ClearCacheAndLogs();
+        foreach (string file in new[] { PetConfig.GetConfigPath(), Path.Combine(LegacyDir, "config.json"), Path.Combine(LocalDir, "pomodoro.json") })
+        {
+            try { if (File.Exists(file)) File.Delete(file); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        try { Directory.Delete(Path.Combine(LocalDir, "calendar"), recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException) { }
+    }
+
+    // Starts a fresh copy once this one has exited, then exits.
+    public static void Restart()
+    {
+        string? exe = Environment.ProcessPath;
+        if (exe == null) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, ArgumentList = { "--restart-after", Environment.ProcessId.ToString() } });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+        Application.Current?.Shutdown();
+    }
+
+    public static string FormatSize(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} bytes",
+        < 1024 * 1024 => $"{bytes / 1024.0:0} KB",
+        _ => $"{bytes / (1024.0 * 1024.0):0.0} MB"
+    };
+
+    private static IEnumerable<string> SafeFiles(string dir)
+    {
+        try { return Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).ToList(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Array.Empty<string>(); }
+    }
+}

@@ -22,11 +22,63 @@ public static class PodVisualSpec
     public const double LauncherCornerZone = 20.0;
     public const double LauncherRevealDelayMs = 100.0;
     public const double LauncherRadiusDurationMs = 150.0;
-    public const double LauncherDismissDelayMs = 300.0;
+    // One rule for the whole pod: after the pointer leaves, expanded cards, minis, the drawer and a peeking AOD wait this long before going away (set in Settings → Pod & tray (default 1 s)).
+    public static double PodLeaveDelayMs => AgyPet.Config.SettingsService.Instance.CurrentConfig.PodLeaveDelayMs;
+    // Hovering this long expands a card or an expandable mini.
+    public const double HoverExpandDelayMs = 180.0;
+    public static double LauncherDismissDelayMs => PodLeaveDelayMs;
     public const double CardInsetX = 3.0;
     public const double CardInsetY = 3.0;
 
     public const double ShellWidthCollapsedIdle = 46.0;
+
+    // Always-on display: a 32-high black shell of 26-high minis (docs/aod-plan.md, docs/standard-mods-plan.md).
+    public const double AodShellHeight = 32.0;
+    public const double AodInset = 3.0;
+    public const double AodGap = 3.0;
+    public const double MiniHeight = AodShellHeight - 2 * AodInset;
+    public const double MiniWidth = 146.0;
+    public const double MiniMaxWidth = 200.0;
+    public const double MiniPaddingX = 8.0;
+    public const double MiniIconSize = 16.0;
+    public const double MiniIconGap = 4.0;
+    public const double MiniFontSize = 12.0;
+    public const double MiniLineHeight = 16.0;
+    public const double MiniFramePadding = 8.0;
+    public const double MiniFrameGap = 6.0;
+    public const double MiniRowRadius = 6.0;
+    public const double MiniRowPadding = 4.0;
+    public const double MiniRowHeight = 37.0;
+    public const double MiniButtonHeight = 24.0;
+    public const double AodPeekUnvisitedMs = 5000.0;
+    public static double AodPeekAfterLeaveMs => PodLeaveDelayMs;
+    // Half-width of the top-edge strip around the pod's centre that triggers a peek.
+    public const double AodEdgeBandHalfWidth = 100.0;
+
+    // Colour tokens (§1.6).
+    public static readonly Color Turquoise = Color.FromRgb(0x42, 0xE9, 0xD5);
+    public static readonly Color Chartreuse = Color.FromRgb(0xCC, 0xFF, 0x00);
+    public static readonly Color White = Color.FromRgb(0xFF, 0xFF, 0xFF);
+    public static readonly Color TransparentBlackBox = Color.FromArgb(41, 0, 0, 0);
+    public static readonly Color Canary = Color.FromRgb(0xFF, 0xEF, 0x00);    // Wi-Fi: sign-in needed / not connected
+    public static readonly Color Malachite = Color.FromRgb(0x0B, 0xDA, 0x51); // Wi-Fi connected; Pomodoro break
+    public static readonly Color PodOrange = Color.FromRgb(0xFF, 0x67, 0x00); // Pomodoro focus
+
+    public static double GetAodShellWidth(int minis) =>
+        minis <= 0 ? 0.0 : minis * MiniWidth + (minis - 1) * AodGap + 2 * AodInset;
+
+    public static double GetAodShellWidth(System.Collections.Generic.IEnumerable<double> miniWidths)
+    {
+        double sum = 0;
+        int count = 0;
+        foreach (double w in miniWidths)
+        {
+            if (w <= 0) continue;
+            sum += w;
+            count++;
+        }
+        return count <= 0 ? 0.0 : sum + (count - 1) * AodGap + 2 * AodInset;
+    }
     public const double ShellWidthDefault = CardWidthDefault + 2 * CardInsetX;
 
     public const double CardWidthCollapsedIdle = 40.0;
@@ -81,20 +133,19 @@ public static class PodVisualSpec
     public static double GetCardWidth(CardVisibility visibility, NormalPodSize size) => visibility switch
     {
         CardVisibility.Hidden => 0.0,
-        CardVisibility.Mini => CardWidthCollapsedIdle,
+        CardVisibility.Compact => CardWidthCollapsedIdle,
         _ => GetNormalCardWidth(size)
     };
 
     // Antigravity's semantic state palette.
     public static Color GetCardColor(PetState state) => state switch
     {
-        PetState.Ready => Color.FromRgb(237, 237, 237),        // #EDEDED
-        PetState.Working => Color.FromRgb(152, 199, 243),      // #98C7F3
-        PetState.QuotaReached => Color.FromRgb(243, 147, 193), // #F393C1
-        PetState.Error => Color.FromRgb(243, 90, 93),          // #F35A5D
-        PetState.Done => Color.FromRgb(45, 198, 107),          // #2DC66B
-        PetState.NeedsApproval => Color.FromRgb(243, 128, 64), // #F38040
-        _ => Color.FromRgb(237, 237, 237)
+        PetState.Ready => AntigravityMeshPalettes.ReadyGrey,
+        PetState.Working => AntigravityMeshPalettes.Blue,
+        PetState.QuotaReached => AntigravityMeshPalettes.Pink,
+        PetState.Error => AntigravityMeshPalettes.Red,
+        PetState.Done => AntigravityMeshPalettes.Green,
+        PetState.NeedsApproval => AntigravityMeshPalettes.Orange,
+        _ => AntigravityMeshPalettes.ReadyGrey
     };
 }
-
