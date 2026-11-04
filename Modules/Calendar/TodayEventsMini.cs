@@ -33,7 +33,7 @@ public sealed class TodayEventsMini : IMiniProvider
     public string MiniName => "Today's events";
     public string MiniDescription => "Today's events at a glance; join meetings from the list";
     public Geometry MiniIcon => MaterialSymbols.EventNote;
-    public bool DefaultEnabled => true;
+    public bool DefaultEnabled => false;
     public bool IsExpandable => true;
 
     public event EventHandler? MiniPresentationChanged;

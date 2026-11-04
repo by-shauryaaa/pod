@@ -14,7 +14,7 @@ public class PomodoroSettings
     public bool AutoStartFocusAfterBreak { get; set; } = false;
     // Off: the session ends right after the last focus.
     public bool BreakAfterLastFocus { get; set; } = false;
-    public bool NotificationsEnabled { get; set; } = true;
+    public bool NotificationsEnabled { get; set; } = false;
 
     public const int MinFocus = 5, MaxFocus = 90;
     public const int MinBreak = 1, MaxBreak = 30;

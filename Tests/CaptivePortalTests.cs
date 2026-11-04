@@ -384,7 +384,7 @@ static class CaptivePortalTests
         Check(mini.MiniId == "captiveportal.wifi", "Mini ID is captiveportal.wifi");
         Check(mini.MiniName == "Wi-Fi", "Mini Name is Wi-Fi");
         Check(!mini.IsExpandable, "Wi-Fi mini is not expandable");
-        Check(mini.DefaultEnabled, "Wi-Fi mini is enabled by default");
+        Check(!mini.DefaultEnabled, "Wi-Fi mini is off by default");
 
         // Mini: Connected state
         module.OnNetworkSnapshot(new NetworkSnapshot(NetworkConnectivityLevel.InternetAccess, "kiet-id", "KIET", true));

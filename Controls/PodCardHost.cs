@@ -240,7 +240,7 @@ public sealed class PodCardHost : Border
     public bool Tick()
     {
         if (!IsMorphing) return false;
-        double progress = Math.Clamp(_morphClock.Elapsed.TotalMilliseconds / MorphDurationMs, 0.0, 1.0);
+        double progress = PodMotion.Morphs ? Math.Clamp(_morphClock.Elapsed.TotalMilliseconds / MorphDurationMs, 0.0, 1.0) : 1.0;
         double ease = 1.0 - Math.Pow(1.0 - progress, 3); // Ease-out cubic.
 
         Width = _startW + (_targetW - _startW) * ease;

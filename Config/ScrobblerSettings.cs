@@ -4,6 +4,8 @@ namespace AgyPet.Config;
 public sealed class ScrobblerSettings
 {
     public bool Enabled { get; set; }
+    // The two-second "Scrobbled" card after each song is logged.
+    public bool ShowFlash { get; set; } = true;
     public List<string> IgnoredApps { get; set; } = new();
 
     public void Normalize() =>

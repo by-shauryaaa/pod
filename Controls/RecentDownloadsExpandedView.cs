@@ -169,7 +169,7 @@ public sealed class RecentDownloadsExpandedView : StackPanel
     {
         _rowsPanel.Children.Clear();
         var files = _module.GetRecentDownloads();
-        bool privacy = _module.IsDemo ? false : PodPrivacy.IsOn;
+        bool privacy = _module.IsDemo ? false : PodPrivacy.Hides(PodPrivacy.Downloads);
 
         if (files.Count == 0)
         {

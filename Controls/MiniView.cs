@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using AgyPet.Modules.Minis;
 
@@ -161,11 +162,18 @@ public sealed class AodView : Border
 
     private IMiniProvider? _expandedMini;
     private double _collapsedMiniWidth = PodVisualSpec.MiniWidth;
+    private double _expandedTargetHeight; // the frame's full height while open or animating closed
+    private bool _closing;
+
+    // Tests turn this off to read final sizes straight away. Settings → Animations (and Windows' setting) can too.
+    public static bool AnimationsEnabled { get; set; } = true;
+    private static bool Animate => AnimationsEnabled && PodMotion.Morphs;
 
     public TranslateTransform Slide { get; } = new();
     public IMiniProvider? ExpandedMini => _expandedMini;
     public bool IsAnyMiniExpanded => _expandedMini != null;
-    public double ExpandedMiniHeight => _expandedMini != null ? Math.Max(46, _expandedFrame.ActualHeight + 2 * PodVisualSpec.AodInset) : 0.0;
+    // How far below the pod's top the expanded frame reaches; the shell itself never grows.
+    public double ExpandedMiniHeight => _expandedMini != null || _closing ? _expandedTargetHeight + 2 * PodVisualSpec.AodInset : 0.0;
     public Border ExpandedFrame => _expandedFrame;
     public FrameworkElement? ExpandedCustomView => _expandedCustomView.Content as FrameworkElement;
     public bool IsDragging { get; set; }
@@ -262,15 +270,14 @@ public sealed class AodView : Border
 
     private void UpdateShellWidth()
     {
-        // The row stays in place; an expanded mini's frame is drawn over its own spot, and only the shell grows taller.
+        // The row and the shell stay as they are; an expanded mini's frame grows down from its own spot and overflows below.
         Width = PodVisualSpec.GetAodShellWidth(Minis.Select(m => m.Width));
+        Height = PodVisualSpec.AodShellHeight;
         if (_expandedMini != null)
         {
             _expandedFrame.Width = _collapsedMiniWidth;
             Canvas.SetLeft(_expandedFrame, PodVisualSpec.AodInset + LeftOf(_expandedMini));
-            Height = PodVisualSpec.AodShellHeightExpanded;
         }
-        else Height = PodVisualSpec.AodShellHeight;
     }
 
     // Offset of a mini from the row's left edge.
@@ -309,11 +316,29 @@ public sealed class AodView : Border
         _expandedCustomView.Content = customView;
         if (customView != null) provider.ApplyExpanded(customView);
 
+        _closing = false;
         Canvas.SetTop(_expandedFrame, PodVisualSpec.AodInset);
         _expandedFrame.Visibility = Visibility.Visible;
         UpdateShellWidth();
+        _expandedFrame.BeginAnimation(HeightProperty, null);
+        _expandedContent.BeginAnimation(OpacityProperty, null);
+        _expandedFrame.Height = double.NaN;
+        _expandedContent.Opacity = 1;
+        _expandedFrame.Measure(new Size(_collapsedMiniWidth, double.PositiveInfinity));
+        _expandedTargetHeight = Math.Max(PodVisualSpec.MiniHeight, _expandedFrame.DesiredSize.Height);
+        ExpandedChanged?.Invoke(this, EventArgs.Empty); // the host makes room for the full height first
+        if (Animate)
+        {
+            // Grows out of the mini: height from the pill's 26 to the content, then the content fades in.
+            var grow = new DoubleAnimation(PodVisualSpec.MiniHeight, _expandedTargetHeight, TimeSpan.FromMilliseconds(220))
+            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+            grow.Completed += (_, _) => { if (_expandedMini == provider && !_closing) { _expandedFrame.BeginAnimation(HeightProperty, null); _expandedFrame.Height = double.NaN; _expandedContent.Opacity = 1; } };
+            _expandedFrame.Height = PodVisualSpec.MiniHeight; // no full-height first frame before the animation ticks
+            _expandedFrame.BeginAnimation(HeightProperty, grow);
+            _expandedContent.Opacity = 0;
+            _expandedContent.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)) { BeginTime = TimeSpan.FromMilliseconds(70) });
+        }
         UpdateLayout();
-        ExpandedChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void CollapseExpanded()
@@ -321,8 +346,28 @@ public sealed class AodView : Border
         if (_expandedMini == null) return;
         _hoverCollapseTimer.Stop();
         _expandedMini = null;
+        if (!Animate) { FinishCollapse(); return; }
+        // Shrinks back into the mini: the content fades first, then the frame closes to the pill's height.
+        _closing = true;
+        double from = _expandedFrame.ActualHeight > 0 ? _expandedFrame.ActualHeight : _expandedTargetHeight;
+        var shrink = new DoubleAnimation(from, PodVisualSpec.MiniHeight, TimeSpan.FromMilliseconds(180))
+        { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
+        shrink.Completed += (_, _) => { if (_closing) FinishCollapse(); };
+        _expandedContent.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(100)));
+        _expandedFrame.BeginAnimation(HeightProperty, shrink);
+        ExpandedChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void FinishCollapse()
+    {
+        _closing = false;
+        _expandedFrame.BeginAnimation(HeightProperty, null);
+        _expandedContent.BeginAnimation(OpacityProperty, null);
+        _expandedFrame.Height = double.NaN;
+        _expandedContent.Opacity = 1;
         _expandedCustomView.Content = null;
         _expandedFrame.Visibility = Visibility.Collapsed;
+        _expandedTargetHeight = 0;
         UpdateShellWidth();
         UpdateLayout();
         ExpandedChanged?.Invoke(this, EventArgs.Empty);

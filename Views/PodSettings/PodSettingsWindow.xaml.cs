@@ -175,6 +175,8 @@ public partial class PodSettingsWindow : Window
 
                 Sidebar.UpdateModStates();
 
+                // Developer mode unlocks Calendar, so its page and Overview tile swap between the full and the "Soon" version.
+                if (e.PropertyName == nameof(SettingsService.DeveloperMode) && _currentPage?.Id is "calendar" or "overview") { NavigateTo(_currentPage.Id); return; }
                 _currentPage?.OnSettingsChanged(e.PropertyName);
 
             });
@@ -310,7 +312,7 @@ public partial class PodSettingsWindow : Window
         "overview" => new OverviewPage(id => NavigateTo(id)),
         "aod" => new AodPage(id => NavigateTo(id)),
         "pod" => new PodTrayPage(id => NavigateTo(id)),
-        "calendar" => new CalendarPage((id, anchor) => NavigateTo(id, anchor)),
+        "calendar" => SettingsService.Instance.CalendarAvailable ? new CalendarPage((id, anchor) => NavigateTo(id, anchor)) : new CalendarSoonPage(),
         "music" => new MusicPage(id => NavigateTo(id)),
         "pomodoro" => new PomodoroPage(id => NavigateTo(id)),
         "screenshots" => new ScreenshotsPage(id => NavigateTo(id)),

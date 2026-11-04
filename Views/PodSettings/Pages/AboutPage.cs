@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using AgyPet.Config;
 using AgyPet.Controls;
+using AgyPet.Utils;
 using AgyPet.Modules.Calendar;
 
 namespace AgyPet.Views.PodSettings.Pages;
@@ -112,31 +113,73 @@ public sealed class AboutPage : SettingsPage
             Margin = new Thickness(0, 0, 6, 0)
         };
         infoIcon.SetResourceReference(System.Windows.Shapes.Path.FillProperty, "Ps.TextSecondary");
-        var updateTb = SettingsUi.CreateTextBlock("Updates aren't checked yet", 13, FontWeights.Medium, "Ps.TextSecondary");
-        updateTb.VerticalAlignment = VerticalAlignment.Center;
+        _updateTb = SettingsUi.CreateTextBlock("", 13, FontWeights.Medium, "Ps.TextSecondary");
+        _updateTb.VerticalAlignment = VerticalAlignment.Center;
+        _downloadBtn = SettingsUi.Button("Download", OpenDownload, "Download the new version", SettingsIcons.OpenInNew);
+        _downloadBtn.Height = 28;
+        _downloadBtn.Margin = new Thickness(10, 0, 0, 0);
         updateLine.Children.Add(infoIcon);
-        updateLine.Children.Add(updateTb);
+        updateLine.Children.Add(_updateTb);
+        updateLine.Children.Add(_downloadBtn);
         textStack.Children.Add(updateLine);
 
         Grid.SetColumn(textStack, 1);
         grid.Children.Add(textStack);
 
-        // Trailing Check now button (Soon)
-        var checkBtn = SettingsUi.Soon(SettingsUi.ButtonPrimary("Check now", () => { }, "Check now", SettingsIcons.Refresh));
-        checkBtn.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
-        Grid.SetColumn(checkBtn, 2);
-        grid.Children.Add(checkBtn);
+        _checkBtn = SettingsUi.ButtonPrimary("Check now", CheckNow, "Check for updates now", SettingsIcons.Refresh);
+        _checkBtn.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(_checkBtn, 2);
+        grid.Children.Add(_checkBtn);
+        ShowUpdateStatus(null);
 
         heroBorder.Child = grid;
         _mainStack.Children.Add(heroBorder);
     }
 
+    private TextBlock _updateTb = null!;
+    private System.Windows.Controls.Button _downloadBtn = null!;
+    private System.Windows.Controls.Button _checkBtn = null!;
+    private bool _checking;
+
+    // A fresh result, or (null) what the last check found.
+    private void ShowUpdateStatus(UpdateCheck.Result? result)
+    {
+        var c = SettingsService.Instance.CurrentConfig;
+        bool available = result?.Outcome == UpdateCheck.Outcome.Available
+            || (result == null && c.LatestVersion is { } latest && Version.TryParse(latest, out var lv) && lv > UpdateCheck.Current);
+        _downloadBtn.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        if (_checking) _updateTb.Text = "Checking…";
+        else if (available) _updateTb.Text = $"agPod {result?.Version ?? c.LatestVersion} is available";
+        else if (result?.Outcome == UpdateCheck.Outcome.Failed) _updateTb.Text = result.Problem ?? "Couldn't check for updates.";
+        else if (c.LastUpdateCheckUtc is { } last) _updateTb.Text = $"Up to date · checked {last.ToLocalTime():d MMM, t}";
+        else _updateTb.Text = "Not checked yet";
+    }
+
+    private async void CheckNow()
+    {
+        if (_checking) return;
+        _checking = true;
+        _checkBtn.IsEnabled = false;
+        ShowUpdateStatus(null);
+        UpdateCheck.Result result;
+        try { result = await UpdateCheck.CheckAsync(); }
+        finally { _checking = false; _checkBtn.IsEnabled = true; }
+        ShowUpdateStatus(result);
+    }
+
+    private void OpenDownload() =>
+        OpenUrl(SettingsService.Instance.CurrentConfig.LatestVersionUrl ?? GoogleSetupGuide.HomepageUrl);
+
     private void BuildUpdatesSection()
     {
-        var autoUpdateSwitch = SettingsUi.Soon(SettingsUi.Row(
+        var autoUpdateSwitch = SettingsUi.Row(
             "Check for updates automatically",
-            "Once a day. agPod asks before installing anything.",
-            SettingsUi.Switch(false, _ => { }, "Check for updates automatically")));
+            "Once a day, from the agPod website. agPod never installs anything by itself.",
+            SettingsUi.Switch(SettingsService.Instance.CheckForUpdates, on =>
+            {
+                SettingsService.Instance.CheckForUpdates = on;
+                if (on) UpdateCheck.RunDailyIfDue();
+            }, "Check for updates automatically"));
 
         var card = SettingsUi.Card(autoUpdateSwitch);
         var sec = SettingsUi.Section("UPDATES", card);

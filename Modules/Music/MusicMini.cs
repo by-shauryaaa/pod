@@ -23,7 +23,7 @@ public sealed class MusicMini : IMiniProvider
     public string MiniName => "Music";
     public string MiniDescription => "Resume the last song, or open your music app";
     public Geometry MiniIcon => MaterialSymbols.PlayCircle;
-    public bool DefaultEnabled => true;
+    public bool DefaultEnabled => false;
     public bool IsExpandable => false;
 
     public event EventHandler? MiniPresentationChanged;
@@ -54,7 +54,7 @@ public sealed class MusicMini : IMiniProvider
                 Color surface = SettingsService.Instance.Music.UseArtColours
                     ? _module.SurfaceFor(paused.TrackKey)
                     : MusicModule.DefaultSurface;
-                return new MiniPresentation(true, MaterialSymbols.PlayCircle, paused.Track.Title, surface);
+                return new MiniPresentation(true, MaterialSymbols.PlayCircle, _module.IsPrivate ? "Resume music" : paused.Track.Title, surface);
             }
 
             // Open app state: no session playing/paused and an app was seen before

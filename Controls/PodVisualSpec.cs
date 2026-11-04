@@ -34,7 +34,6 @@ public static class PodVisualSpec
 
     // Always-on display: a 32-high black shell of 26-high minis (docs/aod-plan.md, docs/standard-mods-plan.md).
     public const double AodShellHeight = 32.0;
-    public const double AodShellHeightExpanded = 46.0;
     public const double AodInset = 3.0;
     public const double AodGap = 3.0;
     public const double MiniHeight = AodShellHeight - 2 * AodInset;

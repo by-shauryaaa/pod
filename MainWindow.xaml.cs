@@ -548,6 +548,9 @@ public partial class MainWindow : Window
         SetWindowLong(hwnd, GWL_EXSTYLE, exStyle | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
 
         GlobalHotkeys.Attach(hwnd);
+        PrivacyShortcut.Initialize();
+        InitializeDisplays();
+        UpdateCheck.RunDailyIfDue();
 
     }
 
@@ -605,15 +608,15 @@ public partial class MainWindow : Window
 
         if (_launcherView.Visibility == Visibility.Visible && IsInside(_launcherView, clientPt)) return true;
 
-        if (ShellBorder.Visibility == Visibility.Visible && IsInside(ShellBorder, clientPt)) return true;
+        if (!_aodOverCards && ShellBorder.Visibility == Visibility.Visible && IsInside(ShellBorder, clientPt)) return true;
 
         if (_aodTarget && _aodView.Visibility == Visibility.Visible && IsInside(_aodView, clientPt)) return true;
 
-        // The expanded mini hangs below the 46-high shell, so test it separately or the pointer falls through it.
+        // The expanded mini hangs below the shell, so test it separately or the pointer falls through it.
 
         if (_aodTarget && _aodView.IsAnyMiniExpanded && IsInside(_aodView.ExpandedFrame, clientPt)) return true;
 
-        foreach (var card in _cards.Where(_ => !_launcher.IsOpen))
+        foreach (var card in _cards.Where(_ => !_launcher.IsOpen && !_aodOverCards))
 
         {
 
@@ -855,11 +858,11 @@ public partial class MainWindow : Window
 
 
 
-    public void SnapToPreset(string preset)
+    public void SnapToPreset(string preset, Rect? area = null)
 
     {
 
-        Rect workArea = WorkAreaAt(new Point(_currentPillCenterX, Top));
+        Rect workArea = area ?? WorkAreaAt(new Point(_currentPillCenterX, Top));
 
         _workArea = workArea;
 
@@ -910,6 +913,7 @@ public partial class MainWindow : Window
     {
 
         DisposeLauncher();
+        PrivacyShortcut.Dispose();
 
         SavePillPosition();
 
@@ -1133,9 +1137,9 @@ public partial class MainWindow : Window
 
             // Keep live presentations/lifecycles running while displaying manual access in their place.
 
-            _cards[i].Opacity = _launcher.IsOpen ? 0 : 1;
+            _cards[i].Opacity = _launcher.IsOpen || _aodOverCards ? 0 : 1;
 
-            _cards[i].IsHitTestVisible = !_launcher.IsOpen;
+            _cards[i].IsHitTestVisible = !_launcher.IsOpen && !_aodOverCards;
 
             Canvas.SetLeft(_cards[i], local + PodVisualSpec.CardInsetX + offsets[i]);
 
@@ -1197,7 +1201,7 @@ public partial class MainWindow : Window
 
         if (!IsLoaded) return;
 
-        bool anyVisible = _cards.Any(c => c.Visibility == Visibility.Visible) || _launcher.IsOpen || _aodTarget || _aodProgress > 0;
+        bool anyVisible = (_cards.Any(c => c.Visibility == Visibility.Visible) || _launcher.IsOpen || _aodTarget || _aodProgress > 0) && !IsPodHidden();
 
         if (anyVisible && Visibility != Visibility.Visible) Show();
 
@@ -1261,7 +1265,7 @@ public partial class MainWindow : Window
 
         {
 
-            double step = dt / PodCardHost.MorphDurationMs;
+            double step = PodMotion.Morphs ? dt / PodCardHost.MorphDurationMs : 1.0;
 
             _anchorBlend = blendTarget > _anchorBlend ? Math.Min(1.0, _anchorBlend + step) : Math.Max(0.0, _anchorBlend - step);
 

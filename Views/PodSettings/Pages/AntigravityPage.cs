@@ -271,11 +271,14 @@ public sealed class AntigravityPage : SettingsPage
                 SettingsService.Instance.EnableDangerousCommandWarnings = on;
             }, "Warn about risky commands"));
 
-        // Hide when idle (Soon)
-        var hideIdleRow = SettingsUi.Soon(SettingsUi.Row(
+        var hideIdleRow = SettingsUi.Row(
             "Hide when idle",
-            "Disappear when no task is active or pending",
-            SettingsUi.Switch(false, _ => { }, "Hide when idle")));
+            "The card leaves two minutes after a task finishes, until work starts again",
+            SettingsUi.Switch(SettingsService.Instance.AntigravityHideWhenIdle, on =>
+            {
+                if (_loading) return;
+                SettingsService.Instance.AntigravityHideWhenIdle = on;
+            }, "Hide when idle"));
 
         var card = SettingsUi.Card(approveRow, stepsRow, animColorsRow, riskyRow, hideIdleRow);
         var cardSec = SettingsUi.Section("CARD", card); cardSec.Tag = "card"; _mainStack.Children.Add(cardSec);
@@ -337,10 +340,14 @@ public sealed class AntigravityPage : SettingsPage
             "A Windows notification when it finishes",
             _longTaskSelect);
 
-        var needApprovalRow = SettingsUi.Soon(SettingsUi.Row(
+        var needApprovalRow = SettingsUi.Row(
             "Notify when a task needs approval",
-            "A Windows notification when the agent requires confirmation",
-            SettingsUi.Switch(false, _ => { }, "Notify when a task needs approval")));
+            "A Windows notification as well as the card in the pod",
+            SettingsUi.Switch(SettingsService.Instance.AntigravityApprovalToasts, on =>
+            {
+                if (_loading) return;
+                SettingsService.Instance.AntigravityApprovalToasts = on;
+            }, "Notify when a task needs approval"));
 
         var card = SettingsUi.Card(longTaskRow, needApprovalRow);
         _mainStack.Children.Add(SettingsUi.Section("NOTIFICATIONS", card));

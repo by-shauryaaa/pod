@@ -12,6 +12,7 @@ using AgyPet.Config;
 using AgyPet.Models;
 using AgyPet.Native;
 using AgyPet.State;
+using AgyPet.Utils;
 
 namespace AgyPet.Controls;
 
@@ -245,6 +246,42 @@ public partial class PillContentView : UserControl
         foreach (var f in state.DoneChangedFiles.Take(4))
         {
             ViewModel.ChangedFiles.Add(f);
+        }
+
+        if (PodPrivacy.Hides(PodPrivacy.Antigravity) && !state.IsDemoMode) ApplyPrivacy(s);
+    }
+
+    // Privacy mode (screen sharing): only the state shows; no task, project, steps, files or commands.
+    // An approval can't be answered unseen, so its buttons give way to a notice.
+    private void ApplyPrivacy(PetState s)
+    {
+        ViewModel.Title = s switch
+        {
+            PetState.Working => "Working",
+            PetState.NeedsApproval => "Needs your approval",
+            PetState.Done => "Task finished",
+            PetState.Error => "Task failed",
+            PetState.QuotaReached => "Quota reached",
+            _ => "Ready"
+        };
+        ViewModel.Project = "";
+        ViewModel.ChatName = "";
+        ViewModel.VisibilityProjectLine = Visibility.Collapsed;
+        ViewModel.VisibilityChatName = Visibility.Collapsed;
+        ViewModel.Detail = ViewModel.DisplayDetail = "";
+        ViewModel.VisibilityTruncationBadge = Visibility.Collapsed;
+        ViewModel.VisibilityWarningChip = Visibility.Collapsed;
+        ViewModel.ReadySummary = ViewModel.DoneSummary = ViewModel.DoneMoreFilesText = "";
+        ViewModel.VisibilityDoneMoreFiles = Visibility.Collapsed;
+        ViewModel.ErrorCommandInfo = ViewModel.ErrorMessageLines = "";
+        ViewModel.RecentSteps.Clear();
+        ViewModel.NotifyEmptyStepsChanged();
+        ViewModel.ChangedFiles.Clear();
+        if (s == PetState.NeedsApproval)
+        {
+            ViewModel.VisibilityApprovalButtons = Visibility.Collapsed;
+            ViewModel.VisibilityApprovalNotice = Visibility.Visible;
+            ViewModel.ApprovalNoticeText = "Hidden by privacy mode. Turn it off to review.";
         }
     }
 

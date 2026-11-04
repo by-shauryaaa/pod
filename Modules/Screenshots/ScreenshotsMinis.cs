@@ -19,7 +19,7 @@ public sealed class ScreenshotCaptureMini : IMiniProvider
     public string MiniName => "Take screenshot";
     public string MiniDescription => "Start a screen capture (Win+Shift+S)";
     public Geometry MiniIcon => MaterialSymbols.ScreenshotFrame2;
-    public bool DefaultEnabled => true;
+    public bool DefaultEnabled => false;
     public bool IsExpandable => false;
 
     public MiniPresentation MiniPresentation =>
@@ -54,7 +54,7 @@ public sealed class ScreenshotRecentMini : IMiniProvider
     public string MiniName => "Recent screenshots";
     public string MiniDescription => "Show recent screenshots";
     public Geometry MiniIcon => MaterialSymbols.ScreenshotFrame2;
-    public bool DefaultEnabled => true;
+    public bool DefaultEnabled => false;
 
     public MiniPresentation MiniPresentation =>
         new(true, MaterialSymbols.ScreenshotFrame2, "Recent Screenshots", ScreenshotsModule.Surface);

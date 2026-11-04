@@ -40,4 +40,19 @@ public static class SettingsIcons
     public static Geometry Shield => MaterialSymbols.Shield;
     public static Geometry PauseCircle => MaterialSymbols.PauseCircle;
     public static Geometry PlayCircle => MaterialSymbols.PlayCircle;
+
+    // A mod's icon by id; also the built-in minis ("datetime", "battery").
+    public static Geometry ForMod(string? modId) => modId?.ToLowerInvariant() switch
+    {
+        "calendar" => Calendar,
+        "music" => Music,
+        "pomodoro" => Pomodoro,
+        "screenshots" => Screenshots,
+        "downloads" => Downloads,
+        "captiveportal" or "wifi" => Wifi,
+        "weather" => Weather,
+        "antigravity" => Antigravity,
+        "battery" => MaterialSymbols.BatteryFull,
+        _ => MaterialSymbols.Schedule
+    };
 }

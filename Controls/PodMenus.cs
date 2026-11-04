@@ -467,7 +467,7 @@ public static class PodMenus
     private static int CountEnabledMods()
     {
         int count = 0;
-        if (SettingsService.Instance.CalendarEnabled) count++;
+        if (SettingsService.Instance.CalendarActive) count++;
         if (SettingsService.Instance.MusicEnabled) count++;
         if (SettingsService.Instance.PomodoroEnabled) count++;
         if (SettingsService.Instance.ScreenshotsEnabled) count++;

@@ -79,7 +79,7 @@ public sealed class CaptivePortalModule : IPodCardModule, IPodModuleAccess, IMod
     private bool? _demoIsWlan;
 
     private static CaptivePortalSettings Settings => SettingsService.Instance.CaptivePortal;
-    private bool Privacy => PodPrivacy.IsOn || _demoPrivacy;
+    private bool Privacy => PodPrivacy.Hides(PodPrivacy.Wifi) || _demoPrivacy;
 
     public CaptivePortalModule(CaptivePortalServices? services = null)
     {
@@ -152,7 +152,7 @@ public sealed class CaptivePortalModule : IPodCardModule, IPodModuleAccess, IMod
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEnabled)));
             Evaluate();
         }
-        else if (e.PropertyName == nameof(SettingsService.Calendar))
+        else if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyHides))
         {
             Publish(true);
         }

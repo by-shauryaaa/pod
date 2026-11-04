@@ -7,6 +7,7 @@ using AgyPet.Config;
 using AgyPet.Controls;
 using AgyPet.Modules.Minis;
 using AgyPet.Native;
+using AgyPet.Utils;
 using Microsoft.Win32;
 
 namespace AgyPet.Modules.Music;
@@ -109,7 +110,14 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
 
     private void SettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(SettingsService.MusicEnabled) or nameof(SettingsService.Music))) return;
+        if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyHides))
+        {
+            // Privacy mode (its flag lives in Calendar settings) may now hide or show the song.
+            _musicMini.NotifyChanged();
+            Evaluate();
+            return;
+        }
+        if (e.PropertyName is not (nameof(SettingsService.MusicEnabled) or nameof(SettingsService.Music) or nameof(SettingsService.AnimationMode))) return;
         ApplySettings();
         if (_started && IsEnabled && !_active) Activate();
         else if (!IsEnabled) { Deactivate(); StopDemo(); }
@@ -121,7 +129,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
     private void ApplySettings()
     {
         _tracker.PausedHide = Settings.PausedHideSeconds == 0 ? null : TimeSpan.FromSeconds(Settings.PausedHideSeconds);
-        _tracker.ShowTransition = Settings.ShowTransition;
+        _tracker.ShowTransition = Settings.ShowTransition && PodMotion.Decorative;
         _tracker.SetIgnored(Settings.IgnoredApps);
     }
 
@@ -193,8 +201,12 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         if (waited) { Publish(); Schedule(); }
     }
 
+    // Privacy mode set to hide songs: no title, artist or album art, and the plain light-blue card.
+    public bool IsPrivate => !IsDemo && PodPrivacy.Hides(PodPrivacy.Music);
+
     public AlbumArt ArtFor(string trackKey) =>
-        _demoArt.TryGetValue(trackKey, out var demo) ? demo : _art.TryGet(trackKey, out var art) ? art : new AlbumArt(null, null);
+        _demoArt.TryGetValue(trackKey, out var demo) ? demo : IsPrivate ? new AlbumArt(null, null)
+        : _art.TryGet(trackKey, out var art) ? art : new AlbumArt(null, null);
 
     public Color SurfaceFor(string trackKey)
     {
@@ -248,7 +260,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         // (expanded), so a long song doesn't refresh the card every second for nothing.
         bool expanded = Presentation.Visibility == CardVisibility.Expanded;
         int step = s.Progress is { } p ? (int)Math.Round(p * (expanded ? MusicCardView.SeekTravel : 360)) : -1;
-        string signature = $"{Presentation.ContentKey}|{Presentation.Visibility}|{Presentation.CardColor}|{art.Image?.GetHashCode()}|{s.Track}|{s.NextTrack}|{step}|{s.Controls}|{s.SessionCount}|{s.SessionIndex}|{CurrentVolume}|{CurrentDevice}";
+        string signature = $"{IsPrivate}|{Presentation.ContentKey}|{Presentation.Visibility}|{Presentation.CardColor}|{art.Image?.GetHashCode()}|{s.Track}|{s.NextTrack}|{step}|{s.Controls}|{s.SessionCount}|{s.SessionIndex}|{CurrentVolume}|{CurrentDevice}";
         _musicMini.NotifyChanged();
         if (!force && signature == _lastSignature) return;
         _lastSignature = signature;
@@ -299,6 +311,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
     {
         if (view is not MusicCardView card) return;
         var s = State;
+        if (IsPrivate) s = s with { Track = new MediaTrack("Music", "", ""), NextTrack = null, NextTrackKey = null };
         string? next = s.NextTrackKey;
         Color surface = SurfaceFor(s.TrackKey);
         card.Apply(s, AppTitle(s.AppId), Presentation.Visibility == CardVisibility.Expanded, ArtFor(s.TrackKey).Image, CurrentVolume, CurrentDevice,
@@ -418,8 +431,9 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
                 ("Settings", () => MainWindow.Instance?.OpenSettingsWindow(ModuleId)));
             return;
         }
-        string detail = string.Join(" · ", new[] { s.Track.Artist, s.Track.Album }.Where(t => t.Length > 0));
-        access.Apply(LauncherIcon, AppTitle(s.AppId), s.Track.Title.Length > 0 ? s.Track.Title : "Playing", detail.Length > 0 ? detail : null, expanded,
+        string detail = IsPrivate ? "" : string.Join(" · ", new[] { s.Track.Artist, s.Track.Album }.Where(t => t.Length > 0));
+        string title = !IsPrivate && s.Track.Title.Length > 0 ? s.Track.Title : "Playing";
+        access.Apply(LauncherIcon, AppTitle(s.AppId), title, detail.Length > 0 ? detail : null, expanded,
             (s.Form == NowPlayingForm.Paused ? "Play" : "Pause", TogglePlayPause),
             ("Settings", () => MainWindow.Instance?.OpenSettingsWindow(ModuleId)));
     }

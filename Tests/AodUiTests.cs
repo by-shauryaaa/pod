@@ -110,6 +110,25 @@ static partial class Program
                     break;
                 case 2:
                     Check(!window.IsAodShowing && aod.Visibility == Visibility.Collapsed, "a card takes over from the AOD");
+                    // Touching the top centre swaps the card out for the AOD until the peek ends.
+                    var agCard = window.GetCard("antigravity")!;
+                    window.TouchTopEdge();
+                    window.RefreshAod();
+                    Check(window.IsAodShowing, "a top-edge touch shows the AOD over a card");
+                    Check(agCard.Opacity == 0, "the card hides at once while the AOD is over it"); // hit-testing is off for the whole test window
+                    window.Aod.EndPeek();
+                    window.RefreshAod();
+                    Check(!window.IsAodShowing && agCard.Opacity == 1, "the card comes back when the peek ends");
+                    s.UpdateAod(a => a.OverCards = false);
+                    window.TouchTopEdge();
+                    window.RefreshAod();
+                    Check(!window.IsAodShowing && agCard.Opacity == 1, "with the setting off a touch leaves the card alone");
+                    s.UpdateAod(a => a.OverCards = true);
+                    PetStateManager.Instance.ShowApprovalDemo();
+                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    window.TouchTopEdge();
+                    window.RefreshAod();
+                    Check(!window.IsAodShowing, "an approval is never covered by the AOD");
                     s.EnableAntigravity = false;
                     PetStateManager.Instance.ResetToReady();
                     window.RefreshAod();
@@ -118,6 +137,20 @@ static partial class Program
                 case 3:
                     window.RefreshAod();
                     Check(window.IsAodShowing, "AOD returns when the card goes");
+                    // Opacity, burn-in and pause act on the real pod.
+                    s.UpdateAod(a => a.Opacity = 60);
+                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    Check(Math.Abs(aod.Opacity - 0.6) < 0.02, $"AOD opacity follows the setting (got {aod.Opacity:0.00})");
+                    s.UpdateAod(a => a.Opacity = 100);
+                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    window.StepBurnIn();
+                    Check(window.BurnInOffset != default, "burn-in protection shifts the AOD");
+                    PodPause.PauseIndefinitely();
+                    window.RefreshAod(); // the app's pause handler does this; the test window skips Loaded
+                    Check(window.IsPodHidden() && window.Visibility != Visibility.Visible, "Pause the pod hides it");
+                    PodPause.Resume();
+                    window.RefreshAod();
+                    Check(!window.IsPodHidden() && window.Visibility == Visibility.Visible, "resuming shows it again");
                     s.UpdateAod(a => a.Trigger = AodTrigger.TrayIcon);
                     Next();
                     break;
@@ -205,6 +238,6 @@ static partial class Program
         timer.Start();
         app.Run(window);
         Check(step == 99, $"AOD UI sequence finished (stopped at step {step})");
-        Console.WriteLine("AOD UI: text fit at three scales, 152×32 shell with one 146×26 Date & time mini, card takeover and return, tray peek, mini switch, Settings page greying, triggers and minis passed.");
+        Console.WriteLine("AOD UI: text fit at three scales, 152×32 shell with one 146×26 Date & time mini, card takeover and return, AOD over a card on a top-edge touch, tray peek, mini switch, Settings page greying, triggers and minis passed.");
     }
 }

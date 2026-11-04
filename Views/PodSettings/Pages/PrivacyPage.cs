@@ -32,14 +32,15 @@ public sealed class PrivacyPage : SettingsPage
     private CheckBox _toastsSwitch = null!;
     private CheckBox _dndSwitch = null!;
     private TextBlock _accountsDescTb = null!;
+    private TextBlock _cacheDescTb = null!;
+    private readonly Dictionary<string, CheckBox> _hideSwitches = new();
     private TextBlock _lastFmDescTb = null!;
 
     private PropertyChangedEventHandler? _settingsHandler;
-    private EventHandler? _calendarStatusHandler;
+    private EventHandler? _shortcutHandler;
     private EventHandler? _scrobblerStatusHandler;
     private bool _loading;
 
-    private static CalendarModule? CalendarModule => ModuleRegistry.Get(CalendarModule.ModuleId) as CalendarModule;
     private static ScrobblerModule? ScrobblerModule => ModuleRegistry.Get(ScrobblerModule.ModuleId) as ScrobblerModule;
 
     public PrivacyPage(Action<string> navigate)
@@ -111,38 +112,36 @@ public sealed class PrivacyPage : SettingsPage
 
         var shortcutRow = SettingsUi.RowWithDesc("Shortcut", _hotkeyDescTb, _hotkeyBox, _clearHotkeyBtn);
 
-        // While it's on, hide block (Soon)
+        // While it's on, hide: one switch per area (Utils/PodPrivacy).
         var hideBlock = new StackPanel { Margin = new Thickness(16, 6, 16, 12) };
         var hideTitle = SettingsUi.CreateTextBlock("While it's on, hide", 12, FontWeights.Medium, "Ps.TextSecondary");
         hideTitle.Margin = new Thickness(0, 0, 0, 8);
         hideBlock.Children.Add(hideTitle);
 
         var grid = new UniformGrid { Columns = 2 };
-
-        UIElement CreateHideItem(string label, Color modColor, Geometry icon, bool isChecked)
+        foreach (var (area, label, _) in PodPrivacy.Areas)
         {
+            string mod = area == PodPrivacy.Wifi ? "captiveportal" : area;
             var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 12, 4) };
-            var cb = new CheckBox { IsChecked = isChecked, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-            cb.SetResourceReference(StyleProperty, "PsSwitch");
-            var chip = SettingsUi.ModChip(modColor, icon, 28);
+            var cb = SettingsUi.Switch(PodPrivacy.HidesByChoice(area), on =>
+            {
+                if (_loading) return;
+                SettingsService.Instance.SetPrivacyHide(area, on);
+            }, $"Hide {label}");
+            cb.VerticalAlignment = VerticalAlignment.Center;
+            cb.Margin = new Thickness(0, 0, 8, 0);
+            _hideSwitches[area] = cb;
+            var chip = SettingsUi.ModChip(ModColors.Get(mod), SettingsIcons.ForMod(mod), 28);
             chip.Margin = new Thickness(0, 0, 8, 0);
             var tb = SettingsUi.CreateTextBlock(label, 13, FontWeights.Medium, "Ps.Text");
             tb.VerticalAlignment = VerticalAlignment.Center;
             p.Children.Add(cb);
             p.Children.Add(chip);
             p.Children.Add(tb);
-            return p;
+            grid.Children.Add(p);
         }
-
-        grid.Children.Add(CreateHideItem("Calendar event titles", ModColors.Calendar, SettingsIcons.Calendar, true));
-        grid.Children.Add(CreateHideItem("Download file names", ModColors.Downloads, SettingsIcons.Downloads, true));
-        grid.Children.Add(CreateHideItem("Screenshot previews", ModColors.Screenshots, SettingsIcons.Screenshots, true));
-        grid.Children.Add(CreateHideItem("Song and artist", ModColors.Music, SettingsIcons.Music, false));
-        grid.Children.Add(CreateHideItem("Wi-Fi network name", ModColors.CaptivePortal, SettingsIcons.Wifi, false));
-        grid.Children.Add(CreateHideItem("Antigravity task text", ModColors.Antigravity, SettingsIcons.Antigravity, true));
-
         hideBlock.Children.Add(grid);
-        var soonHideBlock = SettingsUi.Soon(hideBlock);
+        var soonHideBlock = hideBlock;
 
         var card = SettingsUi.Card(privacyRow, shortcutRow, soonHideBlock);
         var sec = SettingsUi.Section("PRIVACY MODE", card);
@@ -215,11 +214,14 @@ public sealed class PrivacyPage : SettingsPage
         folderPath.SetResourceReference(Path.FillProperty, "Ps.Text");
         folderChip.Child = folderPath;
 
-        var clearCacheBtn = SettingsUi.Soon(SettingsUi.Button("Clear", () => { }, "Clear cache"));
-        var cacheRow = SettingsUi.Row(folderChip, "Cache and logs", "Event cache, album art, error logs", clearCacheBtn);
+        _cacheDescTb = SettingsUi.CreateTextBlock("", 12, FontWeights.Medium, "Ps.TextSecondary");
+        _cacheDescTb.TextWrapping = TextWrapping.Wrap;
+        var clearCacheBtn = SettingsUi.Button("Clear", ClearCacheAndLogs, "Clear cache and logs");
+        var cacheRow = SettingsUi.Row(folderChip, "Cache and logs", _cacheDescTb, clearCacheBtn);
+        RefreshCacheSize();
 
         // Erase everything
-        var eraseBtn = SettingsUi.Soon(SettingsUi.ButtonDanger("Erase…", () => { }, "Erase everything"));
+        var eraseBtn = SettingsUi.ButtonDanger("Erase…", EraseEverything, "Erase everything");
         var eraseRow = SettingsUi.Row("Erase everything", "Signs out of every account, deletes settings, cache and logs, and restarts agPod", eraseBtn);
 
         var card = SettingsUi.Card(calRow, musRow, cacheRow, eraseRow);
@@ -231,27 +233,35 @@ public sealed class PrivacyPage : SettingsPage
     private void RefreshHotkeyStatus()
     {
         var c = SettingsService.Instance.Calendar;
-        bool calEnabled = SettingsService.Instance.CalendarEnabled;
-        var module = CalendarModule;
-
         _hotkeyBox.Text = string.IsNullOrEmpty(c.PrivacyHotkey) ? "Not set" : c.PrivacyHotkey;
+        _hotkeyDescTb.Text = string.IsNullOrEmpty(c.PrivacyHotkey) ? "No shortcut. Click the box and press a key combination."
+            : PrivacyShortcut.HotkeyFailed ? "That shortcut is used by another app. Choose a different one."
+            : "Click the box and press a key combination to change it";
+    }
 
-        if (!calEnabled)
-        {
-            _hotkeyDescTb.Text = "Works while Calendar is on.";
-        }
-        else if (string.IsNullOrEmpty(c.PrivacyHotkey))
-        {
-            _hotkeyDescTb.Text = "No shortcut. Click the box and press a key combination.";
-        }
-        else if (module?.HotkeyFailed == true)
-        {
-            _hotkeyDescTb.Text = "That shortcut is used by another app. Choose a different one.";
-        }
-        else
-        {
-            _hotkeyDescTb.Text = "Click the box and press a key combination to change it";
-        }
+    private void RefreshCacheSize()
+    {
+        long size = AppDataStore.CacheAndLogSize();
+        _cacheDescTb.Text = "Saved Calendar events, crash reports and approval logs · "
+            + (size == 0 ? "empty" : AppDataStore.FormatSize(size));
+    }
+
+    private void ClearCacheAndLogs()
+    {
+        int failed = AppDataStore.ClearCacheAndLogs();
+        RefreshCacheSize();
+        if (failed > 0) _cacheDescTb.Text += $" · {failed} file{(failed == 1 ? "" : "s")} in use, try again later";
+    }
+
+    private async void EraseEverything()
+    {
+        var owner = Window.GetWindow(this);
+        if (MessageBox.Show(owner!,
+                "Erase everything agPod keeps on this PC?\n\nThis signs out of Google and Last.fm, deletes your settings, cache and logs, "
+                + "and restarts agPod. Antigravity hooks stay installed.",
+                "Erase everything", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        await AppDataStore.EraseEverythingAsync();
+        AppDataStore.Restart();
     }
 
     private void RefreshStorageStatus()
@@ -268,7 +278,7 @@ public sealed class PrivacyPage : SettingsPage
     {
         _settingsHandler = (_, e) =>
         {
-            if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.CalendarEnabled)
+            if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.CalendarEnabled) or nameof(SettingsService.PrivacyHides)
                 or nameof(SettingsService.EnableToasts) or nameof(SettingsService.ToastDoNotDisturb))
             {
                 Dispatcher.BeginInvoke(OnSettingsReload);
@@ -276,11 +286,8 @@ public sealed class PrivacyPage : SettingsPage
         };
         SettingsService.Instance.PropertyChanged += _settingsHandler;
 
-        if (CalendarModule is { } cal)
-        {
-            _calendarStatusHandler = (_, _) => Dispatcher.BeginInvoke(RefreshHotkeyStatus);
-            cal.StatusChanged += _calendarStatusHandler;
-        }
+        _shortcutHandler = (_, _) => Dispatcher.BeginInvoke(RefreshHotkeyStatus);
+        PrivacyShortcut.Changed += _shortcutHandler;
 
         if (ScrobblerModule is { } scrobbler)
         {
@@ -301,6 +308,8 @@ public sealed class PrivacyPage : SettingsPage
             _dndSwitch.IsChecked = SettingsService.Instance.ToastDoNotDisturb;
             RefreshHotkeyStatus();
             RefreshStorageStatus();
+            RefreshCacheSize();
+            foreach (var (area, cb) in _hideSwitches) cb.IsChecked = PodPrivacy.HidesByChoice(area);
         }
         finally
         {
@@ -316,10 +325,10 @@ public sealed class PrivacyPage : SettingsPage
             _settingsHandler = null;
         }
 
-        if (_calendarStatusHandler != null && CalendarModule is { } cal)
+        if (_shortcutHandler != null)
         {
-            cal.StatusChanged -= _calendarStatusHandler;
-            _calendarStatusHandler = null;
+            PrivacyShortcut.Changed -= _shortcutHandler;
+            _shortcutHandler = null;
         }
 
         if (_scrobblerStatusHandler != null && ScrobblerModule is { } scrobbler)

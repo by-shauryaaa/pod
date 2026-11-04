@@ -184,8 +184,14 @@ public class SettingsService : INotifyPropertyChanged
     public bool CalendarEnabled
     {
         get => _currentConfig.Calendar.Enabled;
-        set { if (_currentConfig.Calendar.Enabled != value) { _currentConfig.Calendar.Enabled = value; SaveAndNotify(); } }
+        set { if (_currentConfig.Calendar.Enabled != value) { _currentConfig.Calendar.Enabled = value; SaveAndNotify(); OnPropertyChanged(nameof(CalendarActive)); } }
     }
+
+    // Calendar ships after Google verification; until then only Developer mode unlocks it.
+    public bool CalendarAvailable => DeveloperMode;
+
+    // CalendarEnabled is the stored switch, kept while Calendar is unavailable; this is what the app acts on.
+    public bool CalendarActive => CalendarEnabled && CalendarAvailable;
 
     public CalendarSettings Calendar => _currentConfig.Calendar;
 
@@ -196,7 +202,7 @@ public class SettingsService : INotifyPropertyChanged
         mutate(_currentConfig.Calendar);
         Save();
         OnPropertyChanged(nameof(Calendar));
-        if (wasEnabled != _currentConfig.Calendar.Enabled) OnPropertyChanged(nameof(CalendarEnabled));
+        if (wasEnabled != _currentConfig.Calendar.Enabled) { OnPropertyChanged(nameof(CalendarEnabled)); OnPropertyChanged(nameof(CalendarActive)); }
     }
 
     public bool PomodoroEnabled
@@ -299,10 +305,67 @@ public class SettingsService : INotifyPropertyChanged
         set { if (_currentConfig.TrayClickAction != value) { _currentConfig.TrayClickAction = value; SaveAndNotify(); } }
     }
 
+    public bool HideInFullscreen
+    {
+        get => _currentConfig.HideInFullscreen;
+        set { if (_currentConfig.HideInFullscreen != value) { _currentConfig.HideInFullscreen = value; SaveAndNotify(); } }
+    }
+
+    public AnimationMode AnimationMode
+    {
+        get => _currentConfig.AnimationMode;
+        set { if (_currentConfig.AnimationMode != value) { _currentConfig.AnimationMode = value; SaveAndNotify(); } }
+    }
+
+    public string Display
+    {
+        get => _currentConfig.Display;
+        set { if (_currentConfig.Display != value) { _currentConfig.Display = value ?? ""; SaveAndNotify(); } }
+    }
+
+    public bool AntigravityHideWhenIdle
+    {
+        get => _currentConfig.AntigravityHideWhenIdle;
+        set { if (_currentConfig.AntigravityHideWhenIdle != value) { _currentConfig.AntigravityHideWhenIdle = value; SaveAndNotify(); } }
+    }
+
+    public bool AntigravityApprovalToasts
+    {
+        get => _currentConfig.AntigravityApprovalToasts;
+        set { if (_currentConfig.AntigravityApprovalToasts != value) { _currentConfig.AntigravityApprovalToasts = value; SaveAndNotify(); } }
+    }
+
+    public bool CheckForUpdates
+    {
+        get => _currentConfig.CheckForUpdates;
+        set { if (_currentConfig.CheckForUpdates != value) { _currentConfig.CheckForUpdates = value; SaveAndNotify(); } }
+    }
+
+    public IReadOnlyDictionary<string, bool> PrivacyHides => _currentConfig.PrivacyHides;
+
+    public void SetPrivacyHide(string area, bool hide)
+    {
+        _currentConfig.PrivacyHides[area] = hide;
+        Save();
+        OnPropertyChanged(nameof(PrivacyHides));
+    }
+
+    // Records the latest release found by the update check (never writes anything the user chose).
+    public void SetUpdateCheck(DateTime checkedUtc, string? latestVersion, string? url)
+    {
+        _currentConfig.LastUpdateCheckUtc = checkedUtc;
+        _currentConfig.LatestVersion = latestVersion;
+        _currentConfig.LatestVersionUrl = url;
+        Save();
+        OnPropertyChanged(nameof(LatestVersion));
+    }
+
+    public string? LatestVersion => _currentConfig.LatestVersion;
+
     public bool DeveloperMode
     {
         get => _currentConfig.DeveloperMode;
-        set { if (_currentConfig.DeveloperMode != value) { _currentConfig.DeveloperMode = value; SaveAndNotify(); } }
+        set { if (_currentConfig.DeveloperMode != value) { _currentConfig.DeveloperMode = value; SaveAndNotify(); OnPropertyChanged(nameof(CalendarActive)); } }
     }
 
     public void ResetToDefaults()
@@ -353,9 +416,18 @@ public class SettingsService : INotifyPropertyChanged
         OnPropertyChanged(nameof(PodLeaveDelayMs));
         OnPropertyChanged(nameof(TrayClickAction));
         OnPropertyChanged(nameof(DeveloperMode));
+        OnPropertyChanged(nameof(HideInFullscreen));
+        OnPropertyChanged(nameof(AnimationMode));
+        OnPropertyChanged(nameof(Display));
+        OnPropertyChanged(nameof(AntigravityHideWhenIdle));
+        OnPropertyChanged(nameof(AntigravityApprovalToasts));
+        OnPropertyChanged(nameof(CheckForUpdates));
+        OnPropertyChanged(nameof(PrivacyHides));
+        OnPropertyChanged(nameof(LatestVersion));
         OnPropertyChanged(nameof(CaptivePortalEnabled));
         OnPropertyChanged(nameof(CaptivePortal));
         OnPropertyChanged(nameof(CalendarEnabled));
+        OnPropertyChanged(nameof(CalendarActive));
         OnPropertyChanged(nameof(Calendar));
         OnPropertyChanged(nameof(PomodoroEnabled));
         OnPropertyChanged(nameof(Pomodoro));

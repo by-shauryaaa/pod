@@ -35,6 +35,12 @@ public sealed class MusicPage : SettingsPage
 
     // Apps section
     private Border _appsCard = null!;
+    private CheckBox _coloursSwitch = null!;
+    private CheckBox _transitionSwitch = null!;
+    private ComboBox _hideSelect = null!;
+    // The Last.fm card is rebuilt only when its state changes, so typing in it survives status updates.
+    private string? _lastFmBuiltFor;
+    private string _lastFmMessage = "";
     private TextBlock _musicStatusTb = null!;
 
     // Last.fm section
@@ -95,25 +101,27 @@ public sealed class MusicPage : SettingsPage
     {
         var s = SettingsService.Instance;
 
+        _coloursSwitch = SettingsUi.Switch(s.Music.UseArtColours, on =>
+        {
+            if (_loading) return;
+            SettingsService.Instance.UpdateMusic(m => m.UseArtColours = on);
+        }, "Use album colours");
         var coloursRow = SettingsUi.Row(
             "Use album colours",
             "Tint the card from the art; off keeps it light blue",
-            SettingsUi.Switch(s.Music.UseArtColours, on =>
-            {
-                if (_loading) return;
-                SettingsService.Instance.UpdateMusic(m => m.UseArtColours = on);
-            }, "Use album colours"));
+            _coloursSwitch);
 
+        _transitionSwitch = SettingsUi.Switch(s.Music.ShowTransition, on =>
+        {
+            if (_loading) return;
+            SettingsService.Instance.UpdateMusic(m => m.ShowTransition = on);
+        }, "Animate song changes");
         var transRow = SettingsUi.Row(
             "Animate song changes",
             "Show the new song in its own circle, then slide it in",
-            SettingsUi.Switch(s.Music.ShowTransition, on =>
-            {
-                if (_loading) return;
-                SettingsService.Instance.UpdateMusic(m => m.ShowTransition = on);
-            }, "Animate song changes"));
+            _transitionSwitch);
 
-        var hideSelect = SettingsUi.Select(
+        _hideSelect = SettingsUi.Select(
             PausedHideChoices,
             s.Music.PausedHideSeconds,
             val =>
@@ -126,7 +134,7 @@ public sealed class MusicPage : SettingsPage
         var hideRow = SettingsUi.Row(
             "Hide paused music after",
             "Comes back when playback resumes; hovering keeps it",
-            hideSelect);
+            _hideSelect);
 
         var card = SettingsUi.Card(coloursRow, transRow, hideRow);
         var medSec = SettingsUi.Section("CARD", card); medSec.Tag = "media"; _mainStack.Children.Add(medSec);
@@ -179,7 +187,9 @@ public sealed class MusicPage : SettingsPage
 
         if (allApps.Count == 0)
         {
-            rows.Add(SettingsUi.Row("No apps yet. Play something, then come back here.", (string?)null));
+            var empty = SettingsUi.Note("No apps yet. Play something, then come back here.");
+            empty.Margin = new Thickness(16, 14, 16, 14);
+            rows.Add(empty);
         }
         else
         {
@@ -251,12 +261,13 @@ public sealed class MusicPage : SettingsPage
         newCard.Child = null;
         _appsCard.Child = inner;
         _appsCard.CornerRadius = newCard.CornerRadius;
-        _appsCard.Background = newCard.Background;
-        _appsCard.BorderBrush = newCard.BorderBrush;
+        _appsCard.SetResourceReference(Border.BackgroundProperty, "Ps.Card");
+        _appsCard.SetResourceReference(Border.BorderBrushProperty, "Ps.CardBorder");
         _appsCard.BorderThickness = newCard.BorderThickness;
 
         var m = MusicModule;
-        _musicStatusTb.Text = m == null ? "Unavailable" : m.IsDemo ? "Showing a demo state" : m.Status;
+        _musicStatusTb.Text = m == null ? "Unavailable" : m.IsDemo ? "Showing a demo state"
+            : !SettingsService.Instance.MusicEnabled ? "Turn on Music to see what's playing." : m.Status;
     }
 
     private static string GetAppTitle(string appId)
@@ -294,7 +305,10 @@ public sealed class MusicPage : SettingsPage
         var module = ScrobblerModule;
         bool connected = module?.IsConnected == true && module.State != ScrobblerState.ReconnectNeeded && module.State != ScrobblerState.CheckKey;
         bool waiting = _scrobblerConnectCts != null;
-
+        string builtFor = waiting ? "waiting" : connected ? $"connected:{module?.Username}" : $"setup:{module?.State}";
+        _scrobblerStatusTb.Text = module == null ? "Unavailable" : module.Status;
+        if (builtFor == _lastFmBuiltFor) return;
+        _lastFmBuiltFor = builtFor;
         var rows = new List<UIElement>();
 
         // 28 × 28 red "fm" chip
@@ -402,17 +416,20 @@ public sealed class MusicPage : SettingsPage
             _scrobblerMessageTb = SettingsUi.CreateTextBlock("", 12, FontWeights.Medium, "Ps.Danger");
             _scrobblerMessageTb.Margin = new Thickness(0, 8, 0, 0);
             _scrobblerMessageTb.TextWrapping = TextWrapping.Wrap;
-            _scrobblerMessageTb.Visibility = Visibility.Collapsed;
+            ShowMessage(_scrobblerMessageTb, _lastFmMessage);
             setupBlock.Children.Add(_scrobblerMessageTb);
 
             rows.Add(setupBlock);
         }
 
-        // Soon: Show Scrobbled in the pod
-        var scrobbledFlashRow = SettingsUi.Soon(SettingsUi.Row(
+        var scrobbledFlashRow = SettingsUi.Row(
             "Show \"Scrobbled\" in the pod",
-            "A two-second flash with the song title",
-            SettingsUi.Switch(false, _ => { }, "Show Scrobbled in the pod")));
+            "A two-second card with the song title after each one",
+            SettingsUi.Switch(SettingsService.Instance.Scrobbler.ShowFlash, on =>
+            {
+                if (_loading) return;
+                SettingsService.Instance.UpdateScrobbler(sc => sc.ShowFlash = on);
+            }, "Show Scrobbled in the pod"));
         rows.Add(scrobbledFlashRow);
 
         var newCard = SettingsUi.Card(rows.ToArray());
@@ -420,11 +437,9 @@ public sealed class MusicPage : SettingsPage
         newCard.Child = null;
         _scrobblerCard.Child = inner;
         _scrobblerCard.CornerRadius = newCard.CornerRadius;
-        _scrobblerCard.Background = newCard.Background;
-        _scrobblerCard.BorderBrush = newCard.BorderBrush;
+        _scrobblerCard.SetResourceReference(Border.BackgroundProperty, "Ps.Card");
+        _scrobblerCard.SetResourceReference(Border.BorderBrushProperty, "Ps.CardBorder");
         _scrobblerCard.BorderThickness = newCard.BorderThickness;
-
-        _scrobblerStatusTb.Text = module == null ? "Unavailable" : module.Status;
     }
 
     private async void ConnectScrobbler()
@@ -442,11 +457,10 @@ public sealed class MusicPage : SettingsPage
 
         if (LastFmCredentials.Validate(key, secret) is { } problem)
         {
-            ShowMessage(_scrobblerMessageTb, problem);
+            SetLastFmMessage(problem);
             return;
         }
-
-        ShowMessage(_scrobblerMessageTb, "");
+        SetLastFmMessage("");
         _scrobblerConnectCts = new CancellationTokenSource();
         RefreshLastFmSection();
 
@@ -467,7 +481,7 @@ public sealed class MusicPage : SettingsPage
             SettingsService.Instance.ScrobblerEnabled = true;
         }
 
-        ShowMessage(_scrobblerMessageTb, result.Success ? "" : LastFmAuth.Describe(result.Error));
+        SetLastFmMessage(result.Success ? "" : LastFmAuth.Describe(result.Error));
         RefreshLastFmSection();
         RefreshMusicApps();
     }
@@ -482,7 +496,7 @@ public sealed class MusicPage : SettingsPage
         ScrobblerModule?.Disconnect(forgetKey);
         if (forgetKey && _apiKeyTb != null) _apiKeyTb.Clear();
         if (_apiSecretPb != null) _apiSecretPb.Clear();
-        ShowMessage(_scrobblerMessageTb, "");
+        SetLastFmMessage("");
         RefreshLastFmSection();
         RefreshMusicApps();
     }
@@ -491,7 +505,7 @@ public sealed class MusicPage : SettingsPage
     {
         var privacyText = SettingsUi.Note(
             "Song details, album art, the output device and its volume are read from Windows and stay on this device; nothing is saved. "
-            + "Privacy mode doesn't hide music.");
+            + "Privacy mode can hide the song and artist: choose it in Privacy & data.");
         var card = SettingsUi.Card(SettingsUi.Row("Privacy", privacyText));
         var musPrivSec = SettingsUi.Section("PRIVACY", card); musPrivSec.Tag = "privacy"; _mainStack.Children.Add(musPrivSec);
     }
@@ -554,7 +568,9 @@ public sealed class MusicPage : SettingsPage
     {
         _loading = true;
         _enableSwitch.IsChecked = SettingsService.Instance.MusicEnabled;
-
+        _coloursSwitch.IsChecked = SettingsService.Instance.Music.UseArtColours;
+        _transitionSwitch.IsChecked = SettingsService.Instance.Music.ShowTransition;
+        SettingsUi.UpdateSelect(_hideSelect, SettingsService.Instance.Music.PausedHideSeconds);
         if (SettingsService.Instance.DeveloperMode && _previewSection == null)
         {
             BuildPreviewStatesSection();
@@ -585,6 +601,12 @@ public sealed class MusicPage : SettingsPage
         if (_musicStatusHandler != null && MusicModule is { } m) m.StatusChanged -= _musicStatusHandler;
         if (_scrobblerStatusHandler != null && ScrobblerModule is { } s) s.StatusChanged -= _scrobblerStatusHandler;
         _scrobblerConnectCts?.Cancel();
+    }
+
+    private void SetLastFmMessage(string text)
+    {
+        _lastFmMessage = text;
+        ShowMessage(_scrobblerMessageTb, text);
     }
 
     private static void ShowMessage(TextBlock? target, string text)

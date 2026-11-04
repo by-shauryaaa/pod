@@ -22,7 +22,7 @@ public sealed class WifiMini : IMiniProvider
     public string MiniName => "Wi-Fi";
     public string MiniDescription => "Whether you're online, and the network's name";
     public Geometry MiniIcon => _module.IsInternetConnected ? MaterialSymbols.WifiLock : MaterialSymbols.WifiAlert;
-    public bool DefaultEnabled => true;
+    public bool DefaultEnabled => false;
     public bool IsExpandable => false;
 
     public event EventHandler? MiniPresentationChanged;

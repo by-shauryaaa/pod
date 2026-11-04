@@ -50,7 +50,7 @@ public sealed class MeshGradientSurface : FrameworkElement
 
     public bool MotionEnabled
     {
-        get => _userMotionEnabled && SystemParameters.ClientAreaAnimation;
+        get => _userMotionEnabled && PodMotion.Decorative;
         set
         {
             if (_userMotionEnabled != value)
@@ -124,7 +124,7 @@ public sealed class MeshGradientSurface : FrameworkElement
 
     private void UpdateTargetSpeed()
     {
-        bool effectiveMotion = _userMotionEnabled && SystemParameters.ClientAreaAnimation;
+        bool effectiveMotion = _userMotionEnabled && PodMotion.Decorative;
         _targetSpeed = (_targetPalette.Moves && effectiveMotion) ? 1.0 : 0.0;
     }
 

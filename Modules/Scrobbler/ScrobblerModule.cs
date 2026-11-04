@@ -272,6 +272,7 @@ public sealed class ScrobblerModule : IPodCardModule, IModuleLifecycle, IPodDraw
 
     private void Flash(long playId, string title, string artist)
     {
+        if (!SettingsService.Instance.Scrobbler.ShowFlash) return; // Settings → Music → Show "Scrobbled" in the pod
         _flash = (playId, title, artist);
         _flashUntil = Services.Clock() + FlashTime;
         Publish();

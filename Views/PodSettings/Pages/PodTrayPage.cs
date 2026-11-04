@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using AgyPet.Config;
 using AgyPet.Controls;
+using AgyPet.Native;
 using AgyPet.Utils;
 
 namespace AgyPet.Views.PodSettings.Pages;
@@ -28,6 +29,9 @@ public sealed class PodTrayPage : SettingsPage
     private Border _spotCentreBorder = null!;
     private Border _spotRightBorder = null!;
     private CheckBox _allowDraggingSwitch = null!;
+    private ComboBox _displaySelect = null!;
+    private CheckBox _fullscreenSwitch = null!;
+    private Border _animationSegmented = null!;
 
     // Behaviour controls
     private Border _leaveDelaySegmented = null!;
@@ -99,11 +103,9 @@ public sealed class PodTrayPage : SettingsPage
             Width = 44,
             Height = 12,
             Cursor = System.Windows.Input.Cursors.Hand,
-            Content = _spotLeftBorder,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(0)
+            Content = _spotLeftBorder
         };
+        _spotLeft.SetResourceReference(FrameworkElement.StyleProperty, "PsBareButton");
         AutomationProperties.SetName(_spotLeft, "Top left");
         _spotLeft.Click += (_, _) => SelectPositionPreset("Top left");
         Canvas.SetLeft(_spotLeft, 12);
@@ -116,11 +118,9 @@ public sealed class PodTrayPage : SettingsPage
             Width = 44,
             Height = 12,
             Cursor = System.Windows.Input.Cursors.Hand,
-            Content = _spotCentreBorder,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(0)
+            Content = _spotCentreBorder
         };
+        _spotCentre.SetResourceReference(FrameworkElement.StyleProperty, "PsBareButton");
         AutomationProperties.SetName(_spotCentre, "Top centre");
         _spotCentre.Click += (_, _) => SelectPositionPreset("Top centre");
         Canvas.SetLeft(_spotCentre, 85);
@@ -133,11 +133,9 @@ public sealed class PodTrayPage : SettingsPage
             Width = 44,
             Height = 12,
             Cursor = System.Windows.Input.Cursors.Hand,
-            Content = _spotRightBorder,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Padding = new Thickness(0)
+            Content = _spotRightBorder
         };
+        _spotRight.SetResourceReference(FrameworkElement.StyleProperty, "PsBareButton");
         AutomationProperties.SetName(_spotRight, "Top right");
         _spotRight.Click += (_, _) => SelectPositionPreset("Top right");
         Canvas.SetLeft(_spotRight, 158);
@@ -157,11 +155,23 @@ public sealed class PodTrayPage : SettingsPage
             _positionDescTb,
             _screenPicture);
 
-        // Display (Soon)
-        var displayRow = SettingsUi.Soon(SettingsUi.Row(
+        // Display: the main one, or another connected display by its Windows device name.
+        var displays = Displays.All();
+        var displayChoices = displays.Select((d, i) => (d.Primary ? "" : d.Device, Displays.Label(d, i))).ToList();
+        string chosen = SettingsService.Instance.Display;
+        if (chosen.Length > 0 && displayChoices.All(c => c.Item1 != chosen)) displayChoices.Add((chosen, "A display that isn't connected"));
+        if (displayChoices.All(c => c.Item1 != "")) displayChoices.Insert(0, ("", "Main display"));
+        _displaySelect = SettingsUi.Select(displayChoices.ToArray(), chosen, device =>
+        {
+            if (_loading) return;
+            SettingsService.Instance.Display = device;
+            MainWindow.Instance?.MoveToDisplay(device);
+            UpdatePositionVisuals();
+        }, "Display");
+        var displayRow = SettingsUi.Row(
             "Display",
-            "The pod follows this screen when you plug in or unplug monitors",
-            SettingsUi.Select(new[] { ("main", "Main display") }, "main", _ => { }, "Display")));
+            "The pod goes back to this screen when you plug in or unplug monitors",
+            _displaySelect);
 
         // Allow dragging + Reset button
         var resetBtn = SettingsUi.IconButton(SettingsIcons.RestartAlt, "Reset position", () =>
@@ -290,21 +300,29 @@ public sealed class PodTrayPage : SettingsPage
             "How see-through the pod is",
             opacityStack);
 
-        // Hide during full-screen apps (Soon)
-        var fullScreenRow = SettingsUi.Soon(SettingsUi.Row(
+        _fullscreenSwitch = SettingsUi.Switch(SettingsService.Instance.HideInFullscreen, on =>
+        {
+            if (_loading) return;
+            SettingsService.Instance.HideInFullscreen = on;
+        }, "Hide during full-screen apps");
+        var fullScreenRow = SettingsUi.Row(
             "Hide during full-screen apps",
-            "Games, videos and presentations",
-            SettingsUi.Switch(false, _ => { }, "Hide during full-screen apps")));
+            "Games, videos and presentations. An approval waiting for you still shows.",
+            _fullscreenSwitch);
 
-        // Animations (Soon)
-        var animRow = SettingsUi.Soon(SettingsUi.Row(
+        _animationSegmented = SettingsUi.Segmented(
+            new[] { (AnimationMode.FollowWindows, "Follow Windows"), (AnimationMode.Reduced, "Reduced"), (AnimationMode.Off, "Off") },
+            SettingsService.Instance.AnimationMode,
+            mode =>
+            {
+                if (_loading) return;
+                SettingsService.Instance.AnimationMode = mode;
+            },
+            "Animations");
+        var animRow = SettingsUi.Row(
             "Animations",
-            "Off also follows Windows' Animation effects",
-            SettingsUi.Segmented(
-                new[] { ("follow", "Follow Windows"), ("reduced", "Reduced"), ("off", "Off") },
-                "follow",
-                _ => { },
-                "Animations")));
+            "Reduced keeps the pod changing shape but drops decorative motion; Off makes everything instant",
+            _animationSegmented);
 
         var card = SettingsUi.Card(leaveRow, opacityRow, fullScreenRow, animRow);
         var behSec = SettingsUi.Section("BEHAVIOUR", card); behSec.Tag = "behaviour"; _mainStack.Children.Add(behSec);
@@ -422,7 +440,8 @@ public sealed class PodTrayPage : SettingsPage
         if (propertyName is nameof(SettingsService.PositionPreset) or nameof(SettingsService.AllowDragging)
             or nameof(SettingsService.PodLeaveDelayMs) or nameof(SettingsService.Opacity)
             or nameof(SettingsService.Theme) or nameof(SettingsService.ShowTrayIcon)
-            or nameof(SettingsService.TrayClickAction) or null or "")
+            or nameof(SettingsService.TrayClickAction) or nameof(SettingsService.HideInFullscreen)
+            or nameof(SettingsService.AnimationMode) or nameof(SettingsService.Display) or null or "")
         {
             _loading = true;
             UpdatePositionVisuals();
@@ -439,6 +458,9 @@ public sealed class PodTrayPage : SettingsPage
             _showTraySwitch.IsChecked = SettingsService.Instance.ShowTrayIcon;
             SettingsUi.UpdateSegmented(_trayActionSegmented, SettingsService.Instance.TrayClickAction);
             _launchStartupSwitch.IsChecked = StartupRegistration.IsEnabled();
+            _fullscreenSwitch.IsChecked = SettingsService.Instance.HideInFullscreen;
+            SettingsUi.UpdateSegmented(_animationSegmented, SettingsService.Instance.AnimationMode);
+            SettingsUi.UpdateSelect(_displaySelect, SettingsService.Instance.Display);
             _loading = false;
         }
     }

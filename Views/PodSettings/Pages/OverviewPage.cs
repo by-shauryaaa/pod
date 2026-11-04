@@ -334,7 +334,7 @@ public sealed class OverviewPage : SettingsPage
 
             ("calendar", "Calendar", SettingsIcons.Calendar, ModColors.Calendar,
 
-                () => SettingsService.Instance.CalendarEnabled,
+                () => SettingsService.Instance.CalendarActive,
 
                 on => SettingsService.Instance.CalendarEnabled = on,
 
@@ -426,7 +426,8 @@ public sealed class OverviewPage : SettingsPage
 
 
 
-            var tile = CreateModTile(def.ModId, def.Title, def.Icon, def.Color, def.IsOn, def.Toggle, def.GetStatus, isWeather: def.ModId == "weather");
+            var tile = CreateModTile(def.ModId, def.Title, def.Icon, def.Color, def.IsOn, def.Toggle, def.GetStatus,
+                isSoon: def.ModId == "weather" || (def.ModId == "calendar" && !SettingsService.Instance.CalendarAvailable));
 
             tile.Margin = new Thickness(c == 0 ? 0 : 4, r == 0 ? 0 : 8, c == 3 ? 0 : 4, 0);
 
@@ -448,7 +449,7 @@ public sealed class OverviewPage : SettingsPage
 
 
 
-    private Button CreateModTile(string modId, string title, Geometry icon, Color color, Func<bool> isOn, Action<bool> toggle, Func<string> getStatus, bool isWeather)
+    private Button CreateModTile(string modId, string title, Geometry icon, Color color, Func<bool> isOn, Action<bool> toggle, Func<string> getStatus, bool isSoon)
 
     {
 
@@ -456,7 +457,7 @@ public sealed class OverviewPage : SettingsPage
 
         {
 
-            
+
 
             Tag = modId
 
@@ -514,7 +515,7 @@ public sealed class OverviewPage : SettingsPage
 
         CheckBox? switchControl = null;
 
-        if (!isWeather)
+        if (!isSoon)
 
         {
 
@@ -580,7 +581,7 @@ public sealed class OverviewPage : SettingsPage
 
         {
 
-            Text = isOn() ? getStatus() : "Off",
+            Text = isSoon ? "Coming soon" : isOn() ? getStatus() : "Off",
 
             FontSize = 12,
 
@@ -605,12 +606,14 @@ public sealed class OverviewPage : SettingsPage
 
 
 
-        if (isWeather)
-
+        if (isSoon)
         {
-
+            // Greyed like an "Off" tile; RefreshTiles leaves it alone.
+            btn.SetResourceReference(Button.BackgroundProperty, "Ps.Card");
+            btn.SetResourceReference(Button.BorderBrushProperty, "Ps.CardBorder");
+            btn.BorderThickness = new Thickness(1);
+            if (btn.Content is Grid g) ApplyContentColor(g, null, isLightTrack: true, color);
             SettingsUi.Soon(btn);
-
         }
 
 
@@ -643,7 +646,7 @@ public sealed class OverviewPage : SettingsPage
 
 
 
-            if (t.ModId == "weather") continue;
+            if (t.Switch == null) continue; // "Soon" tiles keep their greyed look and text
 
 
 

@@ -76,7 +76,6 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
 {
     public const string ModuleId = "calendar";
     public static readonly Color CardSurface = Color.FromRgb(0xED, 0xED, 0xED);
-    private const int PrivacyHotkeyId = 0xCA1;
     private static readonly TimeSpan SyncInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ListRefreshInterval = TimeSpan.FromHours(6);
     private static readonly TimeSpan[] Backoff = { TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15) };
@@ -103,7 +102,6 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
     private DateTimeOffset _nextSyncUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastListRefreshUtc = DateTimeOffset.MinValue;
     private int _failures;
-    private string _registeredHotkey = "";
     private string _selectionSignature = "";
     private List<CalendarEvent>? _demoEvents;
     private bool _demoPrivacy;
@@ -143,7 +141,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
 
     public bool IsEnabled
     {
-        get => SettingsService.Instance.CalendarEnabled;
+        get => SettingsService.Instance.CalendarActive;
         set => SettingsService.Instance.CalendarEnabled = value;
     }
 
@@ -155,7 +153,8 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
     public DateTimeOffset? LastSyncUtc { get; private set; }
     public SyncProblem LastProblem { get; private set; }
     public bool IsSyncing { get; private set; }
-    public bool HotkeyFailed { get; private set; }
+    // The shortcut now belongs to the app; kept for the classic settings window.
+    public bool HotkeyFailed => PrivacyShortcut.HotkeyFailed;
     public bool IsActive => _active;
     public PhaseResult? CurrentResult => _result;
     public bool IsDemo => _demoEvents != null;
@@ -163,7 +162,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
     public string? ClientId => OAuthClientStore.Load(Services.Secrets)?.ClientId;
 
     private static CalendarSettings Settings => SettingsService.Instance.Calendar;
-    private bool Privacy => PodPrivacy.IsOn || _demoPrivacy;
+    private bool Privacy => PodPrivacy.Hides(PodPrivacy.Calendar) || _demoPrivacy;
 
     #region Lifecycle
 
@@ -208,7 +207,6 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
         _data = _cache.Load();
         _selectionSignature = SelectionSignature();
         _nextSyncUtc = Services.Now();
-        RegisterHotkey();
         _timer ??= CreateTimer();
         Evaluate();
     }
@@ -219,8 +217,6 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
         _active = false;
         _timer?.Stop();
         _syncCts?.Cancel();
-        GlobalHotkeys.Unregister(PrivacyHotkeyId);
-        _registeredHotkey = "";
         _hovered = _pinned = false;
         _hoverEvents = Array.Empty<PhaseItem>();
         _autoExpandKey = null;
@@ -237,14 +233,13 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SettingsService.CalendarEnabled))
+        if (e.PropertyName == nameof(SettingsService.CalendarActive))
         {
             if (IsEnabled) Activate(); else Deactivate();
             OnPropertyChanged(nameof(IsEnabled));
         }
-        else if (e.PropertyName == nameof(SettingsService.Calendar) && _active)
+        else if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyHides) && _active)
         {
-            if (Settings.PrivacyHotkey != _registeredHotkey) RegisterHotkey();
             string signature = SelectionSignature();
             if (signature != _selectionSignature)
             {
@@ -608,24 +603,6 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
         _statusText = text;
         _statusUntil = Services.Now() + StatusDuration;
         Evaluate();
-    }
-
-    public void TogglePrivacy() => SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = !c.PrivacyMode);
-
-    private void RegisterHotkey()
-    {
-        string gesture = Settings.PrivacyHotkey ?? "";
-        _registeredHotkey = gesture;
-        if (string.IsNullOrWhiteSpace(gesture))
-        {
-            GlobalHotkeys.Unregister(PrivacyHotkeyId);
-            HotkeyFailed = false;
-        }
-        else
-        {
-            HotkeyFailed = !GlobalHotkeys.Register(PrivacyHotkeyId, gesture, () => OnUi(TogglePrivacy));
-        }
-        StatusChanged?.Invoke(this, EventArgs.Empty);
     }
 
     #endregion

@@ -218,13 +218,13 @@ public sealed class SettingsSidebar : Border
         var modsLabel = CreateGroupLabel("MODS");
         modsLabel.Margin = new Thickness(10, 10, 10, 4);
         navStack.Children.Add(modsLabel);
-        navStack.Children.Add(CreateModNavItem("calendar", "Calendar", SettingsIcons.Calendar, ModColors.Calendar, () => SettingsService.Instance.CalendarEnabled));
+        navStack.Children.Add(CreateModNavItem("calendar", "Calendar", SettingsIcons.Calendar, ModColors.Calendar, () => SettingsService.Instance.CalendarActive, () => !SettingsService.Instance.CalendarAvailable));
         navStack.Children.Add(CreateModNavItem("music", "Music", SettingsIcons.Music, ModColors.Music, () => SettingsService.Instance.MusicEnabled));
         navStack.Children.Add(CreateModNavItem("pomodoro", "Pomodoro", SettingsIcons.Pomodoro, ModColors.Pomodoro, () => SettingsService.Instance.PomodoroEnabled));
         navStack.Children.Add(CreateModNavItem("screenshots", "Screenshots", SettingsIcons.Screenshots, ModColors.Screenshots, () => SettingsService.Instance.ScreenshotsEnabled));
         navStack.Children.Add(CreateModNavItem("downloads", "Downloads", SettingsIcons.Downloads, ModColors.Downloads, () => SettingsService.Instance.DownloadsEnabled));
         navStack.Children.Add(CreateModNavItem("captiveportal", "Wi-Fi sign-in", SettingsIcons.Wifi, ModColors.Wifi, () => SettingsService.Instance.CaptivePortalEnabled));
-        navStack.Children.Add(CreateModNavItem("weather", "Weather", SettingsIcons.Weather, ModColors.Weather, () => false, isSoon: true));
+        navStack.Children.Add(CreateModNavItem("weather", "Weather", SettingsIcons.Weather, ModColors.Weather, () => false, () => true));
         navStack.Children.Add(CreateModNavItem("antigravity", "Antigravity", SettingsIcons.Antigravity, ModColors.Antigravity, () => SettingsService.Instance.EnableAntigravity));
 
         // Group System
@@ -328,7 +328,7 @@ public sealed class SettingsSidebar : Border
         return rb;
     }
 
-    private RadioButton CreateModNavItem(string pageId, string title, Geometry icon, Color color, Func<bool> isEnabled, bool isSoon = false)
+    private RadioButton CreateModNavItem(string pageId, string title, Geometry icon, Color color, Func<bool> isEnabled, Func<bool>? isSoon = null)
     {
         var rb = new RadioButton
         {
@@ -397,7 +397,7 @@ public sealed class SettingsSidebar : Border
 
         void UpdateState(bool isSelected)
         {
-            if (isSoon)
+            if (isSoon?.Invoke() == true)
             {
                 tagTb.Text = "Soon";
                 tagBorder.Visibility = Visibility.Visible;
@@ -451,7 +451,7 @@ public sealed class SettingsSidebar : Border
             return;
         }
 
-        var matches = SettingsSearchIndex.Entries
+        var matches = SettingsSearchIndex.Available
             .Where(entry =>
             {
                 string pageName = GetPageName(entry.PageId);

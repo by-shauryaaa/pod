@@ -332,6 +332,9 @@ static class AodTests
 
         Check(!aod.IsPeeking, "collapsing doesn't add another leave delay");
 
+        foreach (var provider in AgyPet.Modules.Minis.MiniRegistry.AllProviders)
+            Check(provider.DefaultEnabled == (provider.MiniId == AgyPet.Modules.Minis.DateTimeMini.Id), $"only Date & time is on by default ({provider.MiniId})");
+
         var freshConfig = new AppConfigData();
 
         Check(freshConfig.PodLeaveDelayMs == 1000, "fresh AppConfigData has PodLeaveDelayMs == 1000");

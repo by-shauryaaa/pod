@@ -103,7 +103,7 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? PresentationChanged;
     public event EventHandler? StatusChanged;
-    private bool Privacy => PodPrivacy.IsOn || _demoPrivacy;
+    private bool Privacy => PodPrivacy.Hides(PodPrivacy.Screenshots) || _demoPrivacy;
 
     public void Start()
     {
@@ -130,7 +130,7 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
             else if (!IsEnabled) { Deactivate(); StopDemo(); }
             PropertyChanged?.Invoke(this, new(nameof(IsEnabled)));
         }
-        else if (e.PropertyName == nameof(SettingsService.Calendar)) Publish(true);
+        else if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyHides)) Publish(true);
     }
     private void PowerChanged(object sender, PowerModeChangedEventArgs e)
     {

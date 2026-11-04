@@ -20,6 +20,16 @@ public sealed class AodSettings
     [JsonConverter(typeof(JsonStringEnumConverter<AodTrigger>))]
     public AodTrigger Trigger { get; set; } = AodTrigger.Always;
 
+    // Touching the top centre of the screen while a mod card is showing swaps the cards for the AOD until the pointer leaves.
+    public bool OverCards { get; set; } = true;
+
+    // Percent; the AOD is fully opaque while the pointer is over it.
+    public int Opacity { get; set; } = 100;
+    public const int MinOpacity = 30;
+
+    // While always shown, the AOD shifts by a pixel or two every few minutes so it doesn't burn in.
+    public bool BurnIn { get; set; } = true;
+
     public Dictionary<string, bool> Minis { get; set; } = new();
 
     public Dictionary<string, Dictionary<string, string>> MiniOptions { get; set; } = new();
@@ -53,6 +63,7 @@ public sealed class AodSettings
         Order ??= new();
         Order = Order.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList();
         if (!System.Enum.IsDefined(Trigger)) Trigger = AodTrigger.Always;
+        Opacity = System.Math.Clamp(Opacity, MinOpacity, 100);
         foreach (var (miniId, dict) in MiniOptions)
         {
             var provider = MiniRegistry.Get(miniId);

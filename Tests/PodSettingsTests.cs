@@ -28,7 +28,149 @@ public static class PodSettingsTests
         TestPodPause();
         TestContrastRatios();
         TestSettingsSearchIndex();
+        TestCalendarGate();
+        TestNotificationDefaults();
+        TestSettingsFeatures();
         Console.WriteLine("PodSettingsTests passed.");
+    }
+
+    // The settings that used to be "Soon" placeholders.
+    private static void TestSettingsFeatures()
+    {
+        var c = new AppConfigData();
+        Check(c.HideInFullscreen && c.AnimationMode == AnimationMode.FollowWindows && c.Display == "" && c.AntigravityHideWhenIdle
+            && !c.AntigravityApprovalToasts && !c.CheckForUpdates && c.Aod.Opacity == 100 && c.Aod.BurnIn && c.Scrobbler.ShowFlash,
+            "new settings have their defaults");
+        var aod = new AodSettings { Opacity = 5 };
+        aod.Normalize();
+        Check(aod.Opacity == AodSettings.MinOpacity, "AOD opacity is clamped");
+
+        // Update check: untrusted JSON; only a newer version with an https link offers a download.
+        var current = new Version(1, 0, 0);
+        var newer = AgyPet.Utils.UpdateCheck.Parse("{\"version\":\"1.2.0\",\"url\":\"https://example.com/agPod-Setup.exe\"}", current);
+        Check(newer.Outcome == AgyPet.Utils.UpdateCheck.Outcome.Available && newer.Url == "https://example.com/agPod-Setup.exe", "a newer version is offered");
+        var http = AgyPet.Utils.UpdateCheck.Parse("{\"version\":\"1.2.0\",\"url\":\"http://example.com/x.exe\"}", current);
+        Check(http.Url == AgyPet.Modules.Calendar.GoogleSetupGuide.HomepageUrl, "a non-https link falls back to the website");
+        Check(AgyPet.Utils.UpdateCheck.Parse("{\"version\":\"1.0.0\"}", current).Outcome == AgyPet.Utils.UpdateCheck.Outcome.UpToDate, "the same version is up to date");
+        Check(AgyPet.Utils.UpdateCheck.Parse("not json", current).Outcome == AgyPet.Utils.UpdateCheck.Outcome.Failed, "garbage fails safely");
+        Check(AgyPet.Utils.UpdateCheck.Parse("{\"version\":7}", current).Outcome == AgyPet.Utils.UpdateCheck.Outcome.Failed, "a non-string version fails safely");
+
+        // Privacy areas: nothing hides while privacy mode is off; each area follows its own switch.
+        var s = SettingsService.Instance;
+        bool privacyBefore = s.Calendar.PrivacyMode;
+        try
+        {
+            s.UpdateCalendar(cal => cal.PrivacyMode = false);
+            Check(!AgyPet.Utils.PodPrivacy.Hides(AgyPet.Utils.PodPrivacy.Downloads), "privacy mode off hides nothing");
+            s.UpdateCalendar(cal => cal.PrivacyMode = true);
+            Check(AgyPet.Utils.PodPrivacy.Hides(AgyPet.Utils.PodPrivacy.Downloads) && !AgyPet.Utils.PodPrivacy.Hides(AgyPet.Utils.PodPrivacy.Music),
+                "privacy mode hides the default areas");
+            s.SetPrivacyHide(AgyPet.Utils.PodPrivacy.Music, true);
+            s.SetPrivacyHide(AgyPet.Utils.PodPrivacy.Downloads, false);
+            Check(AgyPet.Utils.PodPrivacy.Hides(AgyPet.Utils.PodPrivacy.Music) && !AgyPet.Utils.PodPrivacy.Hides(AgyPet.Utils.PodPrivacy.Downloads),
+                "each area follows its switch");
+        }
+        finally
+        {
+            s.SetPrivacyHide(AgyPet.Utils.PodPrivacy.Music, false);
+            s.SetPrivacyHide(AgyPet.Utils.PodPrivacy.Downloads, true);
+            s.UpdateCalendar(cal => cal.PrivacyMode = privacyBefore);
+        }
+
+        // Animations.
+        var modeBefore = s.AnimationMode;
+        try
+        {
+            s.AnimationMode = AnimationMode.Off;
+            Check(!AgyPet.Controls.PodMotion.Morphs && !AgyPet.Controls.PodMotion.Decorative, "Off makes everything instant");
+            s.AnimationMode = AnimationMode.Reduced;
+            Check(AgyPet.Controls.PodMotion.Morphs && !AgyPet.Controls.PodMotion.Decorative, "Reduced keeps morphs and drops decoration");
+        }
+        finally { s.AnimationMode = modeBefore; }
+
+        // Displays: at least one, exactly one main display.
+        var displays = AgyPet.Native.Displays.All();
+        Check(displays.Count >= 1 && displays.Count(d => d.Primary) == 1 && displays[0].Primary, "displays are listed with the main one first");
+
+        // Cache and logs: only agPod's own files, all cleared.
+        string temp = Path.Combine(Path.GetTempPath(), $"agpod-data-{Guid.NewGuid():N}");
+        var (roaming, legacy, local) = (AgyPet.Utils.AppDataStore.RoamingDir, AgyPet.Utils.AppDataStore.LegacyDir, AgyPet.Utils.AppDataStore.LocalDir);
+        try
+        {
+            AgyPet.Utils.AppDataStore.RoamingDir = Path.Combine(temp, "roaming");
+            AgyPet.Utils.AppDataStore.LegacyDir = Path.Combine(temp, "legacy");
+            AgyPet.Utils.AppDataStore.LocalDir = Path.Combine(temp, "local");
+            Directory.CreateDirectory(AgyPet.Utils.AppDataStore.RoamingDir);
+            Directory.CreateDirectory(AgyPet.Utils.AppDataStore.LegacyDir);
+            Directory.CreateDirectory(Path.Combine(AgyPet.Utils.AppDataStore.LocalDir, "calendar"));
+            File.WriteAllText(Path.Combine(AgyPet.Utils.AppDataStore.RoamingDir, "crash.log"), "crash");
+            File.WriteAllText(Path.Combine(AgyPet.Utils.AppDataStore.LegacyDir, "native-approvals.log"), "log");
+            File.WriteAllText(Path.Combine(AgyPet.Utils.AppDataStore.LocalDir, "calendar", "events.json"), "{}");
+            string keep = Path.Combine(AgyPet.Utils.AppDataStore.RoamingDir, "config.json");
+            File.WriteAllText(keep, "{}");
+            Check(AgyPet.Utils.AppDataStore.CacheAndLogSize() == 10, "cache and logs are measured");
+            Check(AgyPet.Utils.AppDataStore.ClearCacheAndLogs() == 0 && AgyPet.Utils.AppDataStore.CacheAndLogSize() == 0, "cache and logs are cleared");
+            Check(File.Exists(keep), "clearing keeps the settings");
+        }
+        finally
+        {
+            (AgyPet.Utils.AppDataStore.RoamingDir, AgyPet.Utils.AppDataStore.LegacyDir, AgyPet.Utils.AppDataStore.LocalDir) = (roaming, legacy, local);
+            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+        }
+    }
+
+    // agPod sends no Windows notifications unless the user turns them on; older configs are switched off once.
+    private static void TestNotificationDefaults()
+    {
+        var fresh = new AppConfigData();
+        Check(!fresh.EnableToasts && !fresh.Calendar.ToastsEnabled && !fresh.Pomodoro.NotificationsEnabled && !fresh.Downloads.NotificationsEnabled,
+            "every notification is off by default");
+        var savedPath = PetConfig.PathOverride;
+        string tempJson = Path.Combine(Path.GetTempPath(), $"agpod-notify-{Guid.NewGuid():N}.json");
+        try
+        {
+            PetConfig.PathOverride = tempJson;
+            File.WriteAllText(tempJson, "{\"EnableToasts\":true,\"Calendar\":{\"ToastsEnabled\":true},\"Pomodoro\":{\"NotificationsEnabled\":true},\"Downloads\":{\"NotificationsEnabled\":true}}");
+            var old = PetConfig.Load();
+            Check(!old.EnableToasts && !old.Calendar.ToastsEnabled && !old.Pomodoro.NotificationsEnabled && !old.Downloads.NotificationsEnabled,
+                "a config from before the change has its notifications turned off");
+            Check(File.ReadAllText(tempJson).Contains("\"NotificationDefaults\""), "the switch-off is saved, so it happens once");
+            old.EnableToasts = true; old.Pomodoro.NotificationsEnabled = true;
+            PetConfig.Save(old);
+            var chosen = PetConfig.Load();
+            Check(chosen.EnableToasts && chosen.Pomodoro.NotificationsEnabled, "notifications the user turns back on stay on");
+        }
+        finally
+        {
+            PetConfig.PathOverride = savedPath;
+            if (File.Exists(tempJson)) File.Delete(tempJson);
+        }
+    }
+
+    // Calendar is "Coming soon" until Google verification; Developer mode unlocks it and the stored switch survives.
+    private static void TestCalendarGate()
+    {
+        var s = SettingsService.Instance;
+        bool dev = s.DeveloperMode, enabled = s.CalendarEnabled;
+        try
+        {
+            var module = AgyPet.Modules.ModuleRegistry.Get("calendar")!;
+            s.DeveloperMode = false;
+            s.CalendarEnabled = true;
+            Check(!s.CalendarAvailable && !s.CalendarActive && s.CalendarEnabled, "Calendar is unavailable without Developer mode, and its stored switch is kept");
+            Check(!module.IsEnabled, "Calendar module reports itself off while unavailable");
+            Check(!MiniRegistry.Providers.Any(p => p.MiniId == "calendar.today"), "Today's events mini is hidden while Calendar is unavailable");
+            Check(!SettingsSearchIndex.Available.Any(e => e.PageId == "calendar"), "search hides Calendar's page while unavailable");
+            s.DeveloperMode = true;
+            Check(s.CalendarActive && module.IsEnabled, "Developer mode brings Calendar back");
+            Check(MiniRegistry.Providers.Any(p => p.MiniId == "calendar.today"), "Today's events mini is offered again with Developer mode");
+            Check(SettingsSearchIndex.Available.Any(e => e.PageId == "calendar"), "search offers Calendar's page with Developer mode");
+        }
+        finally
+        {
+            s.CalendarEnabled = enabled;
+            s.DeveloperMode = dev;
+        }
     }
 
     private static void TestNormalizePageId()

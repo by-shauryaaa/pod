@@ -23,7 +23,7 @@ public sealed class FocusMini : IMiniProvider
     public string MiniName => "Start focus";
     public string MiniDescription => "Start a focus session with your last settings";
     public Geometry MiniIcon => MaterialSymbols.Nutrition;
-    public bool DefaultEnabled => true;
+    public bool DefaultEnabled => false;
     public bool IsExpandable => false;
 
     public event EventHandler? MiniPresentationChanged;

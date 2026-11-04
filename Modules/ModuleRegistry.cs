@@ -71,7 +71,11 @@ public class AntigravityModule : IPodCardModule, IPodModuleAccess
         SettingsService.Instance.PropertyChanged += (s, e) =>
         {
             if (e.PropertyName == nameof(SettingsService.EnableAntigravity) ||
-                e.PropertyName == nameof(SettingsService.AntigravityAnimatedGradient))
+                e.PropertyName == nameof(SettingsService.AntigravityAnimatedGradient) ||
+                e.PropertyName == nameof(SettingsService.AntigravityHideWhenIdle) ||
+                e.PropertyName == nameof(SettingsService.AnimationMode) ||
+                e.PropertyName == nameof(SettingsService.Calendar) ||   // privacy mode's flag
+                e.PropertyName == nameof(SettingsService.PrivacyHides))
             {
                 if (e.PropertyName == nameof(SettingsService.EnableAntigravity))
                     OnPropertyChanged(nameof(IsEnabled));
@@ -88,7 +92,7 @@ public class AntigravityModule : IPodCardModule, IPodModuleAccess
             var state = PetStateManager.Instance;
             var current = state.CurrentState;
             // After a task settles back to Ready, the card stays briefly then goes idle until work resumes.
-            if (current == PetState.Ready && state.IsIdle) return CardPresentation.Hidden;
+            if (current == PetState.Ready && state.IsIdle && SettingsService.Instance.AntigravityHideWhenIdle) return CardPresentation.Hidden;
             bool expanded = state.IsExpanded;
             var visibility = current switch
             {
@@ -105,7 +109,7 @@ public class AntigravityModule : IPodCardModule, IPodModuleAccess
                 minHeight,
                 HoldsPointerCriticalUi: current == PetState.NeedsApproval,
                 Mesh: AntigravityMeshPalettes.For(current),
-                MeshMotion: SettingsService.Instance.AntigravityAnimatedGradient);
+                MeshMotion: SettingsService.Instance.AntigravityAnimatedGradient && PodMotion.Decorative);
         }
     }
 

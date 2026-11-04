@@ -818,6 +818,7 @@ static class CalendarTests
         };
 
         var settings = SettingsService.Instance;
+        settings.DeveloperMode = true; // Calendar is "Coming soon" unless Developer mode is on.
         settings.UpdateCalendar(c =>
         {
             c.Enabled = true;
@@ -919,6 +920,7 @@ static class CalendarTests
         {
             module.Stop();
             settings.UpdateCalendar(c => { c.Enabled = false; c.Accounts = new(); c.Calendars = new(); c.GoogleClientConfigured = false; });
+            settings.DeveloperMode = false;
             if (Directory.Exists(cacheDir)) Directory.Delete(cacheDir, true);
         }
     }

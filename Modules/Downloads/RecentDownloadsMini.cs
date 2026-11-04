@@ -21,7 +21,7 @@ public sealed class RecentDownloadsMini : IMiniProvider
     public string MiniName => "Recent downloads";
     public string MiniDescription => "Show recent downloaded files";
     public Geometry MiniIcon => MaterialSymbols.ArrowDownward;
-    public bool DefaultEnabled => true;
+    public bool DefaultEnabled => false;
 
     public MiniPresentation MiniPresentation =>
         new(true, MaterialSymbols.ArrowDownward, "Recent Downloads", DownloadsModule.FinishedSurface);

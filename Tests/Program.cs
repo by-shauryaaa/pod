@@ -59,6 +59,7 @@ static partial class Program
         if (args.Contains("--ui-aod")) { RunUiAodTest(); return; }
         if (args.Contains("--ui-settings2")) { CreateTestApp(); AgyPet.Tests.PodSettingsUiTests.Run(); return; }
         if (args.Contains("--settings-preview")) { RunSettingsPreview(); return; }
+        if (args.Contains("--native-probe")) { RunNativeProbe().GetAwaiter().GetResult(); return; }
         if (args.Contains("--generate-icon")) { GenerateAppIcon("Assets/app.ico"); return; }
         RunAsync(args).GetAwaiter().GetResult();
         LauncherControllerTests();
@@ -72,6 +73,22 @@ static partial class Program
         ScrobblerTests.Run();
         AodTests.Run();
         AgyPet.Tests.PodSettingsTests.Run();
+    }
+
+    // Read-only check that agPod can find and call the running Antigravity's local API. Uses a temporary config.
+    static async Task RunNativeProbe()
+    {
+        var endpoints = await NativeApi.DiscoverAsync(CancellationToken.None);
+        Console.WriteLine($"Language servers found: {endpoints.Length}");
+        Check(endpoints.Length > 0, "Antigravity's language server is discovered");
+        foreach (var endpoint in endpoints)
+        {
+            Console.WriteLine($"Server {endpoint.ProcessId}: {endpoint.Ports.Length} loopback port(s)");
+            using var api = new NativeApi(endpoint);
+            using var result = await api.CallAsync("GetAllCascadeTrajectories", new { }, CancellationToken.None);
+            int count = result.RootElement.GetProperty("trajectorySummaries").EnumerateObject().Count();
+            Console.WriteLine($"Server {endpoint.ProcessId}: local API answered; {count} conversations.");
+        }
     }
 
     static async Task RunAsync(string[] args)
@@ -585,6 +602,7 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
 
     static System.Windows.Application CreateTestApp()
     {
+        AgyPet.Controls.AodView.AnimationsEnabled = false; // read final sizes without waiting for animations
         var app = new System.Windows.Application();
         var xaml = System.Xml.Linq.XDocument.Load("App.xaml");
         var resources = xaml.Root!.Elements().Single();
@@ -845,6 +863,7 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
 
         var s = AgyPet.Config.SettingsService.Instance;
         s.EnableAntigravity = false;
+        s.DeveloperMode = true; // unlocks Calendar
         s.CalendarEnabled = true;
         s.CaptivePortalEnabled = false;
         s.PomodoroEnabled = false;
@@ -922,8 +941,25 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
                     Check(joinBtn.HorizontalAlignment == System.Windows.HorizontalAlignment.Right, "Join now pill is right-aligned");
 
                     Check(todayView.OpenCalendarButton != null && todayView.OpenCalendarButton.ActualHeight == 24, "Open Calendar is 24 high");
+                    Check(Math.Abs(aod.ActualHeight - AgyPet.Controls.PodVisualSpec.AodShellHeight) < 0.5, $"shell keeps its height while a mini is expanded (got {aod.ActualHeight})");
 
                     Save();
+                    // Animated: collapse, expand again, and check the frame grows from the pill to its full height.
+                    AgyPet.Controls.AodView.AnimationsEnabled = true;
+                    aod.CollapseExpanded();
+                    aod.Expand(module.TodayMini);
+                    window.UpdateLayout();
+                    if (System.Windows.SystemParameters.ClientAreaAnimation)
+                        Check(aod.ExpandedFrame.ActualHeight < 200, $"animated expand starts near the mini's height (got {aod.ExpandedFrame.ActualHeight})");
+                    step++;
+                    clock.Restart();
+                    break;
+                case 2:
+                    if (clock.ElapsedMilliseconds < 600) return;
+                    window.UpdateLayout();
+                    Check(Math.Abs(aod.ExpandedFrame.ActualHeight - 254) <= 2, $"animated expand settles at 254 (got {aod.ExpandedFrame.ActualHeight})");
+                    Check(Math.Abs(aod.ActualHeight - AgyPet.Controls.PodVisualSpec.AodShellHeight) < 0.5, "shell keeps its height after an animated expand");
+                    AgyPet.Controls.AodView.AnimationsEnabled = false;
                     module.StopDemo();
                     timer.Stop();
                     window.Close();
@@ -935,13 +971,14 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
         timer.Start();
         app.Run(window);
         Check(step == 99, $"TodayMini UI sequence completed (stopped at step {step})");
-        Console.WriteLine("Calendar Today's events mini UI: 161 × 254 frame, 167 shell, 38/54 row heights, 15 high right-aligned Join pill, 24 high Open Calendar button passed; preview saved to obj/aod-calendar-today.png.");
+        Console.WriteLine("Calendar Today's events mini UI: 161 × 254 frame, 167 shell that keeps its height, animated expand, 38/54 row heights, 15 high right-aligned Join pill, 24 high Open Calendar button passed; preview saved to obj/aod-calendar-today.png.");
     }
 
     // Renders the Calendar settings page (with a sample account) to obj/settings-calendar*.png.
     static void RunSettingsPreview()
     {
         var app = CreateTestApp();
+        AgyPet.Config.SettingsService.Instance.DeveloperMode = true; // unlocks Calendar
         AgyPet.Config.SettingsService.Instance.UpdateCalendar(c =>
         {
             c.Enabled = true;

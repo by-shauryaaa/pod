@@ -50,7 +50,7 @@ public sealed class BatteryMini : IMiniProvider
     public string MiniName => "Battery";
     public string MiniDescription => "Battery level and time remaining";
     public Geometry MiniIcon => MaterialSymbols.BatteryFull;
-    public bool DefaultEnabled => true;
+    public bool DefaultEnabled => false;
 
     public event EventHandler? MiniPresentationChanged;
 

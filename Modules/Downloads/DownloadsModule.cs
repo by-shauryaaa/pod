@@ -88,7 +88,7 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? PresentationChanged;
     public event EventHandler? StatusChanged;
-    private bool Privacy => PodPrivacy.IsOn || _demoPrivacy;
+    private bool Privacy => PodPrivacy.Hides(PodPrivacy.Downloads) || _demoPrivacy;
 
     public void Start()
     {
@@ -118,7 +118,7 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
             PropertyChanged?.Invoke(this, new(nameof(IsEnabled)));
             Evaluate();
         }
-        else if (e.PropertyName == nameof(SettingsService.Calendar))
+        else if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyHides))
         {
             if (Privacy) foreach (string key in _toastKeys) Services.RemoveToast(key);
             Publish(true);

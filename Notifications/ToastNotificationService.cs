@@ -158,12 +158,14 @@ public static class ToastNotificationService
     public static void ShowCalendarReminder(string key, string title, string body, bool withJoin, DateTimeOffset expires) =>
         ShowModuleToast("calendar", key, title, body,
             withJoin ? new[] { new ToastAction("Join", "join") } : Array.Empty<ToastAction>(),
-            expires, c => c.Calendar.Enabled && c.Calendar.ToastsEnabled);
+            expires, c => c.Calendar.Enabled && c.DeveloperMode && c.Calendar.ToastsEnabled); // DeveloperMode = CalendarAvailable until Calendar ships
 
     public static void RemoveCalendarReminder(string key) => RemoveModuleToast("calendar", key);
 
     public static void NotifyPendingApproval(string project, string projectPath, string title, string promptId, int windowPid)
     {
+        // Settings → Antigravity → "Notify when a task needs approval" (off by default: the pod shows it).
+        if (!SettingsService.Instance.AntigravityApprovalToasts) return;
         ShowToast("Permission Required · Pod", $"{title} ({project})", $"approval:{promptId}", project, projectPath, windowPid);
     }
 

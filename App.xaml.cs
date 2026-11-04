@@ -26,7 +26,14 @@ public partial class App : Application
 
         // Check for CLI Subcommands. A toast launches the app with -ToastActivated: that's a GUI start.
         bool toastLaunch = args.Length > 0 && args[0].StartsWith("-ToastActivated", StringComparison.OrdinalIgnoreCase);
-        if (args.Length > 0 && args[0].ToLowerInvariant() != "--demo" && !toastLaunch)
+        // Settings → Privacy & data → Erase everything restarts agPod: wait for the old copy to exit first.
+        bool restart = args.Length > 1 && args[0] == "--restart-after";
+        if (restart && int.TryParse(args[1], out int oldPid))
+        {
+            try { using var old = System.Diagnostics.Process.GetProcessById(oldPid); old.WaitForExit(10000); }
+            catch (ArgumentException) { }
+        }
+        if (args.Length > 0 && args[0].ToLowerInvariant() != "--demo" && !toastLaunch && !restart)
         {
             AttachConsole(ATTACH_PARENT_PROCESS);
 

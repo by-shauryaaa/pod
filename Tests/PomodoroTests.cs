@@ -95,7 +95,7 @@ static class PomodoroTests
         Check(PomodoroSettings.StepBreak(1, -1) == 1 && PomodoroSettings.StepBreak(30, 1) == 30 && PomodoroSettings.StepBreak(5, 1) == 6, "break range 1–30");
         Check(PomodoroSettings.StepRepeat(1, -1) == 1 && PomodoroSettings.StepRepeat(8, 1) == 8, "repeat range 1–8");
         var d = new PomodoroSettings();
-        Check(d is { FocusMinutes: 25, BreakMinutes: 5, Repeat: 3, AutoStartFocusAfterBreak: false, BreakAfterLastFocus: false, NotificationsEnabled: true, Enabled: false }, "defaults");
+        Check(d is { FocusMinutes: 25, BreakMinutes: 5, Repeat: 3, AutoStartFocusAfterBreak: false, BreakAfterLastFocus: false, NotificationsEnabled: false, Enabled: false }, "defaults");
         var odd = new PomodoroSettings { FocusMinutes = 500, BreakMinutes = 0, Repeat = 40 };
         odd.Normalize();
         Check(odd is { FocusMinutes: 90, BreakMinutes: 1, Repeat: 8 }, "edited config values are clamped");
@@ -157,7 +157,7 @@ static class PomodoroTests
             Check(mini.MiniId == "pomodoro.focus", "Mini ID is pomodoro.focus");
             Check(mini.MiniName == "Start focus", "Mini Name is Start focus");
             Check(!mini.IsExpandable, "Focus mini not expandable");
-            Check(mini.DefaultEnabled, "Focus mini enabled by default");
+            Check(!mini.DefaultEnabled, "Focus mini off by default");
 
             settings.UpdatePomodoro(p => p.FocusMinutes = 40);
             Check(mini.MiniPresentation.Visible, "Mini visible while idle");

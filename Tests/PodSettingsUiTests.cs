@@ -64,6 +64,7 @@ public static class PodSettingsUiTests
         string? tempConfig = Path.Combine(Path.GetTempPath(), $"agpod-ui-settings2-{Guid.NewGuid():N}.json");
 
         PetConfig.PathOverride = tempConfig;
+        UpdateCheck.Fetch = _ => System.Threading.Tasks.Task.FromResult("{\"version\": \"1.0.0\"}");
 
 
 
@@ -87,7 +88,9 @@ public static class PodSettingsUiTests
 
 
 
-            // Seed config like RunSettingsPreview
+            // Seed config like RunSettingsPreview. Developer mode unlocks Calendar ("Coming soon" otherwise).
+
+            SettingsService.Instance.DeveloperMode = true;
 
             SettingsService.Instance.UpdateCalendar(c =>
 
@@ -403,9 +406,12 @@ public static class PodSettingsUiTests
 
 
 
-            // 4. Greyed checks for AOD and Pod pages
-
-            foreach (var page in new[] { "aod", "pod" })
+            // 4. Greyed checks: what's still "Soon" (About's Report a problem, Weather) is disabled and writes nothing.
+            window.NavigateTo("about");
+            window.UpdateLayout();
+            Check(FindVisualChildren<Button>(window.CurrentPage).Any(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Report a problem") && !b.IsEnabled),
+                "Report a problem is greyed until it has somewhere to go");
+            foreach (var page in new[] { "weather" })
 
             {
 
@@ -431,17 +437,16 @@ public static class PodSettingsUiTests
 
                 {
 
-                    DependencyObject cur = tag;
-
-                    while (cur != null && cur is not Border) cur = VisualTreeHelper.GetParent(cur);
-
-                    if (cur is Border rowBorder)
-
+                    // A Soon row is disabled; a Soon mod header only greys its switch.
+                    DependencyObject? cur = tag;
+                    bool disabled = false, header = false;
+                    while (cur != null && cur != window.CurrentPage)
                     {
-
-                        Check(!rowBorder.IsEnabled, $"Soon row in {page} is disabled");
-
+                        if (cur is UIElement el && !el.IsEnabled) disabled = true;
+                        if (cur is Border b && b.CornerRadius == new CornerRadius(18, 18, 0, 0)) header = true;
+                        cur = VisualTreeHelper.GetParent(cur);
                     }
+                    Check(disabled || header, $"Soon row in {page} is disabled");
 
                 }
 
@@ -452,6 +457,45 @@ public static class PodSettingsUiTests
             }
 
 
+
+            // 4b. Without Developer mode Calendar is "Coming soon"; turning it on swaps in the full page.
+
+            SettingsService.Instance.DeveloperMode = false;
+
+            window.NavigateTo("calendar");
+
+            window.UpdateLayout();
+
+            Check(window.CurrentPage is AgyPet.Views.PodSettings.Pages.CalendarSoonPage, "Calendar shows its Soon page without Developer mode");
+
+            Check(FindVisualChildren<TextBlock>(window.CurrentPage).Any(tb => tb.Text == "Soon"), "Calendar page carries a Soon tag");
+
+            RenderElement(window, "obj/settings2-window-calendar-soon.png", (Brush)window.Resources["Ps.Frame"]);
+
+            Check(!SettingsService.Instance.CalendarActive && SettingsService.Instance.CalendarEnabled, "stored Calendar switch is kept while Calendar is unavailable");
+
+            Check(!AgyPet.Views.PodSettings.SettingsSearchIndex.Available.Any(e => e.PageId == "calendar"), "search offers no Calendar page entries");
+
+            window.NavigateTo("overview");
+
+            window.UpdateLayout();
+
+            Check(FindVisualChildren<Button>(window.CurrentPage).Any(b => !b.IsEnabled && FindVisualChildren<TextBlock>(b).Any(tb => tb.Text == "Calendar")),
+
+                "Overview Calendar tile is greyed");
+
+            RenderElement(window, "obj/settings2-window-overview-soon.png", (Brush)window.Resources["Ps.Frame"]);
+
+            window.NavigateTo("calendar");
+
+            SettingsService.Instance.DeveloperMode = true;
+
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+
+            Check(window.CurrentPage is AgyPet.Views.PodSettings.Pages.CalendarPage, "Developer mode swaps in the full Calendar page");
+
+            // 4c. Every switch on every page saves its setting.
+            SweepSwitches(window, tempConfig);
 
             // 5. Live update: setting MusicEnabled updates UI
 
@@ -501,6 +545,51 @@ public static class PodSettingsUiTests
     }
 
 
+
+    // Flipping each switch changes the config file; flipping it back restores the value. Catches switches
+    // that look right but aren't wired (as every one was when they all started off).
+    private static void SweepSwitches(PodSettingsWindow window, string tempConfig)
+    {
+        var skip = new HashSet<string> { "Launch at startup", "Cycle all states" }; // registry; a preview control
+        int swept = 0;
+        foreach (var page in new[] { "overview", "aod", "pod", "music", "pomodoro", "screenshots", "downloads", "captiveportal", "antigravity", "privacy", "about" })
+        {
+            window.NavigateTo(page);
+            window.UpdateLayout();
+            var names = FindVisualChildren<CheckBox>(window.CurrentPage)
+                .Where(cb => cb.IsEnabled && cb.IsVisible)
+                .Select(cb => System.Windows.Automation.AutomationProperties.GetName(cb))
+                .Where(n => !string.IsNullOrEmpty(n) && !skip.Contains(n))
+                .Distinct().ToList();
+            Check(names.Count > 0, $"{page} has switches");
+            foreach (string name in names)
+            {
+                var cb = Find(name);
+                if (cb == null) continue; // the page rebuilt without it (Developer mode adds and removes rows)
+                bool before = cb.IsChecked == true;
+                byte[] bytes = File.ReadAllBytes(tempConfig);
+                Flip(cb, !before);
+                Check(!bytes.SequenceEqual(File.ReadAllBytes(tempConfig)), $"{page}: '{name}' saves its setting");
+                swept++;
+                if (Find(name) is { } again) Flip(again, before);
+            }
+        }
+        Check(swept >= 40, $"swept at least 40 switches (got {swept})");
+
+        CheckBox? Find(string name)
+        {
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+            window.UpdateLayout();
+            return FindVisualChildren<CheckBox>(window.CurrentPage)
+                .FirstOrDefault(c => System.Windows.Automation.AutomationProperties.GetName(c) == name && c.IsEnabled && c.IsVisible);
+        }
+
+        static void Flip(CheckBox cb, bool on)
+        {
+            cb.IsChecked = on;
+            cb.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        }
+    }
 
     private static void AssertNoHorizontalOverflow(DependencyObject root, double maxWidth)
 

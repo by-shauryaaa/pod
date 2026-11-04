@@ -25,37 +25,9 @@ public sealed class WeatherPage : SettingsPage
             SettingsIcons.Weather);
 
         var headerSwitch = (CheckBox)SettingsUi.Switch(false, _ => { }, "Enable Weather");
-        headerSwitch.IsEnabled = false;
-        headerSwitch.Opacity = 0.45;
-
         var (root, body) = SettingsUi.ModPage(modInfo, headerSwitch);
+        SettingsUi.SoonHeader(root, headerSwitch);
         Content = root;
-
-        // Append "Soon" tag beside the title in the header band
-        if (root.Children.Count > 0 && root.Children[0] is Border headerBand && headerBand.Child is Grid bandGrid)
-        {
-            var textStack = bandGrid.Children.OfType<StackPanel>().FirstOrDefault();
-            if (textStack != null && textStack.Children.Count > 0 && textStack.Children[0] is TextBlock titleTb)
-            {
-                var titlePanel = new StackPanel { Orientation = Orientation.Horizontal };
-                textStack.Children.RemoveAt(0);
-                titlePanel.Children.Add(titleTb);
-
-                var tagBorder = new Border
-                {
-                    CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(6, 2, 6, 2),
-                    Margin = new Thickness(8, 0, 0, 0),
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                tagBorder.SetResourceReference(Border.BackgroundProperty, "Ps.TagBg");
-                var tagText = SettingsUi.CreateTextBlock("Soon", 11, FontWeights.SemiBold, "Ps.TagText");
-                tagBorder.Child = tagText;
-
-                titlePanel.Children.Add(tagBorder);
-                textStack.Children.Insert(0, titlePanel);
-            }
-        }
 
         // City row (Soon)
         var cityTb = new TextBox

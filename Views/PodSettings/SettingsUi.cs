@@ -91,7 +91,7 @@ public static class SettingsUi
             Background = new SolidColorBrush(mod.Color),
             CornerRadius = new CornerRadius(18, 18, 0, 0),
             Padding = new Thickness(26, 20, 26, 20),
-            
+
             BorderThickness = new Thickness(0, 0, 0, mod.Color == Colors.White ? 1 : 0)
         };
 
@@ -346,13 +346,8 @@ public static class SettingsUi
 
     public static CheckBox Switch(bool on, Action<bool> changed, string automationName)
     {
-        var cb = new CheckBox();
+        var cb = new CheckBox { IsChecked = on };
         cb.SetResourceReference(CheckBox.StyleProperty, "PsSwitch");
-        var _cb_init = new CheckBox
-        {
-            
-            IsChecked = on
-        };
         AutomationProperties.SetName(cb, automationName);
         cb.Click += (_, _) => changed(cb.IsChecked == true);
         return cb;
@@ -385,6 +380,7 @@ public static class SettingsUi
                 Tag = opt.Value,
                 IsChecked = EqualityComparer<T>.Default.Equals(opt.Value, selected)
             };
+            rb.SetResourceReference(FrameworkElement.StyleProperty, "PsSegmentItem");
             AutomationProperties.SetName(rb, $"{automationName}: {opt.Label}");
             rb.Click += (_, _) =>
             {
@@ -402,10 +398,6 @@ public static class SettingsUi
     {
         var combo = new ComboBox();
         combo.SetResourceReference(ComboBox.StyleProperty, "PsSelect");
-        var _combo_init = new ComboBox
-        {
-            
-        };
         AutomationProperties.SetName(combo, automationName);
 
         int selectedIdx = -1;
@@ -452,10 +444,15 @@ public static class SettingsUi
                 Margin = new Thickness(0, 0, 6, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            path.SetResourceReference(Path.FillProperty, "Ps.Text");
+            var buttonForeground = new System.Windows.Data.Binding(nameof(Control.Foreground))
+            {
+                RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(System.Windows.Controls.Button), 1)
+            };
+            path.SetBinding(Path.FillProperty, buttonForeground);
             sp.Children.Add(path);
 
-            var tb = CreateTextBlock(text, 13, FontWeights.SemiBold, "Ps.Text");
+            var tb = new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeights.SemiBold, FontFamily = GeistFont, VerticalAlignment = VerticalAlignment.Center };
+            tb.SetBinding(TextBlock.ForegroundProperty, buttonForeground);
             sp.Children.Add(tb);
             btn.Content = sp;
         }
@@ -511,10 +508,11 @@ public static class SettingsUi
             Height = size,
             CornerRadius = new CornerRadius(size / 3.0),
             Background = new SolidColorBrush(color),
-            
+
             BorderThickness = new Thickness(color == Colors.White ? 1 : 0),
             VerticalAlignment = VerticalAlignment.Center
         };
+        border.SetResourceReference(Border.BorderBrushProperty, "Ps.CardBorder");
 
         var path = new Path
         {
@@ -543,34 +541,37 @@ public static class SettingsUi
         AutomationProperties.SetName(row, currentName + " Coming in a later version.");
 
         // If it's a Border/Grid row, find title TextBlock and append Soon tag
-        Grid? grid = row as Grid ?? (row as Border)?.Child as Grid;
-        if (grid != null)
-        {
-            var textStack = grid.Children.OfType<StackPanel>().FirstOrDefault();
-            if (textStack != null && textStack.Children.Count > 0 && textStack.Children[0] is TextBlock titleTb)
-            {
-                var titlePanel = new StackPanel { Orientation = Orientation.Horizontal };
-                textStack.Children.RemoveAt(0);
-
-                titlePanel.Children.Add(titleTb);
-
-                var tagBorder = new Border
-                {
-                    CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(6, 2, 6, 2),
-                    Margin = new Thickness(8, 0, 0, 0),
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                tagBorder.SetResourceReference(Border.BackgroundProperty, "Ps.TagBg");
-                var tagText = CreateTextBlock("Soon", 11, FontWeights.SemiBold, "Ps.TagText");
-                tagBorder.Child = tagText;
-
-                titlePanel.Children.Add(tagBorder);
-                textStack.Children.Insert(0, titlePanel);
-            }
-        }
-
+        AddSoonTag(row as Grid ?? (row as Border)?.Child as Grid);
         return row;
+    }
+
+    // A mod page whose mod isn't available yet: greys the header switch and tags the title "Soon".
+    public static void SoonHeader(Grid modPageContainer, CheckBox headerSwitch)
+    {
+        headerSwitch.IsEnabled = false;
+        headerSwitch.Opacity = 0.45;
+        if (modPageContainer.Children.Count > 0 && modPageContainer.Children[0] is Border headerBand)
+            AddSoonTag(headerBand.Child as Grid);
+    }
+
+    private static void AddSoonTag(Grid? grid)
+    {
+        var textStack = grid?.Children.OfType<StackPanel>().FirstOrDefault();
+        if (textStack == null || textStack.Children.Count == 0 || textStack.Children[0] is not TextBlock titleTb) return;
+        var titlePanel = new StackPanel { Orientation = Orientation.Horizontal };
+        textStack.Children.RemoveAt(0);
+        titlePanel.Children.Add(titleTb);
+        var tagBorder = new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(6, 2, 6, 2),
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        tagBorder.SetResourceReference(Border.BackgroundProperty, "Ps.TagBg");
+        tagBorder.Child = CreateTextBlock("Soon", 11, FontWeights.SemiBold, "Ps.TagText");
+        titlePanel.Children.Add(tagBorder);
+        textStack.Children.Insert(0, titlePanel);
     }
 
     public static TextBlock Note(string text)
@@ -595,7 +596,7 @@ public static class SettingsUi
             VerticalAlignment = VerticalAlignment.Center
         };
         var miniView = new MiniView(provider);
-        miniView.Apply(provider.MiniPresentation);
+        miniView.Apply(PreviewPresentation(provider));
         miniView.IsHitTestVisible = false;
         shell.Child = miniView;
 
@@ -613,6 +614,18 @@ public static class SettingsUi
         var label = CreateTextBlock("Show on AOD", 12, FontWeights.Medium, "Ps.TextSecondary");
 
         return Row(shell, provider.MiniName, desc, label, switchControl);
+    }
+
+    // What a mini looks like on the AOD. One with nothing to show right now (its mod is off, nothing is playing)
+    // is previewed with its name in its usual colour, rather than as an empty pill.
+    public static MiniPresentation PreviewPresentation(IMiniProvider provider)
+    {
+        var p = provider.MiniPresentation;
+        if (p.Visible && !string.IsNullOrEmpty(p.Text)) return p;
+        string mod = provider.MiniId.Split('.')[0];
+        var surface = p.Surface.A == 0 ? ModColors.Get(mod) : p.Surface;
+        var icon = p.Icon == null || p.Icon.IsEmpty() ? SettingsIcons.ForMod(mod) : p.Icon;
+        return new MiniPresentation(true, icon, provider.MiniName, surface);
     }
 
     public static StackPanel PreviewStates(params (string Label, Action Action)[] items)
@@ -634,6 +647,36 @@ public static class SettingsUi
         }
         stack.Children.Add(wrap);
         return stack;
+    }
+
+    // A slider with its value as a percentage beside it (e.g. pod opacity, AOD transparency).
+    public static (StackPanel Panel, Slider Slider, TextBlock Label) PercentSlider(int min, int max, int step, int value,
+        Action<int> changed, string automationName)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var slider = new Slider
+        {
+            Minimum = min, Maximum = max, SmallChange = step, LargeChange = step, TickFrequency = step,
+            IsSnapToTickEnabled = true, Value = value, VerticalAlignment = VerticalAlignment.Center
+        };
+        slider.SetResourceReference(FrameworkElement.StyleProperty, "PsSlider");
+        AutomationProperties.SetName(slider, automationName);
+        var label = CreateTextBlock($"{value}%", 13, FontWeights.SemiBold, "Ps.Text");
+        label.Width = 40;
+        label.TextAlignment = TextAlignment.Right;
+        label.Margin = new Thickness(10, 0, 0, 0);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        bool ready = false;
+        slider.ValueChanged += (_, e) =>
+        {
+            int pct = (int)Math.Round(e.NewValue);
+            label.Text = $"{pct}%";
+            if (ready) changed(pct);
+        };
+        ready = true;
+        panel.Children.Add(slider);
+        panel.Children.Add(label);
+        return (panel, slider, label);
     }
 
     public static void UpdateSegmented<T>(Border segmentedBorder, T selectedValue)

@@ -1,9 +1,15 @@
 using System.Collections.Generic;
+using System.Linq;
+using AgyPet.Config;
 
 namespace AgyPet.Views.PodSettings;
 
 public static class SettingsSearchIndex
 {
+    // What search offers: Calendar's own page only exists while Calendar is available.
+    public static IEnumerable<(string PageId, string? Anchor, string Text)> Available =>
+        Entries.Where(e => e.PageId != "calendar" || SettingsService.Instance.CalendarAvailable);
+
     public static readonly IReadOnlyList<(string PageId, string? Anchor, string Text)> Entries = new List<(string, string?, string)>
     {
         // Overview
@@ -25,14 +31,22 @@ public static class SettingsSearchIndex
         ("aod", "behaviour", "Behaviour"),
         ("aod", "behaviour", "Show the AOD"),
         ("aod", "behaviour", "Trigger"),
+        ("aod", "behaviour", "Open the AOD over a mod card"),
+        ("aod", "behaviour", "AOD opacity"),
+        ("aod", "behaviour", "Transparency"),
+        ("aod", "behaviour", "Burn-in protection"),
 
         // Pod & tray
         ("pod", "position", "Where the pod sits"),
         ("pod", "position", "Position"),
         ("pod", "position", "Allow dragging"),
+        ("pod", "position", "Display"),
+        ("pod", "position", "Monitor"),
         ("pod", "behaviour", "Close when you leave"),
         ("pod", "behaviour", "Leave delay"),
         ("pod", "behaviour", "Opacity"),
+        ("pod", "behaviour", "Hide during full-screen apps"),
+        ("pod", "behaviour", "Animations"),
         ("pod", "appearance", "Appearance"),
         ("pod", "appearance", "Theme"),
         ("pod", "tray", "Tray icon"),
@@ -60,6 +74,7 @@ public static class SettingsSearchIndex
         ("music", "media", "Album art ring"),
         ("music", "lastfm", "Last.fm scrobbling"),
         ("music", "lastfm", "Scrobbler API account"),
+        ("music", "lastfm", "Show Scrobbled in the pod"),
         ("music", "privacy", "Privacy"),
 
         // Pomodoro
@@ -100,6 +115,8 @@ public static class SettingsSearchIndex
         ("antigravity", "card", "Card"),
         ("antigravity", "card", "Approve in the pod"),
         ("antigravity", "card", "Steps shown while working"),
+        ("antigravity", "card", "Hide when idle"),
+        ("antigravity", "card", "Notify when a task needs approval"),
         ("antigravity", "hooks", "Integration"),
         ("antigravity", "hooks", "Antigravity hooks"),
         ("antigravity", "records", "Recent runs"),
@@ -107,15 +124,19 @@ public static class SettingsSearchIndex
         // Privacy & data
         ("privacy", "privacy", "Privacy mode"),
         ("privacy", "privacy", "Shortcut"),
+        ("privacy", "privacy", "What privacy mode hides"),
         ("privacy", "notifications", "Windows notifications"),
         ("privacy", "notifications", "Do not disturb"),
         ("privacy", "storage", "Google accounts"),
         ("privacy", "storage", "Last.fm key"),
         ("privacy", "storage", "Cache and logs"),
+        ("privacy", "storage", "Clear cache"),
+        ("privacy", "storage", "Erase everything"),
 
         // About & updates
         ("about", "updates", "Updates"),
         ("about", "updates", "Check for updates"),
+        ("about", "updates", "Check for updates automatically"),
         ("about", "links", "Links"),
         ("about", "links", "Website"),
         ("about", "links", "Privacy policy"),

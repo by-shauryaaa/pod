@@ -81,7 +81,7 @@ public sealed class RecentScreenshotsExpandedView : StackPanel
     {
         _tilesPanel.Children.Clear();
         var paths = _module.GetRecentScreenshotPaths();
-        bool privacy = _module.IsDemo ? false : PodPrivacy.IsOn;
+        bool privacy = _module.IsDemo ? false : PodPrivacy.Hides(PodPrivacy.Screenshots);
 
         if (paths.Count == 0)
         {

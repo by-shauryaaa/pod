@@ -31,8 +31,11 @@ public class AppConfigData
     public int InactiveConversationRetentionMinutes { get; set; } = 10;
     public int DecisionLogRetentionDays { get; set; } = 7;
     public bool EnableDecisionLogging { get; set; } = true;
-    public bool EnableToasts { get; set; } = true;
+    // agPod shows things in the pod; Windows notifications are opt-in (master switch and each mod's own).
+    public bool EnableToasts { get; set; } = false;
     public bool ToastDoNotDisturb { get; set; } = false;
+    // 1 = notifications default to off. Configs saved before it existed are moved to off once (see PetConfig.Load).
+    public int NotificationDefaults { get; set; } = 1;
     public bool EnableDangerousCommandWarnings { get; set; } = true;
 
     // Settings window additions
@@ -49,6 +52,26 @@ public class AppConfigData
     [JsonConverter(typeof(JsonStringEnumConverter<TrayClickAction>))]
     public TrayClickAction TrayClickAction { get; set; } = TrayClickAction.Aod;
     public bool DeveloperMode { get; set; } = false;
+
+    // Settings → Pod & tray.
+    public bool HideInFullscreen { get; set; } = true;
+    [JsonConverter(typeof(JsonStringEnumConverter<AnimationMode>))]
+    public AnimationMode AnimationMode { get; set; } = AnimationMode.FollowWindows;
+    // The display the pod lives on, by its Windows device name ("\\.\DISPLAY2"); empty = the main display.
+    public string Display { get; set; } = "";
+
+    // Settings → Antigravity.
+    public bool AntigravityHideWhenIdle { get; set; } = true;
+    public bool AntigravityApprovalToasts { get; set; } = false;
+
+    // Settings → Privacy & data: what privacy mode hides, by area (see Utils/PodPrivacy).
+    public Dictionary<string, bool> PrivacyHides { get; set; } = new();
+
+    // Settings → About & updates.
+    public bool CheckForUpdates { get; set; } = false;
+    public DateTime? LastUpdateCheckUtc { get; set; }
+    public string? LatestVersion { get; set; }
+    public string? LatestVersionUrl { get; set; }
 
     // Calendar module
     public CalendarSettings Calendar { get; set; } = new();
@@ -70,6 +93,8 @@ public class AppConfigData
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
+
+public enum AnimationMode { FollowWindows, Reduced, Off }
 
 public static class PetConfig
 {
@@ -120,6 +145,19 @@ public static class PetConfig
                     data.Aod.Normalize();
                     if (!AppConfigData.PodLeaveDelayChoices.Contains(data.PodLeaveDelayMs)) data.PodLeaveDelayMs = 1000;
                     if (!Enum.IsDefined(data.TrayClickAction)) data.TrayClickAction = TrayClickAction.Aod;
+                    if (!Enum.IsDefined(data.AnimationMode)) data.AnimationMode = AnimationMode.FollowWindows;
+                    data.Display ??= "";
+                    data.PrivacyHides ??= new();
+                    if (!json.Contains("\"NotificationDefaults\"", StringComparison.Ordinal))
+                    {
+                        // Notifications used to be on by default; turn them all off once, then keep whatever the user picks.
+                        data.EnableToasts = false;
+                        (data.Calendar ??= new()).ToastsEnabled = false;
+                        (data.Pomodoro ??= new()).NotificationsEnabled = false;
+                        data.Downloads.NotificationsEnabled = false;
+                        data.NotificationDefaults = 1;
+                        Save(data);
+                    }
                     return data;
                 }
             }

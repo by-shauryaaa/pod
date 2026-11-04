@@ -81,6 +81,8 @@ public partial class SettingsWindow
             var c = settings.Calendar;
             SwitchModuleCalendar.IsChecked = c.Enabled;
             SwitchCalendarDetail.IsChecked = c.Enabled;
+            // Calendar ships after Google verification; Developer mode unlocks it.
+            SwitchModuleCalendar.IsEnabled = SwitchCalendarDetail.IsEnabled = settings.CalendarAvailable;
             TextPodHiddenNote.Visibility = !settings.EnableAntigravity && !settings.ShowTrayIcon ? Visibility.Visible : Visibility.Collapsed;
 
             SelectCombo(ComboAutoExpandLead, c.AutoExpandLeadMinutes);
@@ -509,7 +511,7 @@ public partial class SettingsWindow
             BtnCancelConnect.Visibility = Visibility.Collapsed;
         }
         ShowMessage(TextConnectMessage, error ?? "Connected. Your primary calendar is on; turn on others below.");
-        if (error == null && !SettingsService.Instance.CalendarEnabled) SettingsService.Instance.CalendarEnabled = true;
+        if (error == null && SettingsService.Instance.CalendarAvailable && !SettingsService.Instance.CalendarEnabled) SettingsService.Instance.CalendarEnabled = true;
         LoadCalendarSettings();
     }
 

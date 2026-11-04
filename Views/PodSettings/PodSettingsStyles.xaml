@@ -18,6 +18,14 @@
         </Setter>
     </Style>
 
+    <!-- The app-wide TextBlock style paints all pod text black. In Settings, text takes its colour from the
+         control it sits in instead, so it follows the theme: this style replaces the app-wide one here. -->
+    <Style x:Key="PsInheritText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource Geist}" />
+        <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style TargetType="TextBlock" BasedOn="{StaticResource PsInheritText}" />
+
     <!-- PsSwitch: 44 × 26, knob 18, knob inset 4, 120 ms slide -->
     <Style x:Key="PsSwitch" TargetType="CheckBox">
         <Setter Property="Cursor" Value="Hand" />
@@ -35,33 +43,30 @@
                                  Height="18"
                                  HorizontalAlignment="Left"
                                  Margin="4,0,0,0"
-                                 Fill="{DynamicResource Ps.SwitchOffKnob}">
-                            <Ellipse.RenderTransform>
-                                <TranslateTransform x:Name="KnobTranslate" X="0" />
-                            </Ellipse.RenderTransform>
-                        </Ellipse>
+                                 Fill="{DynamicResource Ps.SwitchOffKnob}" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource Ps.SwitchOnTrack}" />
                             <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource Ps.SwitchOnKnob}" />
+                            <Setter TargetName="Knob" Property="Margin" Value="22,0,0,0" />
                             <Trigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="KnobTranslate"
-                                                         Storyboard.TargetProperty="X"
-                                                         To="18"
-                                                         Duration="0:0:0.120" />
+                                        <ThicknessAnimation Storyboard.TargetName="Knob"
+                                                            Storyboard.TargetProperty="Margin"
+                                                            From="4,0,0,0" To="22,0,0,0"
+                                                            Duration="0:0:0.120" FillBehavior="Stop" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.EnterActions>
                             <Trigger.ExitActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="KnobTranslate"
-                                                         Storyboard.TargetProperty="X"
-                                                         To="0"
-                                                         Duration="0:0:0.120" />
+                                        <ThicknessAnimation Storyboard.TargetName="Knob"
+                                                            Storyboard.TargetProperty="Margin"
+                                                            From="22,0,0,0" To="4,0,0,0"
+                                                            Duration="0:0:0.120" FillBehavior="Stop" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
@@ -92,33 +97,30 @@
                                  Height="18"
                                  HorizontalAlignment="Left"
                                  Margin="4,0,0,0"
-                                 Fill="#66000000">
-                            <Ellipse.RenderTransform>
-                                <TranslateTransform x:Name="KnobTranslate" X="0" />
-                            </Ellipse.RenderTransform>
-                        </Ellipse>
+                                 Fill="#66000000" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Track" Property="Background" Value="#000000" />
                             <Setter TargetName="Knob" Property="Fill" Value="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                            <Setter TargetName="Knob" Property="Margin" Value="22,0,0,0" />
                             <Trigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="KnobTranslate"
-                                                         Storyboard.TargetProperty="X"
-                                                         To="18"
-                                                         Duration="0:0:0.120" />
+                                        <ThicknessAnimation Storyboard.TargetName="Knob"
+                                                            Storyboard.TargetProperty="Margin"
+                                                            From="4,0,0,0" To="22,0,0,0"
+                                                            Duration="0:0:0.120" FillBehavior="Stop" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.EnterActions>
                             <Trigger.ExitActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="KnobTranslate"
-                                                         Storyboard.TargetProperty="X"
-                                                         To="0"
-                                                         Duration="0:0:0.120" />
+                                        <ThicknessAnimation Storyboard.TargetName="Knob"
+                                                            Storyboard.TargetProperty="Margin"
+                                                            From="22,0,0,0" To="4,0,0,0"
+                                                            Duration="0:0:0.120" FillBehavior="Stop" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
@@ -151,7 +153,10 @@
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter x:Name="Content"
                                           HorizontalAlignment="Center"
-                                          VerticalAlignment="Center" />
+                                          VerticalAlignment="Center"
+                                          TextElement.Foreground="{TemplateBinding Foreground}">
+                            <ContentPresenter.Resources><Style TargetType="TextBlock" BasedOn="{StaticResource PsInheritText}" /></ContentPresenter.Resources>
+                        </ContentPresenter>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="False">
@@ -184,7 +189,9 @@
                             Margin="4,1"
                             Padding="{TemplateBinding Padding}"
                             Background="Transparent">
-                        <ContentPresenter VerticalAlignment="Center" />
+                        <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}">
+                            <ContentPresenter.Resources><Style TargetType="TextBlock" BasedOn="{StaticResource PsInheritText}" /></ContentPresenter.Resources>
+                        </ContentPresenter>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True">
@@ -210,6 +217,7 @@
         <Setter Property="FontFamily" Value="{StaticResource Geist}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource Ps.Text}" />
         <Setter Property="ItemContainerStyle" Value="{StaticResource PsSelectItem}" />
         <Setter Property="Template">
             <Setter.Value>
@@ -243,7 +251,10 @@
                             <ContentPresenter Content="{TemplateBinding SelectionBoxItem}"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                               VerticalAlignment="Center"
-                                              TextBlock.Foreground="{DynamicResource Ps.Text}" />
+                                              IsHitTestVisible="False"
+                                              TextElement.Foreground="{DynamicResource Ps.Text}">
+                                <ContentPresenter.Resources><Style TargetType="TextBlock" BasedOn="{StaticResource PsInheritText}" /></ContentPresenter.Resources>
+                            </ContentPresenter>
                         </ToggleButton>
 
                         <Popup x:Name="Popup"
@@ -301,7 +312,9 @@
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
-                                              TextBlock.Foreground="{TemplateBinding Foreground}" />
+                                              TextElement.Foreground="{TemplateBinding Foreground}">
+                                <ContentPresenter.Resources><Style TargetType="TextBlock" BasedOn="{StaticResource PsInheritText}" /></ContentPresenter.Resources>
+                            </ContentPresenter>
                         </Border>
                         <Border x:Name="HoverOverlay"
                                 CornerRadius="16"
@@ -338,7 +351,9 @@
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
-                                              TextBlock.Foreground="{DynamicResource Ps.PrimaryText}" />
+                                              TextElement.Foreground="{DynamicResource Ps.PrimaryText}">
+                                <ContentPresenter.Resources><Style TargetType="TextBlock" BasedOn="{StaticResource PsInheritText}" /></ContentPresenter.Resources>
+                            </ContentPresenter>
                         </Border>
                         <Border x:Name="HoverOverlay"
                                 CornerRadius="16"
@@ -376,7 +391,9 @@
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
-                                              TextBlock.Foreground="{DynamicResource Ps.Danger}" />
+                                              TextElement.Foreground="{DynamicResource Ps.Danger}">
+                                <ContentPresenter.Resources><Style TargetType="TextBlock" BasedOn="{StaticResource PsInheritText}" /></ContentPresenter.Resources>
+                            </ContentPresenter>
                         </Border>
                         <Border x:Name="HoverOverlay"
                                 CornerRadius="16"
@@ -392,6 +409,25 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- PsBareButton: just its content (the screen picture's position spots), with a focus ring -->
+    <Style x:Key="PsBareButton" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource PsFocusVisual}" />
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <ContentPresenter x:Name="Content" />
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Content" Property="Opacity" Value="0.8" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -485,7 +521,9 @@
                             CornerRadius="18"
                             Background="Transparent"
                             Padding="{TemplateBinding Padding}">
-                        <ContentPresenter VerticalAlignment="Center" />
+                        <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}">
+                            <ContentPresenter.Resources><Style TargetType="TextBlock" BasedOn="{StaticResource PsInheritText}" /></ContentPresenter.Resources>
+                        </ContentPresenter>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -617,29 +655,53 @@
         </Setter>
     </Style>
 
-    <!-- PsScrollBar: 6 wide, thumb radius 3, no arrows -->
+    <!-- PsScrollBar: 6 wide (or high), thumb radius 3, no arrows. Applied to every scroll bar in Settings. -->
+    <ControlTemplate x:Key="PsScrollBarVertical" TargetType="ScrollBar">
+        <Grid Background="Transparent">
+            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                <Track.Thumb>
+                    <Thumb>
+                        <Thumb.Template>
+                            <ControlTemplate>
+                                <Border CornerRadius="3" Background="{DynamicResource Ps.ScrollThumb}" />
+                            </ControlTemplate>
+                        </Thumb.Template>
+                    </Thumb>
+                </Track.Thumb>
+            </Track>
+        </Grid>
+    </ControlTemplate>
+    <ControlTemplate x:Key="PsScrollBarHorizontal" TargetType="ScrollBar">
+        <Grid Background="Transparent">
+            <Track x:Name="PART_Track" IsDirectionReversed="False">
+                <Track.Thumb>
+                    <Thumb>
+                        <Thumb.Template>
+                            <ControlTemplate>
+                                <Border CornerRadius="3" Background="{DynamicResource Ps.ScrollThumb}" />
+                            </ControlTemplate>
+                        </Thumb.Template>
+                    </Thumb>
+                </Track.Thumb>
+            </Track>
+        </Grid>
+    </ControlTemplate>
     <Style x:Key="PsScrollBar" TargetType="ScrollBar">
-        <Setter Property="Width" Value="6" />
         <Setter Property="OverridesDefaultStyle" Value="True" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ScrollBar">
-                    <Grid Background="Transparent">
-                        <Track x:Name="PART_Track" IsDirectionReversed="True">
-                            <Track.Thumb>
-                                <Thumb>
-                                    <Thumb.Template>
-                                        <ControlTemplate>
-                                            <Border CornerRadius="3" Background="{DynamicResource Ps.ScrollThumb}" />
-                                        </ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                            </Track.Thumb>
-                        </Track>
-                    </Grid>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="Width" Value="6" />
+        <Setter Property="MinWidth" Value="6" />
+        <Setter Property="Margin" Value="0,4,2,4" />
+        <Setter Property="Template" Value="{StaticResource PsScrollBarVertical}" />
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Height" Value="6" />
+                <Setter Property="Margin" Value="4,0,4,2" />
+                <Setter Property="Template" Value="{StaticResource PsScrollBarHorizontal}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
+    <Style TargetType="ScrollBar" BasedOn="{StaticResource PsScrollBar}" />
 
 </ResourceDictionary>

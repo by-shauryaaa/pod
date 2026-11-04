@@ -32,6 +32,10 @@ public sealed class AodPage : SettingsPage
     private TextBlock _minisNoteTb = null!;
     private Border _minisCard = null!;
     private Border _triggerSegmented = null!;
+    private CheckBox _overCardsSwitch = null!;
+    private CheckBox _burnInSwitch = null!;
+    private Slider _opacitySlider = null!;
+    private TextBlock _opacityLabel = null!;
 
     private readonly List<IMiniProvider> _subscribedProviders = new();
     private string? _expandedMiniOptionsId;
@@ -188,6 +192,13 @@ public sealed class AodPage : SettingsPage
             };
             topInsertionLine.SetResourceReference(Border.BackgroundProperty, "Ps.Text");
             rowContainer.Children.Add(topInsertionLine);
+            var bottomInsertionLine = new Border
+            {
+                Height = 2,
+                Margin = new Thickness(16, 0, 16, 0),
+                Visibility = Visibility.Collapsed
+            };
+            bottomInsertionLine.SetResourceReference(Border.BackgroundProperty, "Ps.Text");
 
             // Leading: drag handle + ModChip
             var leadingPanel = new StackPanel
@@ -333,7 +344,9 @@ public sealed class AodPage : SettingsPage
                     string draggedId = (string)e.Data.GetData(DataFormats.StringFormat);
                     if (draggedId != id)
                     {
-                        topInsertionLine.Visibility = Visibility.Visible;
+                        bool after = e.GetPosition(rowBorder).Y > rowBorder.ActualHeight / 2;
+                        topInsertionLine.Visibility = after ? Visibility.Collapsed : Visibility.Visible;
+                        bottomInsertionLine.Visibility = after ? Visibility.Visible : Visibility.Collapsed;
                         e.Effects = DragDropEffects.Move;
                         e.Handled = true;
                     }
@@ -342,22 +355,26 @@ public sealed class AodPage : SettingsPage
             rowBorder.DragLeave += (_, _) =>
             {
                 topInsertionLine.Visibility = Visibility.Collapsed;
+                bottomInsertionLine.Visibility = Visibility.Collapsed;
             };
             rowBorder.Drop += (_, e) =>
             {
                 topInsertionLine.Visibility = Visibility.Collapsed;
+                bottomInsertionLine.Visibility = Visibility.Collapsed;
                 if (e.Data.GetDataPresent(DataFormats.StringFormat))
                 {
                     string draggedId = (string)e.Data.GetData(DataFormats.StringFormat);
                     if (draggedId != id)
                     {
-                        DropMiniBefore(draggedId, id);
+                        if (e.GetPosition(rowBorder).Y > rowBorder.ActualHeight / 2) DropMiniAfter(draggedId, id);
+                        else DropMiniBefore(draggedId, id);
                         e.Handled = true;
                     }
                 }
             };
 
             rowContainer.Children.Add(rowBorder);
+            rowContainer.Children.Add(bottomInsertionLine);
 
             // Expanded options panel
             if (_expandedMiniOptionsId == id && provider.MiniOptions.Count > 0)
@@ -374,8 +391,8 @@ public sealed class AodPage : SettingsPage
         newCard.Child = null;
         _minisCard.Child = innerChild;
         _minisCard.CornerRadius = newCard.CornerRadius;
-        _minisCard.Background = newCard.Background;
-        _minisCard.BorderBrush = newCard.BorderBrush;
+        _minisCard.SetResourceReference(Border.BackgroundProperty, "Ps.Card");
+        _minisCard.SetResourceReference(Border.BorderBrushProperty, "Ps.CardBorder");
         _minisCard.BorderThickness = newCard.BorderThickness;
 
         UpdateMinisCardEnabledState();
@@ -424,6 +441,20 @@ public sealed class AodPage : SettingsPage
         var completeOrder = newIds.Concat(currentOrder.Except(newIds)).ToList();
         SettingsService.Instance.UpdateAod(a => a.Order = completeOrder);
 
+        RebuildMinisCard();
+        RefreshPreviewStrip();
+    }
+
+    private void DropMiniAfter(string draggedId, string targetId)
+    {
+        var aod = SettingsService.Instance.Aod;
+        var ids = MiniRegistry.Ordered(aod, MiniRegistry.Providers).Select(p => p.MiniId).ToList();
+        if (!ids.Remove(draggedId)) return;
+        int targetIdx = ids.IndexOf(targetId);
+        if (targetIdx < 0) return;
+        ids.Insert(targetIdx + 1, draggedId);
+        var completeOrder = ids.Concat((aod.Order ?? new List<string>()).Except(ids)).ToList();
+        SettingsService.Instance.UpdateAod(a => a.Order = completeOrder);
         RebuildMinisCard();
         RefreshPreviewStrip();
     }
@@ -619,32 +650,37 @@ public sealed class AodPage : SettingsPage
             "Peek drops it down while your pointer is at the top centre of the screen",
             _triggerSegmented);
 
-        // Open AOD over mod card (Soon)
-        var swapRow = SettingsUi.Soon(SettingsUi.Row(
-            "Open the AOD over a mod card",
-            "Scroll down on the pod, or click the tray icon, to swap a card for the AOD",
-            SettingsUi.Switch(false, _ => { }, "Open the AOD over a mod card")));
-
-        // Transparency Slider (Soon)
-        var slider = new Slider
+        _overCardsSwitch = SettingsUi.Switch(aod.OverCards, on =>
         {
-            Minimum = 0,
-            Maximum = 100,
-            Value = 70,
-            Width = 220,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        slider.SetResourceReference(FrameworkElement.StyleProperty, "PsSlider");
-        var transRow = SettingsUi.Soon(SettingsUi.Row(
-            "Transparency",
-            "Full opacity while the pointer is over it",
-            slider));
+            if (_loading) return;
+            SettingsService.Instance.UpdateAod(a => a.OverCards = on);
+        }, "Open the AOD over a mod card");
+        var swapRow = SettingsUi.Row(
+            "Open the AOD over a mod card",
+            "Touch the top centre of the screen to swap the cards for the AOD; they come back when the pointer leaves",
+            _overCardsSwitch);
 
-        // Burn-in protection (Soon)
-        var burnInRow = SettingsUi.Soon(SettingsUi.Row(
+        var (opacityPanel, opacitySlider, opacityLabel) = SettingsUi.PercentSlider(AodSettings.MinOpacity, 100, 5, aod.Opacity, pct =>
+        {
+            if (_loading) return;
+            SettingsService.Instance.UpdateAod(a => a.Opacity = pct);
+        }, "AOD opacity");
+        _opacitySlider = opacitySlider;
+        _opacityLabel = opacityLabel;
+        var transRow = SettingsUi.Row(
+            "Opacity",
+            "How see-through the AOD is; fully opaque while the pointer is over it",
+            opacityPanel);
+
+        _burnInSwitch = SettingsUi.Switch(aod.BurnIn, on =>
+        {
+            if (_loading) return;
+            SettingsService.Instance.UpdateAod(a => a.BurnIn = on);
+        }, "Burn-in protection");
+        var burnInRow = SettingsUi.Row(
             "Burn-in protection",
-            "Shifts the AOD a few pixels every few minutes when it's always shown",
-            SettingsUi.Switch(false, _ => { }, "Burn-in protection")));
+            "Shifts the AOD a pixel or two every few minutes when it's always shown",
+            _burnInSwitch);
 
         var behaviourCard = SettingsUi.Card(triggerRow, swapRow, transRow, burnInRow);
         var behaviourSection = SettingsUi.Section("BEHAVIOUR", behaviourCard); behaviourSection.Tag = "behaviour";
@@ -679,6 +715,10 @@ public sealed class AodPage : SettingsPage
             _aodEnableSwitch.IsChecked = SettingsService.Instance.AodEnabled;
             UpdateMinisCardEnabledState();
             SettingsUi.UpdateSegmented(_triggerSegmented, SettingsService.Instance.Aod.Trigger);
+            _overCardsSwitch.IsChecked = SettingsService.Instance.Aod.OverCards;
+            _burnInSwitch.IsChecked = SettingsService.Instance.Aod.BurnIn;
+            _opacitySlider.Value = SettingsService.Instance.Aod.Opacity;
+            _opacityLabel.Text = $"{SettingsService.Instance.Aod.Opacity}%";
             RefreshPreviewStrip();
             RebuildMinisCard();
             _loading = false;
