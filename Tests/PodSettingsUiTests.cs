@@ -47,7 +47,7 @@ public static class PodSettingsUiTests
 
     {
 
-        "overview", "aod", "pod", "calendar", "music", "pomodoro",
+        "overview", "aod", "pod", "edgelight", "festive", "calendar", "music", "pomodoro",
 
         "screenshots", "downloads", "captiveportal", "weather",
 
@@ -552,7 +552,7 @@ public static class PodSettingsUiTests
     {
         var skip = new HashSet<string> { "Launch at startup", "Cycle all states" }; // registry; a preview control
         int swept = 0;
-        foreach (var page in new[] { "overview", "aod", "pod", "music", "pomodoro", "screenshots", "downloads", "captiveportal", "antigravity", "privacy", "about" })
+        foreach (var page in new[] { "overview", "aod", "pod", "edgelight", "festive", "music", "pomodoro", "screenshots", "downloads", "captiveportal", "antigravity", "privacy", "about" })
         {
             window.NavigateTo(page);
             window.UpdateLayout();
@@ -812,16 +812,17 @@ public static class PodSettingsUiTests
             trayMenu.UpdateLayout();
 
             var trayItems = trayMenu.Items.OfType<Control>().ToList();
-            Check(trayItems.Count == 9, $"Tray menu has 9 items (has {trayItems.Count})");
+            Check(trayItems.Count == 10, $"Tray menu has 10 items (has {trayItems.Count})");
             Check(trayItems[0] is MenuItem, "Item 1 is header block");
             Check(trayItems[1] is MenuItem, "Item 2 is quick actions block");
             Check(trayItems[2] is Separator, "Item 3 is separator");
             Check(trayItems[3] is MenuItem tmi3 && (tmi3.Header as string) == "_All modules", "Item 4 is All modules");
             Check(trayItems[4] is MenuItem tmi4 && (tmi4.Header as string) == "_Privacy mode", "Item 5 is Privacy mode");
-            Check(trayItems[5] is MenuItem tmi5 && (tmi5.Header as string) == "_Pause the pod", "Item 6 is Pause the pod");
-            Check(trayItems[6] is Separator, "Item 7 is separator");
-            Check(trayItems[7] is MenuItem tmi7 && (tmi7.Header as string) == "_Settings", "Item 8 is Settings");
-            Check(trayItems[8] is MenuItem tmi8 && (tmi8.Header as string) == "_Quit agPod", "Item 9 is Quit agPod");
+            Check(trayItems[5] is MenuItem tmi5 && (tmi5.Header as string) == "_Edge light", "Item 6 is Edge light");
+            Check(trayItems[6] is MenuItem tmi6 && (tmi6.Header as string) == "_Pause the pod", "Item 7 is Pause the pod");
+            Check(trayItems[7] is Separator, "Item 8 is separator");
+            Check(trayItems[8] is MenuItem tmi8 && (tmi8.Header as string) == "_Settings", "Item 9 is Settings");
+            Check(trayItems[9] is MenuItem tmi9 && (tmi9.Header as string) == "_Quit agPod", "Item 10 is Quit agPod");
 
             string trayMenuPng = $"obj/menu-tray-{theme.ToLowerInvariant()}.png";
             RenderElement(trayMenu, trayMenuPng, (Brush)Application.Current.Resources["PodMenu.Bg"]);

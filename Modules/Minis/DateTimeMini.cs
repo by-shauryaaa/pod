@@ -104,6 +104,17 @@ public sealed class DateTimeMini : IMiniProvider
         }
     }
 
+    // Whether the mini's time format ("system", "12h", "24h") shows a 24-hour clock.
+    public static bool Uses24Hour(string timeFormat, CultureInfo culture) => timeFormat switch
+    {
+        "12h" => false,
+        "24h" => true,
+        _ => culture.DateTimeFormat.ShortTimePattern.Contains('H')
+    };
+
+    // The time format chosen for this mini in Settings → Always-on display.
+    public static string CurrentTimeFormat => SettingsService.Instance.Aod.GetChoice(Id, TimeFormatOption);
+
     public static string Format(DateTime time, CultureInfo culture, DateTimeMiniOptions o)
     {
         string? dateStr = null;

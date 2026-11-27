@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pomodoro Full Screen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --page: #F4F4F2; --ink: #1A1A1A; --muted: #6B6B6B; --rule: #DCDCD8; --chip: #E6E6E2;
+    /* Pod tokens (PodVisualSpec) */
+    --focus: #FF6700; --break: #0BDA51;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --page: #141414; --ink: #EDEDED; --muted: #9A9A9A; --rule: #2A2A2A; --chip: #242424; }
+  }
+  :root[data-theme="dark"] { --page: #141414; --ink: #EDEDED; --muted: #9A9A9A; --rule: #2A2A2A; --chip: #242424; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font-family: Geist, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0; }
+  p.lead { color: var(--muted); font-size: 13px; margin: 0 0 20px; line-height: 1.5; max-width: 76ch; }
+
+  .toolbar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+    padding: 12px 0; background: var(--page); border-bottom: 1px solid var(--rule); margin-bottom: 28px; }
+  .seg { display: inline-flex; background: var(--chip); border-radius: 999px; padding: 3px; }
+  .seg button { border: 0; background: transparent; color: var(--ink); font: 500 13px Geist, sans-serif; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--page); }
+  .toolbar label { font-size: 12px; color: var(--muted); }
+
+  section.variant { margin: 0 0 56px; }
+  .vhead { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+  .vtag { font: 700 12px Geist, sans-serif; letter-spacing: .08em; background: var(--ink); color: var(--page); border-radius: 999px; padding: 3px 9px; }
+  .vnote { color: var(--muted); font-size: 13px; line-height: 1.55; margin: 12px 0 0; max-width: 84ch; }
+  .vnote b { color: var(--ink); font-weight: 600; }
+
+  /* A 16:9 monitor. Everything inside scales with cqw. */
+  .screen { position: relative; width: 100%; aspect-ratio: 16 / 9; container-type: inline-size; overflow: hidden;
+    border-radius: 10px; box-shadow: 0 0 0 1px rgba(0,0,0,.12), 0 12px 40px rgba(0,0,0,.18); user-select: none; }
+  .tnum { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+
+  /* Shared auto-hiding controls */
+  .ctrls { position: absolute; display: flex; gap: 1.1cqw; align-items: center; transition: opacity .35s ease; opacity: 0; }
+  .screen.awake .ctrls, .screen.paused .ctrls { opacity: 1; }
+  .btn { width: 4.2cqw; height: 4.2cqw; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .btn svg { width: 52%; height: 52%; }
+  .btn.big { width: 5.6cqw; height: 5.6cqw; }
+  .esc { position: absolute; font-size: 1cqw; opacity: 0; transition: opacity .35s; letter-spacing: .02em; }
+  .screen.awake .esc { opacity: .55; }
+
+  /* ---------- A · Big pill ---------- */
+  .A { background: #C9C9C6; }
+  .A .stage { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 3.2cqw; }
+  .A .shell { background: #000; border-radius: 999px; padding: 1.1cqw; }
+  .A .pill { position: relative; width: 58cqw; height: 22cqw; border-radius: 999px; background: #fff; overflow: hidden; }
+  .A .fill { position: absolute; inset: 0 auto 0 0; background: var(--c); transition: width .9s linear; }
+  .A .row { position: relative; height: 100%; display: flex; align-items: center; gap: 3.2cqw; padding: 0 5cqw 0 3.6cqw; }
+  .A .pp { flex: none; width: 13cqw; height: 13cqw; border-radius: 50%; background: #000; display: grid; place-items: center; cursor: pointer; border: 0; padding: 0; }
+  .A.running .pp { background: rgba(0,0,0,.86); }
+  .A .pp svg { width: 46%; height: 46%; }
+  .A .col { flex: 1; display: flex; flex-direction: column; gap: 1.2cqw; }
+  .A .time { font-weight: 500; font-size: 13.5cqw; line-height: .9; letter-spacing: -.035em; color: #000; }
+  .A .lines { display: flex; gap: .9cqw; }
+  .A .lines i { flex: 1; height: .55cqw; background: #000; border-radius: 99px; align-self: center; }
+  .A .lines i.on { height: 1.25cqw; }
+  .A .meta { font-size: 1.6cqw; font-weight: 500; color: #000; display: flex; gap: 1.6cqw; align-items: center; }
+  .A .meta .dot { width: 1.1cqw; height: 1.1cqw; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 .22cqw #000; }
+  .A .ctrls { left: 50%; bottom: 5cqw; transform: translateX(-50%); }
+  .A .btn { background: #000; }
+  .A .esc { right: 2.4cqw; top: 2cqw; color: #000; }
+
+  /* ---------- B · Flood ---------- */
+  .B { background: #fff; color: #000; }
+  .B .fill { position: absolute; inset: 0 auto 0 0; background: var(--c); transition: width .9s linear; }
+  .B .edge { position: absolute; top: 0; bottom: 0; width: .35cqw; background: #000; transform: translateX(-50%); transition: left .9s linear; }
+  .B .time { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-54%); text-align: center;
+    font-weight: 700; font-size: 27cqw; line-height: 1; letter-spacing: -.055em; }
+  .B .top { position: absolute; left: 3.4cqw; right: 3.4cqw; top: 3cqw; display: flex; justify-content: space-between; align-items: center; }
+  .B .label { font-weight: 800; font-size: 2.6cqw; letter-spacing: -.01em; text-transform: uppercase; }
+  .B .label small { font-weight: 500; font-size: 1.6cqw; margin-left: 1cqw; letter-spacing: 0; text-transform: none; }
+  .B .clock { font-weight: 500; font-size: 1.7cqw; }
+  .B .lines { position: absolute; left: 3.4cqw; right: 3.4cqw; bottom: 3.4cqw; display: flex; gap: 1.2cqw; align-items: center; }
+  .B .lines i { flex: 1; height: .7cqw; background: #000; border-radius: 99px; }
+  .B .lines i.on { height: 1.8cqw; }
+  .B .paused-chip { position: absolute; left: 50%; top: 73%; transform: translateX(-50%); background: #000; color: #fff;
+    font-weight: 700; font-size: 1.6cqw; letter-spacing: .14em; padding: .7cqw 1.6cqw; border-radius: 99px; display: none; }
+  .B.paused .paused-chip { display: block; }
+  .B .ctrls { left: 50%; bottom: 8.6cqw; transform: translateX(-50%); }
+  .B .btn { background: #000; }
+  .B .esc { left: 50%; top: 3.6cqw; transform: translateX(-50%); color: #000; }
+
+  /* ---------- C · Dial (OLED black) ---------- */
+  .C { background: #000; color: #fff; }
+  .C .dial { position: absolute; left: 50%; top: 47%; width: 40cqw; height: 40cqw; transform: translate(-50%, -50%); }
+  .C svg.ring { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+  .C .track { fill: none; stroke: #1C1C1C; stroke-width: 7; }
+  .C .prog { fill: none; stroke: var(--c); stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset .9s linear; }
+  .C .seg-arc { fill: none; stroke-width: 2.2; stroke-linecap: round; }
+  .C.paused .prog { opacity: .45; }
+  .C .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8cqw; }
+  .C .kicker { font-size: 1.35cqw; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: var(--c); }
+  .C .time { font-weight: 300; font-size: 9.6cqw; line-height: 1; letter-spacing: -.04em; }
+  .C .sub { font-size: 1.4cqw; color: #8A8A8A; font-weight: 400; }
+  .C .ctrls { left: 50%; bottom: 4.4cqw; transform: translateX(-50%); }
+  .C .btn { background: #1A1A1A; }
+  .C .btn.big { background: #fff; }
+  .C .esc { right: 2.4cqw; top: 2cqw; color: #fff; }
+
+  /* ---------- D · Session timeline ---------- */
+  .D { background: #F2F1EC; color: #111; }
+  .D .grid { position: absolute; inset: 5cqw 5cqw 4.4cqw; display: grid; grid-template-columns: 1fr 22cqw; grid-template-rows: 1fr auto; gap: 0 4cqw; }
+  .D .main { display: flex; flex-direction: column; justify-content: center; }
+  .D .kicker { display: flex; align-items: center; gap: 1cqw; font-weight: 600; font-size: 1.9cqw; }
+  .D .kicker .sw { width: 1.6cqw; height: 1.6cqw; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 .25cqw #111; }
+  .D .time { font-weight: 600; font-size: 21cqw; line-height: .86; letter-spacing: -.06em; margin: 1.4cqw 0 0 -.9cqw; }
+  .D .side { display: flex; flex-direction: column; justify-content: center; gap: 2.4cqw; border-left: .2cqw solid #111; padding-left: 2.6cqw; }
+  .D .stat span { display: block; font-size: 1.2cqw; color: #6E6E6A; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; margin-bottom: .4cqw; }
+  .D .stat b { font-weight: 600; font-size: 2.3cqw; letter-spacing: -.01em; }
+  .D .tl { grid-column: 1 / -1; padding-top: 3cqw; }
+  .D .bar { position: relative; display: flex; gap: .5cqw; height: 3.4cqw; }
+  .D .blk { position: relative; border: .22cqw solid #111; border-radius: 99px; overflow: hidden; background: #fff; }
+  .D .blk .f { position: absolute; inset: 0 auto 0 0; transition: width .9s linear; }
+  .D .blk.done .f { width: 100%; }
+  .D .blk.done { opacity: .35; }
+  .D .now { position: absolute; top: -1.2cqw; bottom: -1.2cqw; width: .3cqw; background: #111; border-radius: 99px; transform: translateX(-50%); transition: left .9s linear; }
+  .D .ticks { display: flex; justify-content: space-between; font-size: 1.15cqw; color: #6E6E6A; margin-top: 1.1cqw; font-weight: 500; }
+  .D .ctrls { right: 5cqw; top: 3.4cqw; }
+  .D .btn { background: #111; }
+  .D .esc { left: 5cqw; top: 2.2cqw; color: #111; }
+
+  @media (max-width: 640px) { .toolbar { position: static; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pomodoro full screen: four layouts</h1>
+  <p class="lead">Each frame is a 16:9 monitor. They all run on one shared timer (25 min focus, 5 min break, 3 cycles), currently in cycle 2. Move the mouse over a frame to see the controls, which hide again after 2.5 s of no movement. Clicking any play/pause button pauses every frame. Speed it up to watch the drain and the switch to break.</p>
+
+  <div class="toolbar">
+    <div class="seg" id="phaseSeg" role="group" aria-label="Phase">
+      <button data-phase="focus" aria-pressed="true">Focus</button>
+      <button data-phase="break" aria-pressed="false">Break</button>
+    </div>
+    <div class="seg" id="runSeg" role="group" aria-label="Running">
+      <button data-run="1" aria-pressed="true">Running</button>
+      <button data-run="0" aria-pressed="false">Paused</button>
+    </div>
+    <div class="seg" id="speedSeg" role="group" aria-label="Speed">
+      <button data-speed="1" aria-pressed="true">1×</button>
+      <button data-speed="60" aria-pressed="false">60×</button>
+      <button data-speed="300" aria-pressed="false">300×</button>
+    </div>
+    <label>Controls: hover a frame</label>
+  </div>
+
+  <!-- A -->
+  <section class="variant">
+    <div class="vhead"><span class="vtag">A</span><h2>Big pill</h2></div>
+    <div class="screen A" data-v="A">
+      <div class="stage">
+        <div class="shell"><div class="pill">
+          <div class="fill" data-fill></div>
+          <div class="row">
+            <button class="pp" data-toggle aria-label="Play or pause"></button>
+            <div class="col">
+              <div class="time tnum" data-time></div>
+              <div class="lines" data-lines></div>
+            </div>
+          </div>
+        </div></div>
+        <div class="meta"><span class="dot"></span><span data-label></span><span>·</span><span data-next></span></div>
+      </div>
+      <div class="ctrls"><button class="btn" data-stop aria-label="Stop"></button><button class="btn" data-exit aria-label="Exit full screen"></button></div>
+      <div class="esc">Esc to exit</div>
+    </div>
+    <p class="vnote"><b>The pod card, blown up.</b> The same black-outlined pill, colour drain and cycle lines, centred on a neutral grey, so it's obvious this is the pod you already know. It's the most on-brand option and the least surprising. The catch is that most of the screen is empty grey, so it reads more like a widget sitting in a big window than a screen designed for full screen.</p>
+  </section>
+
+  <!-- B -->
+  <section class="variant">
+    <div class="vhead"><span class="vtag">B</span><h2>Flood</h2></div>
+    <div class="screen B" data-v="B">
+      <div class="fill" data-fill></div>
+      <div class="edge" data-edge></div>
+      <div class="top"><div class="label"><span data-label></span><small data-cycle></small></div><div class="clock tnum" data-next></div></div>
+      <div class="time tnum" data-time></div>
+      <div class="lines" data-lines></div>
+      <div class="ctrls"><button class="btn" data-stop aria-label="Stop"></button><button class="btn big" data-toggle aria-label="Play or pause"></button><button class="btn" data-exit aria-label="Exit full screen"></button></div>
+      <div class="esc">Esc to exit</div>
+    </div>
+    <p class="vnote"><b>The whole screen is the card.</b> Orange covers the screen and recedes to the right as time runs out, and the black edge line is the "now". The digits are as big as they can get and readable from across the room. It's loud, poster-like, and unmistakably this app. The catch: a big bright orange field for 25 minutes is intense. It might want a softer tint option, and it's the worst of the four for OLED burn-in.</p>
+  </section>
+
+  <!-- C -->
+  <section class="variant">
+    <div class="vhead"><span class="vtag">C</span><h2>Dial</h2></div>
+    <div class="screen C" data-v="C">
+      <div class="dial">
+        <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
+          <g data-arcs></g>
+          <circle class="track" cx="100" cy="100" r="84" pathLength="100"></circle>
+          <circle class="prog" data-prog cx="100" cy="100" r="84" pathLength="100" stroke-dasharray="100 100"></circle>
+        </svg>
+        <div class="center">
+          <div class="kicker" data-label></div>
+          <div class="time tnum" data-time></div>
+          <div class="sub" data-next></div>
+        </div>
+      </div>
+      <div class="ctrls"><button class="btn" data-stop aria-label="Stop"></button><button class="btn big" data-toggle aria-label="Play or pause"></button><button class="btn" data-exit aria-label="Exit full screen"></button></div>
+      <div class="esc">Esc to exit</div>
+    </div>
+    <p class="vnote"><b>Calm, black, OLED-friendly.</b> A thick ring drains clockwise. The thin outer ring shows the whole session (three focus arcs, two short break arcs), with finished parts dimmed. Almost every pixel is black, so it suits AOD's burn-in protection and a dark room. It's the most generic of the four (many timer apps look like this) and has the least of the pod's personality.</p>
+  </section>
+
+  <!-- D -->
+  <section class="variant">
+    <div class="vhead"><span class="vtag">D</span><h2>Session timeline</h2></div>
+    <div class="screen D" data-v="D">
+      <div class="grid">
+        <div class="main">
+          <div class="kicker"><span class="sw"></span><span data-label></span><span style="color:#6E6E6A;font-weight:500" data-cycle></span></div>
+          <div class="time tnum" data-time></div>
+        </div>
+        <div class="side">
+          <div class="stat"><span data-nextlabel>Break at</span><b class="tnum" data-nextat></b></div>
+          <div class="stat"><span>Session ends</span><b class="tnum" data-endat></b></div>
+          <div class="stat"><span>Focused today</span><b class="tnum" data-focused></b></div>
+        </div>
+        <div class="tl">
+          <div class="bar" data-bar></div>
+          <div class="ticks tnum" data-ticks></div>
+        </div>
+      </div>
+      <div class="ctrls"><button class="btn" data-stop aria-label="Stop"></button><button class="btn" data-toggle aria-label="Play or pause"></button><button class="btn" data-exit aria-label="Exit full screen"></button></div>
+      <div class="esc">Esc to exit</div>
+    </div>
+    <p class="vnote"><b>The whole session at a glance.</b> Big digits on the left, and on the right the answers to "when's my break" and "when am I done". Along the bottom, the session is laid out as pills drawn to scale, using the pod's outlined style, with a marker for now. This is the only layout that shows the session's shape, not just the current period. It's also the busiest of the four, and the right column needs real data (focused today, wall-clock times).</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  const FOCUS = 25, BREAK = 5, REPEAT = 3;
+  const ICON = {
+    play:  c => `<svg viewBox="0 0 24 24"><path fill="${c}" d="M8 5.2v13.6a1 1 0 0 0 1.5.86l10.6-6.8a1 1 0 0 0 0-1.72L9.5 4.34A1 1 0 0 0 8 5.2z"/></svg>`,
+    pause: c => `<svg viewBox="0 0 24 24"><rect fill="${c}" x="6" y="4.5" width="4.2" height="15" rx="1.4"/><rect fill="${c}" x="13.8" y="4.5" width="4.2" height="15" rx="1.4"/></svg>`,
+    stop:  c => `<svg viewBox="0 0 24 24"><rect fill="${c}" x="6" y="6" width="12" height="12" rx="2.2"/></svg>`,
+    exit:  c => `<svg viewBox="0 0 24 24"><path fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>`
+  };
+
+  // Session: focus, break, focus, break, focus.
+  const segs = [];
+  for (let i = 0; i < REPEAT; i++) { segs.push({ k: 'focus', m: FOCUS, cycle: i }); if (i < REPEAT - 1) segs.push({ k: 'break', m: BREAK, cycle: i }); }
+  const totalMin = segs.reduce((a, s) => a + s.m, 0);
+
+  const st = { seg: 2, remain: (16 * 60 + 12) * 1000, running: true, speed: 1 };
+  const sessionStart = Date.now() - ((FOCUS + BREAK) * 60 + (FOCUS * 60 - 16 * 60 - 12)) * 1000;
+
+  const cur = () => segs[st.seg];
+  const color = () => cur().k === 'focus' ? '#FF6700' : '#0BDA51';
+  const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+  const clock = d => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const elapsedInSegMs = () => cur().m * 60000 - st.remain;
+  const sessionElapsedMs = () => segs.slice(0, st.seg).reduce((a, s) => a + s.m * 60000, 0) + elapsedInSegMs();
+  // Wall-clock "now" of the simulated session (drives the clock times).
+  const simNow = () => new Date(sessionStart + sessionElapsedMs());
+
+  const screens = [...document.querySelectorAll('.screen')];
+
+  // Build the static bits: buttons, arcs, timeline blocks.
+  screens.forEach(sc => {
+    sc.querySelectorAll('[data-stop]').forEach(b => b.innerHTML = ICON.stop(sc.classList.contains('C') ? '#fff' : '#fff'));
+    sc.querySelectorAll('[data-exit]').forEach(b => b.innerHTML = ICON.exit('#fff'));
+    sc.addEventListener('mousemove', () => { sc.classList.add('awake'); clearTimeout(sc._t); sc._t = setTimeout(() => sc.classList.remove('awake'), 2500); });
+    sc.addEventListener('mouseleave', () => { clearTimeout(sc._t); sc.classList.remove('awake'); });
+  });
+
+  const arcs = document.querySelector('[data-arcs]');
+  { let at = 0; const gap = 1.4;
+    segs.forEach((s, i) => {
+      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      c.setAttribute('cx', 100); c.setAttribute('cy', 100); c.setAttribute('r', 97);
+      c.setAttribute('pathLength', totalMin); c.setAttribute('class', 'seg-arc');
+      c.setAttribute('stroke-dasharray', `${s.m - gap} ${totalMin}`);
+      c.setAttribute('stroke-dashoffset', -(at + gap / 2));
+      c.dataset.i = i; arcs.appendChild(c); at += s.m;
+    }); }
+
+  const bar = document.querySelector('[data-bar]');
+  segs.forEach((s, i) => { const b = document.createElement('div'); b.className = 'blk'; b.style.flex = s.m; b.innerHTML = '<div class="f"></div>'; b.querySelector('.f').style.background = s.k === 'focus' ? '#FF6700' : '#0BDA51'; b.dataset.i = i; bar.appendChild(b); });
+  const now = document.createElement('div'); now.className = 'now'; bar.appendChild(now);
+
+  function render() {
+    const s = cur(), c = color(), frac = st.remain / (s.m * 60000);
+    const label = s.k === 'focus' ? 'Focus' : 'Break';
+    const cycleTxt = `${s.cycle + 1} of ${REPEAT}`;
+    const nextIsEnd = st.seg === segs.length - 1;
+    const nextAt = new Date(simNow().getTime() + st.remain);
+    const endAt = new Date(sessionStart + totalMin * 60000);
+    const nextTxt = nextIsEnd ? `Done at ${clock(nextAt)}` : `${s.k === 'focus' ? 'Break' : 'Focus'} at ${clock(nextAt)}`;
+
+    screens.forEach(sc => {
+      sc.style.setProperty('--c', c);
+      sc.classList.toggle('paused', !st.running);
+      sc.classList.toggle('running', st.running);
+      sc.querySelectorAll('[data-time]').forEach(e => e.textContent = fmt(st.remain));
+      sc.querySelectorAll('[data-label]').forEach(e => e.textContent = st.running ? label : label + ' · paused');
+      sc.querySelectorAll('[data-cycle]').forEach(e => e.textContent = cycleTxt);
+      sc.querySelectorAll('[data-next]').forEach(e => e.textContent = nextTxt);
+      sc.querySelectorAll('[data-fill]').forEach(e => e.style.width = (frac * 100) + '%');
+      sc.querySelectorAll('[data-edge]').forEach(e => e.style.left = (frac * 100) + '%');
+      sc.querySelectorAll('[data-toggle]').forEach(b => {
+        const isA = sc.classList.contains('A'), isC = sc.classList.contains('C') && b.classList.contains('big');
+        const ic = isA ? (st.running ? c : '#fff') : (isC ? '#000' : '#fff');
+        b.innerHTML = (st.running ? ICON.pause : ICON.play)(ic);
+      });
+      sc.querySelectorAll('[data-lines]').forEach(L => {
+        if (L.children.length !== REPEAT) L.innerHTML = '<i></i>'.repeat(REPEAT);
+        [...L.children].forEach((i, n) => i.classList.toggle('on', n === s.cycle));
+      });
+    });
+
+    // C: ring + session arcs
+    document.querySelector('[data-prog]').setAttribute('stroke-dashoffset', 100 - frac * 100);
+    arcs.querySelectorAll('circle').forEach(a => {
+      const i = +a.dataset.i, k = segs[i].k;
+      a.setAttribute('stroke', i < st.seg ? '#333' : i === st.seg ? (k === 'focus' ? '#FF6700' : '#0BDA51') : (k === 'focus' ? '#6B3A1C' : '#1F5C35'));
+    });
+
+    // D: timeline + stats
+    bar.querySelectorAll('.blk').forEach(b => {
+      const i = +b.dataset.i; b.classList.toggle('done', i < st.seg);
+      b.querySelector('.f').style.width = i < st.seg ? '100%' : i === st.seg ? ((1 - frac) * 100) + '%' : '0%';
+    });
+    // Place the now-marker by measuring the current block.
+    const blk = bar.querySelector(`.blk[data-i="${st.seg}"]`);
+    now.style.left = (blk.offsetLeft + blk.offsetWidth * (1 - frac)) + 'px';
+    document.querySelector('[data-nextlabel]').textContent = nextIsEnd ? 'Done at' : (s.k === 'focus' ? 'Break at' : 'Next focus at');
+    document.querySelector('[data-nextat]').textContent = clock(nextAt);
+    document.querySelector('[data-endat]').textContent = clock(endAt);
+    const focusedMs = segs.slice(0, st.seg).filter(x => x.k === 'focus').reduce((a, x) => a + x.m * 60000, 0) + (s.k === 'focus' ? elapsedInSegMs() : 0) + 50 * 60000;
+    const fm = Math.floor(focusedMs / 60000);
+    document.querySelector('[data-focused]').textContent = `${Math.floor(fm / 60)}h ${String(fm % 60).padStart(2, '0')}m`;
+    const ticks = document.querySelector('[data-ticks]');
+    ticks.innerHTML = `<span>${clock(new Date(sessionStart))}</span><span>${clock(endAt)}</span>`;
+  }
+
+  let last = performance.now();
+  function loop(t) {
+    const dt = t - last; last = t;
+    if (st.running) {
+      st.remain -= dt * st.speed;
+      if (st.remain <= 0) { st.seg = (st.seg + 1) % segs.length; st.remain = cur().m * 60000; syncSeg(); }
+    }
+    if (!loop._acc || t - loop._acc > (st.speed > 1 ? 100 : 250)) { loop._acc = t; render(); }
+    requestAnimationFrame(loop);
+  }
+
+  function press(group, attr, val) { document.querySelectorAll(`#${group} button`).forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === String(val))); }
+  function syncSeg() { press('phaseSeg', 'phase', cur().k); }
+  function setRun(r) { st.running = r; press('runSeg', 'run', r ? 1 : 0); render(); }
+
+  document.getElementById('phaseSeg').addEventListener('click', e => {
+    const p = e.target.dataset.phase; if (!p) return;
+    st.seg = p === 'focus' ? 2 : 3; st.remain = p === 'focus' ? (16 * 60 + 12) * 1000 : (2 * 60) * 1000; syncSeg(); render();
+  });
+  document.getElementById('runSeg').addEventListener('click', e => { if (e.target.dataset.run) setRun(e.target.dataset.run === '1'); });
+  document.getElementById('speedSeg').addEventListener('click', e => { const s = e.target.dataset.speed; if (!s) return; st.speed = +s; press('speedSeg', 'speed', s); });
+  document.addEventListener('click', e => { if (e.target.closest('[data-toggle]')) setRun(!st.running); });
+  addEventListener('resize', render);
+
+  render(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

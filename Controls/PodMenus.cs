@@ -398,7 +398,19 @@ public static class PodMenus
         };
         menu.Items.Add(privacyItem);
 
-        // 6. Pause / Resume the pod
+        // 6. Edge light: on or off now, whatever Settings says, until the camera or the setting changes.
+        var edgeLightItem = new MenuItem
+        {
+            Header = "_Edge light",
+            Icon = SettingsIcons.EdgeLight,
+            IsCheckable = true,
+            IsChecked = mainWindow.IsEdgeLightShowing
+        };
+        edgeLightItem.SetResourceReference(FrameworkElement.StyleProperty, "PodMenuItemStyle");
+        edgeLightItem.Click += (_, _) => mainWindow.ToggleEdgeLight();
+        menu.Items.Add(edgeLightItem);
+
+        // 7. Pause / Resume the pod
         if (!PodPause.IsPaused)
         {
             var pauseItem = new MenuItem

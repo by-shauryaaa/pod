@@ -27,6 +27,7 @@ public static class SettingsSearchIndex
         ("aod", "minis", "Minis"),
         ("aod", "minis", "Date & time mini"),
         ("aod", "minis", "Battery mini"),
+        ("aod", "minis", "Edge light mini"),
         ("aod", "minis", "Reorder minis"),
         ("aod", "behaviour", "Behaviour"),
         ("aod", "behaviour", "Show the AOD"),
@@ -53,6 +54,23 @@ public static class SettingsSearchIndex
         ("pod", "tray", "Show icon in system tray"),
         ("pod", "tray", "Clicking the tray icon"),
         ("pod", "tray", "Launch at startup"),
+        // Edge light
+        ("edgelight", "edgelight", "Edge light"),
+        ("edgelight", "edgelight", "Ring light"),
+        ("edgelight", "edgelight", "Video call lighting"),
+        ("edgelight", "edgelight", "Camera"),
+        ("edgelight", "edgelight", "Edge light brightness"),
+        ("edgelight", "edgelight", "Edge light warmth"),
+        ("edgelight", "edgelight", "Edge light width"),
+        ("edgelight", "edgelight", "Move out of the way"),
+        // Festive
+        ("festive", "snow", "Snow"),
+        ("festive", "snow", "Let it snow"),
+        ("festive", "snow", "Christmas"),
+        ("festive", "snow", "Snow intensity"),
+        ("festive", "snow", "Snow fall speed"),
+        ("festive", "snow", "Where snow falls"),
+        ("festive", "snow", "Snow settles on the pod"),
 
         // Calendar
         ("calendar", "google", "Google access"),

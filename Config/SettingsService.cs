@@ -279,6 +279,18 @@ public class SettingsService : INotifyPropertyChanged
         get => _currentConfig.Aod.Enabled;
         set { if (_currentConfig.Aod.Enabled != value) { _currentConfig.Aod.Enabled = value; SaveAndNotify(); } }
     }
+    public SnowSettings Snow => _currentConfig.Snow;
+    public void UpdateSnow(Action<SnowSettings> mutate)
+    {
+        mutate(_currentConfig.Snow); _currentConfig.Snow.Normalize(); Save(); OnPropertyChanged(nameof(Snow));
+    }
+
+    public EdgeLightSettings EdgeLight => _currentConfig.EdgeLight;
+    public void UpdateEdgeLight(Action<EdgeLightSettings> mutate)
+    {
+        mutate(_currentConfig.EdgeLight); _currentConfig.EdgeLight.Normalize(); Save(); OnPropertyChanged(nameof(EdgeLight));
+    }
+
     public AodSettings Aod => _currentConfig.Aod;
     public void UpdateAod(Action<AodSettings> mutate)
     {

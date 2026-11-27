@@ -85,10 +85,62 @@ static partial class Program
                     Check(aod.ActualHeight == 32, $"AOD shell height is 32 ({aod.ActualHeight})");
                     var mini = aod.Minis.Single();
                     Check(mini.ActualWidth <= 200 && mini.ActualHeight == 26 && mini.Provider.MiniId == DateTimeMini.Id, $"dynamic Date & time mini ({mini.ActualWidth}×{mini.ActualHeight})");
-                    Check(Math.Abs(aod.ActualWidth - (mini.ActualWidth + 6)) <= 2, $"shell width is mini width + 6 ({aod.ActualWidth} vs {mini.ActualWidth + 6})");
+                    Check(Math.Abs(aod.ActualWidth - (mini.ActualWidth + 54)) <= 2, $"shell width is mini width + 54 ({aod.ActualWidth} vs {mini.ActualWidth + 54})");
                     Check(mini.Text == DateTimeMini.Format(DateTime.Now, System.Globalization.CultureInfo.CurrentCulture), "shows the current date and time");
                     Check(window.Visibility == Visibility.Visible, "pod window shown for the AOD");
+                    // expand_content 8 from the left, then 3, the mini, 3, more_horiz, 8 from the right; both 16 × 16
+                    // and centred (each within a pixel of layout rounding).
+                    var more = aod.MoreButton;
+                    var expand = aod.ExpandButton;
+                    var moreAt = more.TranslatePoint(new Point(0, 0), aod);
+                    var expandAt = expand.TranslatePoint(new Point(0, 0), aod);
+                    var miniAt = mini.TranslatePoint(new Point(0, 0), aod);
+                    Check(more.ActualWidth == 16 && more.ActualHeight == 16 && expand.ActualWidth == 16 && expand.ActualHeight == 16,
+                        $"shell buttons are 16×16 ({expand.ActualWidth}×{expand.ActualHeight}, {more.ActualWidth}×{more.ActualHeight})");
+                    Check(Math.Abs(expandAt.X - 8) < 1 && Math.Abs(miniAt.X - 27) < 1 && Math.Abs(expandAt.Y - 8) < 1,
+                        $"expand button sits at the far left, before the mini ({expandAt.X:0.#},{expandAt.Y:0.#}; mini at {miniAt.X:0.#})");
+                    Check(Math.Abs(moreAt.X - (miniAt.X + mini.ActualWidth + 3)) < 1 && Math.Abs(aod.ActualWidth - (moreAt.X + 16) - 8) < 1 && Math.Abs(moreAt.Y - 8) < 1,
+                        $"more button sits at the far right ({moreAt.X:0.#},{moreAt.Y:0.#} in a {aod.ActualWidth:0.#} shell)");
                     Save("datetime");
+
+                    // The Edge light mini: grey while off, lit while on; clicking it turns the light on and off.
+                    s.UpdateAod(a => a.Minis[EdgeLightMini.Id] = true);
+                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    window.RefreshAod();
+                    var lightMini = aod.Minis.Single(m => m.Provider.MiniId == EdgeLightMini.Id);
+                    Check(!window.IsEdgeLightShowing && lightMini.Provider.MiniPresentation.Surface == EdgeLightMini.OffSurface, "Edge light mini starts grey");
+                    Save("edgelight-off");
+                    lightMini.Provider.OnMiniClicked();
+                    window.RefreshAod();
+                    Check(window.IsEdgeLightShowing && ((EdgeLightMini)lightMini.Provider).IsLightOn, "clicking the mini turns the light on");
+                    Check(lightMini.Provider.MiniPresentation.Surface == s.EdgeLight.Color, "the mini lights up in the light's colour");
+                    Save("edgelight-on");
+                    lightMini.Provider.OnMiniClicked();
+                    Check(!window.IsEdgeLightShowing && !((EdgeLightMini)lightMini.Provider).IsLightOn, "clicking again turns it off");
+                    s.UpdateAod(a => a.Minis[EdgeLightMini.Id] = false);
+                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    window.RefreshAod();
+
+                    // The expand button opens the full-screen clock (one at a time).
+                    expand.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    var clock = window.ClockFullscreen;
+                    Check(clock != null && clock.IsVisible, "expand button opens the full-screen clock");
+                    expand.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    Check(ReferenceEquals(window.ClockFullscreen, clock), "a second click reuses the same clock window");
+                    clock!.Close();
+                    Check(window.ClockFullscreen == null, "closing the clock clears it");
+
+                    // Clicking it swaps the AOD for the All modules drawer (needs an enabled card module).
+                    s.UpdatePomodoro(p => p.Enabled = true);
+                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    more.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    window.RefreshAod();
+                    Check(window.IsModuleDrawerOpen && !window.IsAodShowing, "more button opens the drawer in place of the AOD");
+                    window.CloseModuleDrawer();
+                    s.UpdatePomodoro(p => p.Enabled = false);
+                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    window.RefreshAod();
+                    Check(window.IsAodShowing, "AOD comes back after the drawer closes");
 
                     BatteryStatus.Reader = () => new BatteryReading(true, 100, true, true, null, TimeSpan.FromHours(1) + TimeSpan.FromMinutes(20));
                     s.UpdateAod(a => { a.Minis[BatteryMini.Id] = true; a.Minis[DateTimeMini.Id] = true; });
@@ -238,6 +290,6 @@ static partial class Program
         timer.Start();
         app.Run(window);
         Check(step == 99, $"AOD UI sequence finished (stopped at step {step})");
-        Console.WriteLine("AOD UI: text fit at three scales, 152×32 shell with one 146×26 Date & time mini, card takeover and return, AOD over a card on a top-edge touch, tray peek, mini switch, Settings page greying, triggers and minis passed.");
+        Console.WriteLine("AOD UI: text fit at three scales, 200×32 shell with one 146×26 Date & time mini between the expand button (full-screen clock) and the more button (drawer), card takeover and return, AOD over a card on a top-edge touch, tray peek, mini switch, Settings page greying, triggers and minis passed.");
     }
 }

@@ -64,8 +64,17 @@ public static class PodVisualSpec
     public static readonly Color Malachite = Color.FromRgb(0x0B, 0xDA, 0x51); // Wi-Fi connected; Pomodoro break
     public static readonly Color PodOrange = Color.FromRgb(0xFF, 0x67, 0x00); // Pomodoro focus
 
+    // The shell's two white 16 × 16 buttons: expand_content at the far left (the full-screen clock) and
+    // more_horiz at the far right (the All modules drawer). The shell pads 8 on each side, 3 top and bottom.
+    public const double AodButtonSize = 16.0;
+    public const double AodPaddingX = 8.0;
+    // Where the first mini starts: 8 + 16 + 3.
+    public const double AodMinisLeft = AodPaddingX + AodButtonSize + AodGap;
+    // Everything in the shell besides the minis and the gaps between them: 8 + 16 + 3 + 3 + 16 + 8.
+    public const double AodChromeWidth = 2 * (AodPaddingX + AodButtonSize + AodGap);
+
     public static double GetAodShellWidth(int minis) =>
-        minis <= 0 ? 0.0 : minis * MiniWidth + (minis - 1) * AodGap + 2 * AodInset;
+        minis <= 0 ? 0.0 : minis * MiniWidth + (minis - 1) * AodGap + AodChromeWidth;
 
     public static double GetAodShellWidth(System.Collections.Generic.IEnumerable<double> miniWidths)
     {
@@ -77,7 +86,7 @@ public static class PodVisualSpec
             sum += w;
             count++;
         }
-        return count <= 0 ? 0.0 : sum + (count - 1) * AodGap + 2 * AodInset;
+        return count <= 0 ? 0.0 : sum + (count - 1) * AodGap + AodChromeWidth;
     }
     public const double ShellWidthDefault = CardWidthDefault + 2 * CardInsetX;
 
