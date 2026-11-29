@@ -88,6 +88,10 @@ public class AppConfigData
 
     // Always-on display
     public AodSettings Aod { get; set; } = new();
+    // Settings → Festive.
+    public SnowSettings Snow { get; set; } = new();
+    // Settings → Edge light.
+    public EdgeLightSettings EdgeLight { get; set; } = new();
 
     // Preserve unknown keys from older or newer versions
     [JsonExtensionData]
@@ -143,6 +147,10 @@ public static class PetConfig
                     data.Scrobbler.Normalize();
                     data.Aod ??= new();
                     data.Aod.Normalize();
+                    data.Snow ??= new();
+                    data.Snow.Normalize();
+                    data.EdgeLight ??= new();
+                    data.EdgeLight.Normalize();
                     if (!AppConfigData.PodLeaveDelayChoices.Contains(data.PodLeaveDelayMs)) data.PodLeaveDelayMs = 1000;
                     if (!Enum.IsDefined(data.TrayClickAction)) data.TrayClickAction = TrayClickAction.Aod;
                     if (!Enum.IsDefined(data.AnimationMode)) data.AnimationMode = AnimationMode.FollowWindows;

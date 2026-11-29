@@ -46,6 +46,8 @@ public partial class MainWindow
                 UpdateWindowVisibility();
             }
         };
+        _aodView.MoreRequested += (_, _) => OpenDrawerFromAod();
+        _aodView.ClockRequested += (_, _) => OpenClockFullscreen();
         _aod.Changed += (_, _) => UpdateWindowVisibility();
         _edgeWatcher = new TopEdgeWatcher(AodEdgeBand);
         _edgeWatcher.Touched += (_, _) => OnTopEdgeTouched();
@@ -148,6 +150,30 @@ public partial class MainWindow
         }
         else if (settings.Trigger != AodTrigger.TopCentre) return;
         _aod.Peek();
+    }
+
+    // The AOD's more_horiz button: swaps the AOD for the All modules drawer. A peek ends with it, so closing
+    // the drawer goes back to the plain pod (or to the AOD again when it's always shown).
+    private void OpenDrawerFromAod()
+    {
+        if (!ModuleRegistry.Modules.OfType<IPodCardModule>().Any(m => m.IsEnabled)) return;
+        if (_aodView.IsAnyMiniExpanded) _aodView.CollapseExpanded();
+        OpenModuleDrawer();
+        if (_launcher.IsOpen) _aod.EndPeek();
+    }
+
+    // The AOD's expand_content button: the full-screen clock on the pod's monitor (one at a time).
+    private Views.ClockFullscreenWindow? _clockFullscreen;
+    public Views.ClockFullscreenWindow? ClockFullscreen => _clockFullscreen;
+
+    public void OpenClockFullscreen()
+    {
+        if (_aodView.IsAnyMiniExpanded) _aodView.CollapseExpanded();
+        if (_clockFullscreen != null) { _clockFullscreen.Activate(); return; }
+        _clockFullscreen = new Views.ClockFullscreenWindow();
+        _clockFullscreen.Closed += (_, _) => _clockFullscreen = null;
+        _clockFullscreen.Show();
+        _clockFullscreen.Activate();
     }
 
     // Public for tests: the same as the pointer touching the top centre of the screen.

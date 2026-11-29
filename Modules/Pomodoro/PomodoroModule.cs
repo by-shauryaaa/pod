@@ -87,6 +87,22 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? PresentationChanged;
+    // The last period ran out (not Stop). Carries the session as it was, for the full screen's Done view.
+    public event EventHandler<PomodoroState>? SessionCompleted;
+
+    private Views.PomodoroFullscreenWindow? _fullscreen;
+    public Views.PomodoroFullscreenWindow? Fullscreen => _fullscreen;
+
+    // Opens (or brings back) the full-screen timer while a session is in progress.
+    public void OpenFullscreen()
+    {
+        if (!State.IsActive) return;
+        if (_fullscreen != null) { _fullscreen.Activate(); return; }
+        _fullscreen = new Views.PomodoroFullscreenWindow(this);
+        _fullscreen.Closed += (_, _) => _fullscreen = null;
+        _fullscreen.Show();
+        _fullscreen.Activate();
+    }
 
     public PomodoroState State => _demo ?? _state;
     public bool IsDemo => _demo != null || _demoMiniFocus;
@@ -161,10 +177,12 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
         var now = Services.Now();
         var result = PomodoroEngine.Advance(_state, now, Options);
         if (result.Transitions.Count == 0) return;
+        var finished = _state;
         _state = result.State;
         Persist();
         if (!_state.IsActive) _hovered = false;
         Notify(result.Transitions[^1], _state, now);
+        if (result.Transitions[^1] == PomodoroTransition.SessionComplete) SessionCompleted?.Invoke(this, finished);
     }
 
     private void Notify(PomodoroTransition transition, PomodoroState s, DateTimeOffset now)
@@ -312,6 +330,7 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
         var view = new PomodoroCardView();
         view.PlayPauseRequested += (s, e) => TogglePlay();
         view.StopRequested += (s, e) => StopSession();
+        view.FullscreenRequested += (s, e) => OpenFullscreen();
         view.StepRequested += (s, e) => Step(e.Field, e.Direction);
         return view;
     }

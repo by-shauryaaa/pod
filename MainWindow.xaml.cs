@@ -468,6 +468,8 @@ public partial class MainWindow : Window
         InitializeLauncher();
 
         InitializeAod();
+        InitializeSnow();
+        InitializeEdgeLight();
 
         UpdateShellLayout();
 

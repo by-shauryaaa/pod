@@ -44,6 +44,7 @@ static partial class Program
         if (args.Contains("--ui-calendar")) { RunUiCalendarTest(); return; }
         if (args.Contains("--ui-calendar-mini")) { RunUiCalendarMiniTest(); return; }
         if (args.Contains("--ui-calendar-overlap")) { RunUiCalendarOverlapTest(); return; }
+        if (args.Contains("--ui-pomodoro-fullscreen")) { RunUiPomodoroFullscreenTest(); return; }
         if (args.Contains("--ui-pomodoro")) { RunUiPomodoroTest(); return; }
         if (args.Contains("--ui-downloads")) { RunUiDownloadsTest(); return; }
         if (args.Contains("--ui-music")) { RunUiMusicTest(); return; }
@@ -57,6 +58,8 @@ static partial class Program
         if (args.Contains("--ui-scrobbler")) { RunUiScrobblerTest(); return; }
         if (args.Contains("--ui-captiveportal")) { RunUiCaptivePortalTest(); return; }
         if (args.Contains("--ui-aod")) { RunUiAodTest(); return; }
+        if (args.Contains("--ui-snow")) { RunUiSnowTest(args); return; }
+        if (args.Contains("--ui-edgelight")) { RunUiEdgeLightTest(args); return; }
         if (args.Contains("--ui-settings2")) { CreateTestApp(); AgyPet.Tests.PodSettingsUiTests.Run(); return; }
         if (args.Contains("--settings-preview")) { RunSettingsPreview(); return; }
         if (args.Contains("--native-probe")) { RunNativeProbe().GetAwaiter().GetResult(); return; }
@@ -72,6 +75,8 @@ static partial class Program
         MusicTests.Run();
         ScrobblerTests.Run();
         AodTests.Run();
+        SnowTests.Run();
+        EdgeLightTests.Run();
         AgyPet.Tests.PodSettingsTests.Run();
     }
 
@@ -926,7 +931,7 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
                     window.UpdateLayout();
                     Check(Math.Abs(aod.ExpandedFrame.ActualWidth - 161) <= 5, $"frame width 161 ± 5 (got {aod.ExpandedFrame.ActualWidth})");
                     Check(Math.Abs(aod.ExpandedFrame.ActualHeight - 254) <= 2, $"frame height 254 ± 2 (got {aod.ExpandedFrame.ActualHeight})");
-                    Check(Math.Abs(aod.ActualWidth - 167) <= 5, $"shell width 167 ± 5 (got {aod.ActualWidth})");
+                    Check(Math.Abs(aod.ActualWidth - 215) <= 5, $"shell width 215 ± 5, mini + both shell buttons (got {aod.ActualWidth})");
 
                     var todayView = (AgyPet.Controls.TodayEventsView)aod.ExpandedCustomView!;
                     Check(todayView.RowButtons.Count == 4, $"4 rows in expanded view (got {todayView.RowButtons.Count})");
@@ -971,7 +976,7 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
         timer.Start();
         app.Run(window);
         Check(step == 99, $"TodayMini UI sequence completed (stopped at step {step})");
-        Console.WriteLine("Calendar Today's events mini UI: 161 × 254 frame, 167 shell that keeps its height, animated expand, 38/54 row heights, 15 high right-aligned Join pill, 24 high Open Calendar button passed; preview saved to obj/aod-calendar-today.png.");
+        Console.WriteLine("Calendar Today's events mini UI: 161 × 254 frame, 215 shell that keeps its height, animated expand, 38/54 row heights, 15 high right-aligned Join pill, 24 high Open Calendar button passed; preview saved to obj/aod-calendar-today.png.");
     }
 
     // Renders the Calendar settings page (with a sample account) to obj/settings-calendar*.png.
@@ -1220,9 +1225,14 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
 
                     var fill = Find<System.Windows.Controls.Border>(view, "Fill")!;
                     if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusPaused)
-                        Check(Math.Abs(fill.Width - 64.8) < 0.6 && ((System.Windows.Media.SolidColorBrush)fill.Background).Color == AgyPet.Modules.Pomodoro.PomodoroModule.FocusColor, $"{kind}: orange fill ≈ 65% (got {fill.Width})");
+                    {
+                        double expected = AgyPet.Controls.PomodoroCardView.SolidEnd(0.648, 100) + AgyPet.Controls.PomodoroCardView.FadeWidth;
+                        var g = (System.Windows.Media.LinearGradientBrush)fill.Background;
+                        Check(Math.Abs(fill.Width - expected) < 0.6 && g.GradientStops[0].Color == AgyPet.Modules.Pomodoro.PomodoroModule.FocusColor && g.GradientStops[^1].Color.A == 0,
+                            $"{kind}: orange fill ≈ 65% fading out (got {fill.Width}, want {expected:0.0})");
+                    }
                     if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.BreakRunning)
-                        Check(((System.Windows.Media.SolidColorBrush)fill.Background).Color == AgyPet.Modules.Pomodoro.PomodoroModule.BreakColor && fill.Visibility == System.Windows.Visibility.Visible, $"{kind}: green fill");
+                        Check(((System.Windows.Media.LinearGradientBrush)fill.Background).GradientStops[0].Color == AgyPet.Modules.Pomodoro.PomodoroModule.BreakColor && fill.Visibility == System.Windows.Visibility.Visible, $"{kind}: green fill");
                     if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.Idle or AgyPet.Modules.Pomodoro.PomodoroDemoKind.AwaitingFocus)
                         Check(fill.Visibility != System.Windows.Visibility.Visible, $"{kind}: no fill");
 
@@ -1230,7 +1240,8 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
                     {
                         var stop = Find<System.Windows.Controls.Button>(view, "StopButton")!;
                         var plus = Find<System.Windows.Controls.Primitives.RepeatButton>(view, "FocusPlus")!;
-                        Check((stop.Visibility == System.Windows.Visibility.Visible) == active, $"{kind}: Stop only while active");
+                        var full = Find<System.Windows.Controls.Button>(view, "FullscreenButton")!;
+                        Check(stop.IsVisible == active && full.IsVisible == active, $"{kind}: Stop and Full screen only while active");
                         Check(plus.IsEnabled == !active, $"{kind}: steppers locked while active");
                         var plusGlyph = (System.Windows.Shapes.Path)plus.Content;
                         Check(plusGlyph.Data == AgyPet.Controls.MaterialSymbols.Add, "Stepper plus is rounded Add");

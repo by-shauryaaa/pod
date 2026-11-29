@@ -8,6 +8,8 @@ public static class SettingsIcons
     public static Geometry Overview => MaterialSymbols.SpaceDashboard;
     public static Geometry Aod => MaterialSymbols.ViewCompact;
     public static Geometry PodTray => MaterialSymbols.Tune;
+    public static Geometry EdgeLight => MaterialSymbols.EdgeLight;
+    public static Geometry Festive => MaterialSymbols.AcUnit;
     public static Geometry Calendar => MaterialSymbols.EventNote;
     public static Geometry Music => MaterialSymbols.MusicNote;
     public static Geometry Pomodoro => MaterialSymbols.Nutrition;

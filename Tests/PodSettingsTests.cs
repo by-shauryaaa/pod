@@ -417,7 +417,7 @@ public static class PodSettingsTests
         // §11.1 item 7: SettingsSearchIndex
         var validPageIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "overview", "aod", "pod", "calendar", "music", "pomodoro",
+            "overview", "aod", "pod", "edgelight", "festive", "calendar", "music", "pomodoro",
             "screenshots", "downloads", "captiveportal", "weather",
             "antigravity", "privacy", "about"
         };
@@ -435,6 +435,8 @@ public static class PodSettingsTests
             ["overview"] = new AgyPet.Views.PodSettings.Pages.OverviewPage(_ => { }),
             ["aod"] = new AgyPet.Views.PodSettings.Pages.AodPage(_ => { }),
             ["pod"] = new AgyPet.Views.PodSettings.Pages.PodTrayPage(_ => { }),
+            ["edgelight"] = new AgyPet.Views.PodSettings.Pages.EdgeLightPage(),
+            ["festive"] = new AgyPet.Views.PodSettings.Pages.FestivePage(),
             ["calendar"] = new AgyPet.Views.PodSettings.Pages.CalendarPage((_, _) => { }),
             ["music"] = new AgyPet.Views.PodSettings.Pages.MusicPage(_ => { }),
             ["pomodoro"] = new AgyPet.Views.PodSettings.Pages.PomodoroPage(_ => { }),

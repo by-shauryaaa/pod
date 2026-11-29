@@ -213,6 +213,8 @@ public sealed class SettingsSidebar : Border
         navStack.Children.Add(CreateNavItem("overview", "Overview", SettingsIcons.Overview));
         navStack.Children.Add(CreateNavItem("aod", "Always-on display", SettingsIcons.Aod));
         navStack.Children.Add(CreateNavItem("pod", "Pod & tray", SettingsIcons.PodTray));
+        navStack.Children.Add(CreateNavItem("edgelight", "Edge light", SettingsIcons.EdgeLight));
+        navStack.Children.Add(CreateNavItem("festive", "Festive", SettingsIcons.Festive));
 
         // Group Mods
         var modsLabel = CreateGroupLabel("MODS");

@@ -48,9 +48,11 @@ public partial class PomodoroCardView : UserControl
     private int _lineCount = -1;
     private int _currentLine = -1;
     private double _fillFraction;
+    private Color _fillColor;
 
     public event EventHandler? PlayPauseRequested;
     public event EventHandler? StopRequested;
+    public event EventHandler? FullscreenRequested;
     public event EventHandler<(PomodoroField Field, int Direction)>? StepRequested;
 
     public PomodoroCardView()
@@ -75,7 +77,7 @@ public partial class PomodoroCardView : UserControl
         SetLines(vm.Repeat, vm.CurrentCycle);
 
         _fillFraction = Math.Clamp(vm.FillFraction, 0, 1);
-        Fill.Background = new SolidColorBrush(vm.FillColor);
+        _fillColor = vm.FillColor;
         UpdateFill();
 
         FocusValue.Text = $"{vm.FocusMinutes:00}:00";
@@ -83,7 +85,7 @@ public partial class PomodoroCardView : UserControl
         RepeatValue.Text = vm.RepeatSetting.ToString(CultureInfo.InvariantCulture);
         foreach (var b in new ButtonBase[] { FocusMinus, FocusPlus, BreakMinus, BreakPlus, RepeatMinus, RepeatPlus })
             b.IsEnabled = !vm.Locked;
-        StopButton.Visibility = vm.ShowStop ? Visibility.Visible : Visibility.Collapsed;
+        SessionButtons.Visibility = vm.ShowStop ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // Largest Geist SemiBold size at which "88:88" fits the 52-DIP column (14–20 DIP).
@@ -171,16 +173,45 @@ public partial class PomodoroCardView : UserControl
         _currentLine = current;
     }
 
+    // The fill's leading edge fades out over this many DIPs instead of ending in a hard line.
+    public const double FadeWidth = 32.0;
+    private const int FadeStops = 12;
+
+    // Where the solid part ends, for a card of the given width. The fade travels with the
+    // fraction over (width + fade), so 1 is fully solid and 0 is fully gone, with no jumps.
+    public static double SolidEnd(double fraction, double width) => fraction * (width + FadeWidth) - FadeWidth;
+
     private void UpdateFill()
     {
         double width = Root.ActualWidth;
         double height = Root.ActualHeight;
-        Fill.Width = Math.Max(0, width * _fillFraction);
+        double solidEnd = SolidEnd(_fillFraction, width);
+        Fill.Width = Math.Clamp(solidEnd + FadeWidth, 0, width);
         Fill.Visibility = _fillFraction > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Fill.Background = FadeBrush(_fillColor, solidEnd);
         // Follow the card's rounded shape: left corners round with the card, right edge square.
         Fill.Clip = width > 0 && height > 0
             ? new RectangleGeometry(new Rect(0, 0, width, height), PodVisualSpec.CardCornerRadius, PodVisualSpec.CardCornerRadius)
             : null;
+    }
+
+    // Solid colour, then an eased fade to the same colour at zero alpha. Fading to the same RGB
+    // (not Transparent) avoids a grey band, and the smoothstep curve has no visible start or end line.
+    private static Brush FadeBrush(Color color, double solidEnd)
+    {
+        var stops = new GradientStopCollection(FadeStops + 1);
+        for (int i = 0; i <= FadeStops; i++)
+        {
+            double t = (double)i / FadeStops;
+            double eased = t * t * (3 - 2 * t);
+            stops.Add(new GradientStop(Color.FromArgb((byte)Math.Round(color.A * (1 - eased)), color.R, color.G, color.B), t));
+        }
+        var brush = new LinearGradientBrush(stops, new Point(solidEnd, 0), new Point(solidEnd + FadeWidth, 0))
+        {
+            MappingMode = BrushMappingMode.Absolute
+        };
+        brush.Freeze();
+        return brush;
     }
 
     private void Root_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateFill();
@@ -188,6 +219,8 @@ public partial class PomodoroCardView : UserControl
     private void PlayButton_Click(object sender, RoutedEventArgs e) => PlayPauseRequested?.Invoke(this, EventArgs.Empty);
 
     private void StopButton_Click(object sender, RoutedEventArgs e) => StopRequested?.Invoke(this, EventArgs.Empty);
+
+    private void FullscreenButton_Click(object sender, RoutedEventArgs e) => FullscreenRequested?.Invoke(this, EventArgs.Empty);
 
     private void Step_Click(object sender, RoutedEventArgs e)
     {

@@ -240,6 +240,8 @@ public partial class PodSettingsWindow : Window
             "appearance" or "pod" => ("pod", null),
 
             "aod" => ("aod", null),
+            "edgelight" or "edge light" or "light" => ("edgelight", null),
+            "festive" or "snow" => ("festive", null),
 
             "calendar" => ("calendar", null),
 
@@ -312,6 +314,8 @@ public partial class PodSettingsWindow : Window
         "overview" => new OverviewPage(id => NavigateTo(id)),
         "aod" => new AodPage(id => NavigateTo(id)),
         "pod" => new PodTrayPage(id => NavigateTo(id)),
+        "edgelight" => new EdgeLightPage(),
+        "festive" => new FestivePage(),
         "calendar" => SettingsService.Instance.CalendarAvailable ? new CalendarPage((id, anchor) => NavigateTo(id, anchor)) : new CalendarSoonPage(),
         "music" => new MusicPage(id => NavigateTo(id)),
         "pomodoro" => new PomodoroPage(id => NavigateTo(id)),

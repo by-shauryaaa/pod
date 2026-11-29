@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clock Full Screen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800&family=Geist+Mono:wght@200;300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --page: #F4F4F2; --ink: #1A1A1A; --muted: #6B6B6B; --rule: #DCDCD8; --chip: #E6E6E2; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --page: #141414; --ink: #EDEDED; --muted: #9A9A9A; --rule: #2A2A2A; --chip: #242424; }
+  }
+  :root[data-theme="dark"] { --page: #141414; --ink: #EDEDED; --muted: #9A9A9A; --rule: #2A2A2A; --chip: #242424; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font-family: Geist, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0; }
+  p.lead { color: var(--muted); font-size: 13px; margin: 0 0 20px; line-height: 1.5; max-width: 80ch; }
+
+  .toolbar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+    padding: 12px 0; background: var(--page); border-bottom: 1px solid var(--rule); margin-bottom: 28px; }
+  .seg { display: inline-flex; background: var(--chip); border-radius: 999px; padding: 3px; }
+  .seg button { border: 0; background: transparent; color: var(--ink); font: 500 13px Geist, sans-serif; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--page); }
+  .toolbar .now { font: 500 12px "Geist Mono", monospace; color: var(--muted); }
+
+  section.variant { margin: 0 0 56px; }
+  .vhead { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+  .vtag { font: 700 12px Geist, sans-serif; letter-spacing: .08em; background: var(--ink); color: var(--page); border-radius: 999px; padding: 3px 9px; }
+  .vnote { color: var(--muted); font-size: 13px; line-height: 1.55; margin: 12px 0 0; max-width: 84ch; }
+  .vnote b { color: var(--ink); font-weight: 600; }
+
+  /* A 16:9 monitor; 1cqw = 1% of its width, the height is 56.25cqw. */
+  .screen { position: relative; width: 100%; aspect-ratio: 16 / 9; container-type: inline-size; overflow: hidden;
+    border-radius: 10px; box-shadow: 0 0 0 1px rgba(0,0,0,.12), 0 12px 40px rgba(0,0,0,.18); user-select: none; }
+  .mono { font-family: "Geist Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  svg { display: block; }
+
+  /* Shared chrome: the exit icon and the carousel dots show on pointer movement. */
+  .ctl { transition: opacity .35s ease; opacity: 0; pointer-events: none; }
+  .screen.awake .ctl { opacity: 1; pointer-events: auto; }
+  .exit { position: absolute; left: 3.33cqw; top: 3.33cqw; width: 3.33cqw; height: 3.33cqw; border: 0; background: none; padding: 0; cursor: pointer; color: inherit; z-index: 6; }
+  .exit svg { width: 100%; height: 100%; }
+  .pager { position: absolute; left: 50%; bottom: 1.5cqw; transform: translateX(-50%); display: flex; gap: .6cqw; align-items: center; z-index: 6; }
+  .pager i { width: .6cqw; height: .6cqw; border-radius: 99px; background: currentColor; opacity: .3; }
+  .pager i.on { width: 1.8cqw; opacity: 1; }
+
+  /* ---------- A · Sentence ---------- */
+  .A { background: #F1EEE6; color: #000; }
+  .A .box { position: absolute; left: 6.5cqw; right: 6.5cqw; top: 8cqw; bottom: 8cqw; display: flex; align-items: center; }
+  .A .txt { font-size: 7cqw; line-height: 1.04; letter-spacing: -.035em; font-weight: 300; color: rgba(0,0,0,.36); }
+  .A .txt b { font-weight: 700; color: #000; display: inline-block; }
+  .A .txt b.pop { animation: pop .6s cubic-bezier(.2, 1.4, .4, 1); }
+  @keyframes pop { from { opacity: 0; transform: translateY(.35em) rotate(2deg); } to { opacity: 1; transform: none; } }
+  .A .sec { position: absolute; right: 3.33cqw; bottom: 3.33cqw; font-size: 1.3cqw; color: rgba(0,0,0,.4); }
+
+  /* ---------- B · Odometer ---------- */
+  .B { background: #000; color: #fff; }
+  .B .cols { position: absolute; inset: 0; display: flex; justify-content: center; align-items: stretch; gap: 0;
+    -webkit-mask: linear-gradient(to bottom, transparent 2%, #000 34%, #000 66%, transparent 98%); mask: linear-gradient(to bottom, transparent 2%, #000 34%, #000 66%, transparent 98%); }
+  .B .col { position: relative; width: 9.6cqw; }
+  .B .col.gap { margin-left: 4.4cqw; }
+  .B .col.s { width: 3.5cqw; }
+  .B .col.s.first { margin-left: 3.2cqw; }
+  .B .strip { position: absolute; left: 0; right: 0; top: 50%; transition: transform .9s cubic-bezier(.3, 1.35, .45, 1); }
+  .B .d { height: 16.5cqw; line-height: 16.5cqw; font: 200 15.5cqw/16.5cqw "Geist Mono", monospace; text-align: center; opacity: .2; transition: opacity .6s; }
+  .B .s .d { height: 5.6cqw; font-size: 4.4cqw; line-height: 5.6cqw; font-weight: 300; }
+  .B .d.on { opacity: 1; }
+  .B .band { position: absolute; left: 50%; top: 50%; width: 64cqw; height: 16.5cqw; transform: translate(-50%, -50%); border: .22cqw solid rgba(255,255,255,.75); border-radius: 99px; pointer-events: none; }
+  .B .ampm { position: absolute; left: calc(50% + 24.2cqw); top: 50%; transform: translateY(-50%); font: 600 1.4cqw Geist, sans-serif; letter-spacing: .14em; display: none; }
+  .B.h12 .ampm { display: block; top: calc(50% - 4.4cqw); }
+  .B .week { position: absolute; left: 50%; bottom: 5cqw; transform: translateX(-50%); display: flex; gap: 2.2cqw; align-items: center; font-size: 1.45cqw; font-weight: 500; white-space: nowrap; }
+  .B .week span { transition: opacity .4s; }
+  .B .week .today { border: .2cqw solid #fff; border-radius: 99px; padding: .5cqw 1.3cqw; font-weight: 600; }
+
+  /* ---------- C · Day ruler ---------- */
+  .C { background: #FFD400; color: #000; }
+  .C .tape { position: absolute; left: 0; top: 0; bottom: 0; width: 0; will-change: transform; }
+  .C .tk { position: absolute; bottom: 13cqw; width: .22cqw; background: #000; transform: translateX(-50%); border-radius: 99px 99px 0 0; }
+  .C .hr { position: absolute; bottom: 21.2cqw; font-size: 14cqw; font-weight: 700; letter-spacing: -.05em; line-height: .8; white-space: nowrap; transform: translateX(.9cqw); }
+  .C .hr small { font-size: 2.6cqw; font-weight: 600; letter-spacing: 0; margin-left: .5cqw; }
+  .C .mid { position: absolute; bottom: 34cqw; transform: translateX(.9cqw); background: #000; color: #FFD400; font-size: 1.4cqw; font-weight: 600; padding: .45cqw 1.1cqw; border-radius: 99px; white-space: nowrap; }
+  .C .base { position: absolute; left: 0; right: 0; bottom: 12.8cqw; height: .3cqw; background: #000; }
+  .C .past { position: absolute; left: 0; width: 50cqw; height: 8cqw; bottom: 12.8cqw; background: rgba(255,212,0,.62); }
+  .C .hr, .C .mid { transition: opacity .6s; }
+  .C .hr.gone { opacity: .25; }
+  .C .needle { position: absolute; left: 50%; top: 9cqw; bottom: 9.6cqw; width: .38cqw; background: #E5001C; transform: translateX(-50%); border-radius: 99px; }
+  .C .flag { position: absolute; left: 50%; top: 4.2cqw; transform: translateX(-50%); background: #E5001C; color: #fff; font-size: 1.7cqw; padding: .55cqw 1.4cqw; border-radius: 99px; }
+  .C .date { position: absolute; left: 3.33cqw; bottom: 4.4cqw; font-size: 2.2cqw; font-weight: 700; letter-spacing: -.01em; }
+  .C .meta { position: absolute; right: 3.33cqw; bottom: 4.6cqw; font-size: 1.5cqw; font-weight: 500; opacity: .6; }
+
+  /* ---------- D · Tide ---------- */
+  .D { background: #0A0A0A; color: #fff; isolation: isolate; }
+  .D .water { position: absolute; left: 0; right: 0; bottom: 0; background: var(--w, #9AD8F5); transition: height 1s linear, background-color 3s; }
+  .D .wave { position: absolute; left: 0; width: 200%; height: 2.6cqw; bottom: 100%; animation: wave 9s linear infinite; }
+  .D .wave.back { opacity: .45; height: 3.2cqw; animation-duration: 14s; animation-direction: reverse; }
+  .D .wave path { fill: var(--w, #9AD8F5); transition: fill 3s; }
+  @keyframes wave { to { transform: translateX(-50%); } }
+  .D .time { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-52%); display: flex; justify-content: center; mix-blend-mode: difference; color: #fff; }
+  .D .time b { width: 12.1cqw; font: 200 22cqw/1.25 "Geist Mono", monospace; text-align: center; }
+  .D .time b:nth-child(3) { margin-left: 6.1cqw; }
+  .D .date { position: absolute; left: 0; right: 0; top: 3.9cqw; text-align: center; font-size: 1.6cqw; font-weight: 500; mix-blend-mode: difference; color: #fff; }
+  .D .pct { position: absolute; right: 3.33cqw; font-size: 1.6cqw; font-weight: 600; mix-blend-mode: difference; color: #fff; transition: bottom 1s linear; }
+  .D .pct span { font-weight: 400; opacity: .7; }
+
+  /* ---------- E · Segments ---------- */
+  .E { background: #E9E9E6; color: #000; }
+  .E .chips { position: absolute; left: 50%; top: 8.6cqw; transform: translateX(-50%); display: flex; gap: .8cqw; }
+  .E .chip { height: 3.6cqw; padding: 0 1.6cqw; border: .22cqw solid #000; border-radius: 99px; display: grid; place-items: center; font-size: 1.6cqw; font-weight: 600; letter-spacing: .08em; }
+  .E .chip.fill { background: #000; color: #E9E9E6; }
+  .E .chip[hidden] { display: none; }
+  .E .digits { position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%); display: flex; gap: 2.2cqw; align-items: center; }
+  .E .digits svg { width: 12.6cqw; height: 21cqw; overflow: visible; }
+  .E .digits svg.colon { width: 2.2cqw; }
+  .E .sg { fill: transparent; stroke: rgba(0,0,0,.13); stroke-width: 1.1; transition: fill .35s ease, stroke .35s ease; }
+  .E .sg.on { fill: #000; stroke: #000; }
+  .E .colon circle { fill: #000; transition: opacity .25s; }
+  .E .colon.dim circle { opacity: .15; }
+  .E .secs { position: absolute; left: 50%; bottom: 6.4cqw; transform: translateX(-50%); display: flex; gap: .42cqw; }
+  .E .secs i { width: .55cqw; height: 2cqw; border-radius: 99px; border: .12cqw solid rgba(0,0,0,.18); }
+  .E .secs i.on { background: #000; border-color: #000; }
+  .E .secs i.now { background: #FF6700; border-color: #FF6700; height: 2.6cqw; margin-top: -.3cqw; }
+
+  @media (max-width: 640px) { .toolbar { position: static; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Clock full screen: five quirkier takes</h1>
+  <p class="lead">The current Clock full screen is thin white digits on black. These keep its job (time and date, readable from across a room) but each one gives the time a personality. All five frames run on one shared clock, and the toolbar can speed it up or jump to just before midnight so you can watch the date roll over. Hover a frame for the exit icon and the carousel dots (Clock is the first dot: Clock · Pomodoro · Music).</p>
+
+  <div class="toolbar">
+    <div class="seg" id="fmtSeg" role="group" aria-label="Hour format">
+      <button data-fmt="24" aria-pressed="true">24-hour</button>
+      <button data-fmt="12" aria-pressed="false">12-hour</button>
+    </div>
+    <div class="seg" id="speedSeg" role="group" aria-label="Speed">
+      <button data-speed="1" aria-pressed="true">1×</button>
+      <button data-speed="60" aria-pressed="false">60×</button>
+      <button data-speed="900" aria-pressed="false">900×</button>
+    </div>
+    <div class="seg" id="jumpSeg" role="group" aria-label="Jump">
+      <button data-jump="now">Now</button>
+      <button data-jump="midnight">Before midnight</button>
+      <button data-jump="noon">Before noon</button>
+    </div>
+    <span class="now" id="simNow"></span>
+  </div>
+
+  <!-- A -->
+  <section class="variant">
+    <div class="vhead"><span class="vtag">A</span><h2>Sentence</h2></div>
+    <div class="screen A">
+      <div class="box"><div class="txt" data-sentence></div></div>
+      <div class="sec mono" data-secs></div>
+      <button class="exit ctl" aria-label="Exit full screen" data-g="exit"></button>
+      <div class="pager ctl"><i class="on"></i><i></i><i></i></div>
+    </div>
+    <p class="vnote"><b>The time, said out loud.</b> One big sentence fills the screen: the parts that matter in heavy black, the connecting words in light grey. When a word changes it drops in with a little tilt. There are a few easter eggs: "o'clock" on the hour, "noon" and "midnight", and in 24-hour mode it speaks military-style ("oh nine forty-one", "twenty-one hundred"). The tiny seconds count in the corner is the only number on screen. It's the friendliest of the five and pure type, like the Marquee. The catch: you read it rather than glance at it, and it would need translating word by word for other languages.</p>
+  </section>
+
+  <!-- B -->
+  <section class="variant">
+    <div class="vhead"><span class="vtag">B</span><h2>Odometer</h2></div>
+    <div class="screen B">
+      <div class="cols" data-odo></div>
+      <div class="band"></div>
+      <div class="ampm" data-ampm></div>
+      <div class="week" data-week></div>
+      <button class="exit ctl" aria-label="Exit full screen" data-g="exit"></button>
+      <div class="pager ctl"><i class="on"></i><i></i><i></i></div>
+    </div>
+    <p class="vnote"><b>Every digit is a tape you can see.</b> Each digit sits in a vertical strip of 0–9, with the neighbouring numbers fading off above and below, and a pod-pill window across the middle marks "now". When a digit changes, the strip rolls with a small springy overshoot. The seconds roll constantly, so it always looks alive. At the top of the hour every strip spins back to zero at once, which is a nice moment. The date uses the same idea sideways: the week as a strip, with today in the pill. It's the same black and thin digits as today's Clock, just with moving parts.</p>
+  </section>
+
+  <!-- C -->
+  <section class="variant">
+    <div class="vhead"><span class="vtag">C</span><h2>Day ruler</h2></div>
+    <div class="screen C">
+      <div class="tape" data-tape></div>
+      <div class="past"></div>
+      <div class="base"></div>
+      <div class="needle"></div>
+      <div class="flag mono" data-flag></div>
+      <div class="date" data-date></div>
+      <div class="meta" data-meta></div>
+      <button class="exit ctl" aria-label="Exit full screen" data-g="exit"></button>
+      <div class="pager ctl"><i class="on"></i><i></i><i></i></div>
+    </div>
+    <p class="vnote"><b>The day is a tape measure sliding past a red needle.</b> An hour is 60% of the screen wide, so the tape creeps left about one tick a minute: you can see the next hour coming and the one just gone, faded out. The red flag on the needle gives the exact time, and at midnight the next day's name rides in on the tape. It's the Marquee's cousin: the time as something that moves past you. The catch: the big number is the <i>hour</i>, so "21:41" takes reading the flag or the ticks. And it suits a long glance more than a quick one.</p>
+  </section>
+
+  <!-- D -->
+  <section class="variant">
+    <div class="vhead"><span class="vtag">D</span><h2>Tide</h2></div>
+    <div class="screen D">
+      <div class="water" data-water><svg class="wave back" viewBox="0 0 200 10" preserveAspectRatio="none"><path d="M0 5 Q12.5 0 25 5 T50 5 T75 5 T100 5 T125 5 T150 5 T175 5 T200 5 V10 H0Z"/></svg><svg class="wave" viewBox="0 0 200 10" preserveAspectRatio="none"><path d="M0 5 Q12.5 10 25 5 T50 5 T75 5 T100 5 T125 5 T150 5 T175 5 T200 5 V10 H0Z"/></svg></div>
+      <div class="date" data-date></div>
+      <div class="time" data-time><b></b><b></b><b></b><b></b></div>
+      <div class="pct" data-pct></div>
+      <button class="exit ctl" aria-label="Exit full screen" data-g="exit" style="color:#fff;mix-blend-mode:difference"></button>
+      <div class="pager ctl" style="mix-blend-mode:difference;color:#fff"><i class="on"></i><i></i><i></i></div>
+    </div>
+    <p class="vnote"><b>The day fills up like a glass.</b> Water rises from empty at midnight to full at the end of the day, with a gently moving surface and a label riding it ("62% of Monday"). The water changes colour with the hour: navy at night, peach at dawn, sky at noon, orange at dusk, violet late. The digits are the current Clock's, drawn in "difference" mode, so the part under water inverts into a matching colour. It's the most ambient of the five and quietly tells you how much of the day is left. The catch: the inverted digit colours are odd by design (you'll love it or hate it), and early in the morning there's barely any water to see.</p>
+  </section>
+
+  <!-- E -->
+  <section class="variant">
+    <div class="vhead"><span class="vtag">E</span><h2>Segments</h2></div>
+    <div class="screen E">
+      <div class="chips"><div class="chip" data-wd></div><div class="chip fill" data-dd></div><div class="chip" data-mo></div><div class="chip" data-ap hidden></div></div>
+      <div class="digits" data-seg></div>
+      <div class="secs" data-secrow></div>
+      <button class="exit ctl" aria-label="Exit full screen" data-g="exit"></button>
+      <div class="pager ctl"><i class="on"></i><i></i><i></i></div>
+    </div>
+    <p class="vnote"><b>Digits built from pod pills.</b> A seven-segment clock where every segment is a pill, the pod's basic shape. The unused segments stay as faint outlines, so each digit shows its whole "8" frame and the lit segments fill in and out as the time changes. The date is a row of pod chips with today's number filled in, and the seconds are a row of 60 little pills filling up, with the current one in Pomodoro orange. It's the most "made by the pod" option and the most legible from far away. The catch: seven-segment digits read as retro (alarm clock, microwave), which is part of the joke but might not suit every desk.</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  const EXIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21,3 L14,10 M14,5 L14,10 L19,10 M3,21 L10,14 M5,14 L10,14 L10,19"/></svg>';
+  document.querySelectorAll('[data-g="exit"]').forEach(e => e.innerHTML = EXIT);
+  const screens = [...document.querySelectorAll('.screen')];
+  screens.forEach(sc => {
+    sc.addEventListener('mousemove', () => { sc.classList.add('awake'); clearTimeout(sc._t); sc._t = setTimeout(() => sc.classList.remove('awake'), 2500); });
+    sc.addEventListener('mouseleave', () => { clearTimeout(sc._t); sc.classList.remove('awake'); });
+  });
+
+  // ---- Simulated clock ----
+  const sim = { anchorReal: performance.now(), anchorTime: Date.now(), speed: 1, h12: false };
+  const now = () => new Date(sim.anchorTime + (performance.now() - sim.anchorReal) * sim.speed);
+  const reanchor = t => { sim.anchorTime = t ?? now().getTime(); sim.anchorReal = performance.now(); };
+  const pad = n => String(n).padStart(2, '0');
+  const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const MO = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const hourShown = d => sim.h12 ? (d.getHours() % 12 || 12) : d.getHours();
+  const ap = d => d.getHours() < 12 ? 'am' : 'pm';
+
+  // ---- A · Sentence ----
+  const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty'];
+  const words = n => n < 20 ? ONES[n] : TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : '');
+  const ORD = { one: 'first', two: 'second', three: 'third', five: 'fifth', eight: 'eighth', nine: 'ninth', twelve: 'twelfth', twenty: 'twentieth', thirty: 'thirtieth' };
+  const ordinal = n => { const w = words(n), parts = w.split('-'), last = parts.pop(); const o = ORD[last] || (last.endsWith('teen') || last === 'ten' || last === 'eleven' ? last + 'th' : last.endsWith('y') ? last.slice(0, -1) + 'ieth' : last + 'th'); return [...parts, o].join('-'); };
+  function sentence(d) {
+    const h = d.getHours(), m = d.getMinutes();
+    const day = `on <b>${WD[d.getDay()]}</b> the <b>${ordinal(d.getDate())}</b> of ${MO[d.getMonth()]}.`;
+    if (sim.h12) {
+      if (m === 0 && h === 0) return `It's <b>midnight</b>, the very start of <b>${WD[d.getDay()]}</b> the <b>${ordinal(d.getDate())}</b> of ${MO[d.getMonth()]}.`;
+      if (m === 0 && h === 12) return `It's <b>noon</b> ${day}`;
+      const hw = words(h % 12 || 12), mw = m === 0 ? "o'clock" : m < 10 ? 'oh ' + ONES[m] : words(m);
+      const part = h < 5 ? 'at night' : h < 12 ? 'in the morning' : h < 17 ? 'in the afternoon' : h < 21 ? 'in the evening' : 'at night';
+      return `It's <b>${hw} ${mw}</b> ${part}, ${day}`;
+    }
+    const hw = (h < 10 ? 'oh ' : '') + words(h), mw = m === 0 ? 'hundred' : m < 10 ? 'oh ' + ONES[m] : words(m);
+    return `It's <b>${h === 0 && m === 0 ? 'zero hundred' : hw + ' ' + mw}</b> hours, ${day}`;
+  }
+  const sentEl = document.querySelector('[data-sentence]');
+  let lastSentence = '';
+  function fitSentence() {
+    const box = sentEl.parentElement, w = box.closest('.screen').offsetWidth;
+    let size = 7.6;
+    sentEl.style.fontSize = size + 'cqw';
+    while (sentEl.scrollHeight > box.clientHeight && size > 3) { size -= .2; sentEl.style.fontSize = size + 'cqw'; }
+  }
+  function renderA(d) {
+    const s = sentence(d);
+    document.querySelector('[data-secs]').textContent = `and ${d.getSeconds()} second${d.getSeconds() === 1 ? '' : 's'}`;
+    if (s === lastSentence) return;
+    const oldBold = [...sentEl.querySelectorAll('b')].map(b => b.textContent);
+    sentEl.innerHTML = s;
+    sentEl.querySelectorAll('b').forEach((b, k) => { if (lastSentence && b.textContent !== oldBold[k]) b.classList.add('pop'); });
+    lastSentence = s;
+    fitSentence();
+  }
+
+  // ---- B · Odometer ----
+  const ROW = 16.5, SROW = 5.6;
+  const odo = document.querySelector('[data-odo]');
+  const COLS = [{ k: 'h1' }, { k: 'h2' }, { k: 'm1', gap: true }, { k: 'm2' }, { k: 's1', s: true, first: true }, { k: 's2', s: true }];
+  const range = k => k === 'h1' ? (sim.h12 ? ['', '1'] : ['0', '1', '2']) : k === 'm1' || k === 's1' ? ['0', '1', '2', '3', '4', '5'] : ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+  let odoKey = '';
+  function buildOdo() {
+    odo.innerHTML = COLS.map(c => `<div class="col${c.gap ? ' gap' : ''}${c.s ? ' s' : ''}${c.first ? ' first' : ''}" data-k="${c.k}"><div class="strip">${range(c.k).map(v => `<div class="d">${v || '&nbsp;'}</div>`).join('')}</div></div>`).join('');
+    odoKey = sim.h12 ? '12' : '24';
+    document.querySelector('.B').classList.toggle('h12', sim.h12);
+  }
+  function renderB(d) {
+    if (odoKey !== (sim.h12 ? '12' : '24')) buildOdo();
+    const h = String(hourShown(d)), hh = sim.h12 ? h.padStart(2, ' ') : pad(+h), mm = pad(d.getMinutes()), ss = pad(d.getSeconds());
+    const vals = { h1: hh[0].trim(), h2: hh[1], m1: mm[0], m2: mm[1], s1: ss[0], s2: ss[1] };
+    odo.querySelectorAll('.col').forEach(col => {
+      const k = col.dataset.k, i = range(k).indexOf(vals[k]), row = col.classList.contains('s') ? SROW : ROW;
+      const strip = col.firstElementChild;
+      if (strip._i !== i) { strip._i = i; strip.style.transform = `translateY(${-(i + .5) * row}cqw)`; [...strip.children].forEach((e, n) => e.classList.toggle('on', n === i)); }
+    });
+    document.querySelector('[data-ampm]').textContent = ap(d).toUpperCase();
+    const key = d.toDateString();
+    const week = document.querySelector('[data-week]');
+    if (week._key !== key) {
+      week._key = key;
+      let html = '';
+      for (let o = -3; o <= 3; o++) {
+        const x = new Date(d); x.setDate(d.getDate() + o);
+        html += o === 0 ? `<span class="today">${WD[x.getDay()]} ${x.getDate()} ${MO[x.getMonth()]}</span>` : `<span style="opacity:${[.5, .32, .18][Math.abs(o) - 1]}">${WD[x.getDay()].slice(0, 3)} ${x.getDate()}</span>`;
+      }
+      week.innerHTML = html;
+    }
+  }
+
+  // ---- C · Day ruler ----
+  const tape = document.querySelector('[data-tape]');
+  let tapeStart = null;
+  function buildTape(d) {
+    const start = new Date(d); start.setMinutes(0, 0, 0); start.setHours(start.getHours() - 2);
+    tapeStart = start.getTime(); tape._h12 = sim.h12; tape._hour = null;
+    let html = '';
+    for (let i = 0; i <= 300; i++) {
+      const t = new Date(tapeStart + i * 60000), m = t.getMinutes();
+      const hgt = m === 0 ? 7.2 : m % 30 === 0 ? 4.8 : m % 15 === 0 ? 3.7 : m % 5 === 0 ? 2.6 : 1.4;
+      html += `<div class="tk" style="left:${i}cqw;height:${hgt}cqw${m % 5 ? ';opacity:.55' : ''}"></div>`;
+      if (m === 0) {
+        const H = t.getHours(), label = sim.h12 ? `${H % 12 || 12}<small>${H < 12 ? 'am' : 'pm'}</small>` : pad(H);
+        html += `<div class="hr" data-t="${t.getTime()}" style="left:${i}cqw">${label}</div>`;
+        if (H === 0) html += `<div class="mid" style="left:${i}cqw">${WD[t.getDay()]} ${t.getDate()} ${MO[t.getMonth()].slice(0, 3)}</div>`;
+      }
+    }
+    tape.innerHTML = html;
+  }
+  function renderC(d) {
+    const minutes = (d.getTime() - (tapeStart ?? 0)) / 60000;
+    if (tapeStart === null || minutes < 90 || minutes > 210 || tape._h12 !== sim.h12) buildTape(d);
+    tape.style.transform = `translateX(calc(50cqw - ${((d.getTime() - tapeStart) / 60000).toFixed(3)}cqw))`;
+    // Hours already gone fade out; the current hour stays solid so the big number is always the hour you're in.
+    const hourStart = new Date(d); hourStart.setMinutes(0, 0, 0);
+    if (tape._hour !== hourStart.getTime()) { tape._hour = hourStart.getTime(); tape.querySelectorAll('.hr').forEach(l => l.classList.toggle('gone', +l.dataset.t < tape._hour)); }
+    document.querySelector('[data-flag]').textContent = sim.h12 ? `${hourShown(d)}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${ap(d)}` : `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    const start = new Date(d.getFullYear(), 0, 1), doy = Math.floor((d - start) / 864e5) + 1, leap = new Date(d.getFullYear(), 1, 29).getDate() === 29;
+    const jan4 = new Date(d.getFullYear(), 0, 4), week = Math.ceil(((d - jan4) / 864e5 + ((jan4.getDay() + 6) % 7) + 1) / 7);
+    document.querySelectorAll('.C [data-date]').forEach(e => e.textContent = `${WD[d.getDay()]}, ${MO[d.getMonth()]} ${d.getDate()}`);
+    document.querySelector('[data-meta]').textContent = `Day ${doy} of ${leap ? 366 : 365} · Week ${week}`;
+  }
+
+  // ---- D · Tide ----
+  const WATER = [[0, '#1B2A6B'], [5, '#2E3A8C'], [7, '#FFB38A'], [10, '#F7D9A8'], [13, '#9AD8F5'], [17, '#7FC8E8'], [19, '#FF8C42'], [21, '#5B3E96'], [24, '#1B2A6B']];
+  const lerpHex = (a, b, t) => '#' + [0, 2, 4].map(i => Math.round(parseInt(a.substr(1 + i, 2), 16) * (1 - t) + parseInt(b.substr(1 + i, 2), 16) * t).toString(16).padStart(2, '0')).join('');
+  function waterColour(hours) { for (let i = 0; i < WATER.length - 1; i++) { const [h0, c0] = WATER[i], [h1, c1] = WATER[i + 1]; if (hours <= h1) return lerpHex(c0, c1, (hours - h0) / (h1 - h0)); } return WATER[0][1]; }
+  function renderD(d) {
+    const hours = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600, frac = hours / 24;
+    const water = document.querySelector('[data-water]');
+    water.style.height = (frac * 100).toFixed(3) + '%';
+    water.parentElement.style.setProperty('--w', waterColour(hours));
+    const hh = sim.h12 ? String(hourShown(d)).padStart(2, ' ') : pad(d.getHours()), mm = pad(d.getMinutes());
+    const cells = document.querySelectorAll('[data-time] b');
+    cells[0].textContent = hh[0].trim(); cells[0].style.display = hh[0] === ' ' ? 'none' : ''; cells[1].textContent = hh[1]; cells[2].textContent = mm[0]; cells[3].textContent = mm[1];
+    document.querySelectorAll('.D [data-date]').forEach(e => e.textContent = `${WD[d.getDay()]}, ${MO[d.getMonth()]} ${d.getDate()}${sim.h12 ? ' · ' + ap(d) : ''}`);
+    const pct = document.querySelector('[data-pct]');
+    pct.innerHTML = `${Math.floor(frac * 100)}% <span>of ${WD[d.getDay()]}</span>`;
+    pct.style.bottom = `calc(${(frac * 100).toFixed(3)}% + 3.4cqw)`;
+  }
+
+  // ---- E · Segments ----
+  const SEG = { a: [10, 0, 40, 10], b: [50, 8, 10, 39], c: [50, 53, 10, 39], d: [10, 90, 40, 10], e: [0, 53, 10, 39], f: [0, 8, 10, 39], g: [10, 45, 40, 10] };
+  const MAP = { '0': 'abcdef', '1': 'bc', '2': 'abdeg', '3': 'abcdg', '4': 'bcfg', '5': 'acdfg', '6': 'acdefg', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg', ' ': '' };
+  const segEl = document.querySelector('[data-seg]');
+  const digitSvg = () => `<svg viewBox="0 0 60 100" aria-hidden="true">${Object.entries(SEG).map(([k, [x, y, w, h]]) => `<rect class="sg" data-s="${k}" x="${x}" y="${y}" width="${w}" height="${h}" rx="5"/>`).join('')}</svg>`;
+  segEl.innerHTML = digitSvg() + digitSvg() + '<svg class="colon" viewBox="0 0 10 100"><circle cx="5" cy="30" r="5"/><circle cx="5" cy="70" r="5"/></svg>' + digitSvg() + digitSvg();
+  const secRow = document.querySelector('[data-secrow]');
+  secRow.innerHTML = '<i></i>'.repeat(60);
+  function renderE(d) {
+    const hh = sim.h12 ? String(hourShown(d)).padStart(2, ' ') : pad(d.getHours()), mm = pad(d.getMinutes()), str = hh + mm;
+    [...segEl.querySelectorAll('svg:not(.colon)')].forEach((svg, k) => { const on = MAP[str[k]]; svg.querySelectorAll('.sg').forEach(r => r.classList.toggle('on', on.includes(r.dataset.s))); });
+    segEl.querySelector('.colon').classList.toggle('dim', d.getMilliseconds() >= 500 && sim.speed === 1);
+    const s = d.getSeconds();
+    [...secRow.children].forEach((p, k) => { p.classList.toggle('on', k < s); p.classList.toggle('now', k === s); });
+    document.querySelector('[data-wd]').textContent = WD[d.getDay()].slice(0, 3).toUpperCase();
+    document.querySelector('[data-dd]').textContent = d.getDate();
+    document.querySelector('[data-mo]').textContent = MO[d.getMonth()].slice(0, 3).toUpperCase();
+    const apEl = document.querySelector('[data-ap]'); apEl.hidden = !sim.h12; apEl.textContent = ap(d).toUpperCase();
+  }
+
+  // ---- Loop ----
+  let lastSlow = 0;
+  function loop(t) {
+    const d = now();
+    renderC(d);
+    if (t - lastSlow > (sim.speed > 1 ? 60 : 120)) {
+      lastSlow = t;
+      renderA(d); renderB(d); renderD(d); renderE(d);
+      document.getElementById('simNow').textContent = d.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: sim.h12 });
+    }
+    requestAnimationFrame(loop);
+  }
+
+  function press(group, attr, val) { document.querySelectorAll(`#${group} button`).forEach(b => b.setAttribute('aria-pressed', b.dataset[attr] === String(val))); }
+  document.getElementById('fmtSeg').addEventListener('click', e => { if (!e.target.dataset.fmt) return; sim.h12 = e.target.dataset.fmt === '12'; press('fmtSeg', 'fmt', e.target.dataset.fmt); lastSentence = ''; });
+  document.getElementById('speedSeg').addEventListener('click', e => { if (!e.target.dataset.speed) return; reanchor(); sim.speed = +e.target.dataset.speed; press('speedSeg', 'speed', sim.speed); });
+  document.getElementById('jumpSeg').addEventListener('click', e => {
+    const j = e.target.dataset.jump; if (!j) return;
+    const d = now();
+    if (j === 'now') { reanchor(Date.now()); sim.speed = 1; press('speedSeg', 'speed', 1); }
+    else { const x = new Date(d); if (j === 'midnight') x.setHours(23, 59, 45, 0); else x.setHours(11, 59, 45, 0); reanchor(x.getTime()); }
+    tapeStart = null;
+  });
+  addEventListener('resize', () => { lastSentence = ''; });
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

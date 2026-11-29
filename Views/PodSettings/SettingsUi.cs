@@ -650,6 +650,37 @@ public static class SettingsUi
     }
 
     // A slider with its value as a percentage beside it (e.g. pod opacity, AOD transparency).
+    // A slider over named steps (e.g. Flurries … Blizzard) that shows the current step's name beside it.
+    public static (StackPanel Panel, Slider Slider, TextBlock Label) StepSlider(string[] names, int value,
+        Action<int> changed, string automationName)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var slider = new Slider
+        {
+            Minimum = 0, Maximum = names.Length - 1, SmallChange = 1, LargeChange = 1, TickFrequency = 1,
+            IsSnapToTickEnabled = true, Value = Math.Clamp(value, 0, names.Length - 1), VerticalAlignment = VerticalAlignment.Center
+        };
+        slider.SetResourceReference(FrameworkElement.StyleProperty, "PsSlider");
+        AutomationProperties.SetName(slider, automationName);
+        var label = CreateTextBlock(names[(int)slider.Value], 13, FontWeights.SemiBold, "Ps.Text");
+        label.Width = 64;
+        label.TextAlignment = TextAlignment.Right;
+        label.Margin = new Thickness(10, 0, 0, 0);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        bool ready = false;
+        slider.ValueChanged += (_, e) =>
+        {
+            int step = Math.Clamp((int)Math.Round(e.NewValue), 0, names.Length - 1);
+            label.Text = names[step];
+            AutomationProperties.SetItemStatus(slider, names[step]);
+            if (ready) changed(step);
+        };
+        ready = true;
+        panel.Children.Add(slider);
+        panel.Children.Add(label);
+        return (panel, slider, label);
+    }
+
     public static (StackPanel Panel, Slider Slider, TextBlock Label) PercentSlider(int min, int max, int step, int value,
         Action<int> changed, string automationName)
     {

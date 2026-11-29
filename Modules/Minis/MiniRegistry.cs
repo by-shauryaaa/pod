@@ -14,7 +14,7 @@ public sealed record MiniGroup(string Title, IReadOnlyList<IMiniProvider> Minis)
 // Built-in minis first, then registered modules that implement IMiniSource or IMiniProvider.
 public static class MiniRegistry
 {
-    private static readonly List<IMiniProvider> _builtIns = new() { new DateTimeMini(), new BatteryMini() };
+    private static readonly List<IMiniProvider> _builtIns = new() { new DateTimeMini(), new BatteryMini(), new EdgeLightMini() };
 
     private static IReadOnlyList<IMiniProvider> MinisFromModule(IModule mod)
     {
@@ -37,6 +37,7 @@ public static class MiniRegistry
             {
                 groups.Add(new MiniGroup("Battery", new[] { _builtIns[1] }));
             }
+            groups.Add(new MiniGroup("Edge light", new[] { _builtIns[2] }));
             foreach (var mod in ModuleRegistry.Modules)
             {
                 if (!mod.IsEnabled) continue;

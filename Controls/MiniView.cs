@@ -125,11 +125,19 @@ public sealed class MiniView : Border
     }
 }
 
-// The AOD shell: black, 32 high, minis left to right with 3-DIP insets and gaps. Supports expandable minis (§1.4).
+// The AOD shell: black, 32 high; expand_content, the minis (3-DIP gaps), then more_horiz. Supports expandable minis (§1.4).
 public sealed class AodView : Border
 {
     private readonly Grid _root = new();
-    private readonly StackPanel _row = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(PodVisualSpec.AodInset) };
+    private readonly StackPanel _row = new() { Orientation = Orientation.Horizontal };
+    // expand_content, the minis, then more_horiz, inside the shell's 8 × 3 padding.
+    private readonly StackPanel _bar = new()
+    {
+        Orientation = Orientation.Horizontal,
+        Margin = new Thickness(PodVisualSpec.AodPaddingX, PodVisualSpec.AodInset, PodVisualSpec.AodPaddingX, PodVisualSpec.AodInset)
+    };
+    private readonly Button _expandButton = CreateShellButton(MaterialSymbols.ExpandContent, "Full-screen clock", new Thickness(0, 0, PodVisualSpec.AodGap, 0));
+    private readonly Button _moreButton = CreateShellButton(MaterialSymbols.MoreHoriz, "All modules", new Thickness(PodVisualSpec.AodGap, 0, 0, 0));
     private readonly Canvas _expandedCanvas = new();
     private readonly Border _expandedFrame = new()
     {
@@ -179,6 +187,45 @@ public sealed class AodView : Border
     public bool IsDragging { get; set; }
 
     public event EventHandler? ExpandedChanged;
+    // The more_horiz button was clicked: the host opens the All modules drawer.
+    public event EventHandler? MoreRequested;
+    // The expand_content button was clicked: the host opens the full-screen clock.
+    public event EventHandler? ClockRequested;
+    public Button MoreButton => _moreButton;
+    public Button ExpandButton => _expandButton;
+
+    // A 16 × 16 white Material glyph (its own padding kept) with a faint circle on hover.
+    // It's a Button, so the pod's drag-and-click handling leaves it alone.
+    private static Button CreateShellButton(Geometry symbol, string name, Thickness margin)
+    {
+        var hit = new FrameworkElementFactory(typeof(Border), "Hit");
+        hit.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        hit.SetValue(Border.CornerRadiusProperty, new CornerRadius(PodVisualSpec.AodButtonSize / 2));
+        var glyph = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path));
+        glyph.SetValue(System.Windows.Shapes.Path.DataProperty, MaterialSymbols.Framed(symbol));
+        glyph.SetValue(System.Windows.Shapes.Shape.FillProperty, new SolidColorBrush(PodVisualSpec.White));
+        glyph.SetValue(System.Windows.Shapes.Shape.StretchProperty, Stretch.Uniform);
+        hit.AppendChild(glyph);
+
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = hit };
+        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)), "Hit"));
+        template.Triggers.Add(hover);
+
+        var button = new Button
+        {
+            Width = PodVisualSpec.AodButtonSize,
+            Height = PodVisualSpec.AodButtonSize,
+            Margin = margin,
+            VerticalAlignment = VerticalAlignment.Center,
+            Cursor = Cursors.Hand,
+            Focusable = false,
+            Template = template,
+            ToolTip = name
+        };
+        System.Windows.Automation.AutomationProperties.SetName(button, name);
+        return button;
+    }
 
     public AodView()
     {
@@ -202,7 +249,12 @@ public sealed class AodView : Border
         _expandedFrame.Child = _expandedContent;
 
         _expandedCanvas.Children.Add(_expandedFrame);
-        _root.Children.Add(_row);
+        _moreButton.Click += (_, _) => MoreRequested?.Invoke(this, EventArgs.Empty);
+        _expandButton.Click += (_, _) => ClockRequested?.Invoke(this, EventArgs.Empty);
+        _bar.Children.Add(_expandButton);
+        _bar.Children.Add(_row);
+        _bar.Children.Add(_moreButton);
+        _root.Children.Add(_bar);
         _root.Children.Add(_expandedCanvas);
         Child = _root;
 
@@ -276,7 +328,7 @@ public sealed class AodView : Border
         if (_expandedMini != null)
         {
             _expandedFrame.Width = _collapsedMiniWidth;
-            Canvas.SetLeft(_expandedFrame, PodVisualSpec.AodInset + LeftOf(_expandedMini));
+            Canvas.SetLeft(_expandedFrame, PodVisualSpec.AodMinisLeft + LeftOf(_expandedMini));
         }
     }
 

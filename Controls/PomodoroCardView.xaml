@@ -48,6 +48,32 @@
             </Setter>
         </Style>
 
+        <!-- Square outlined button for a glyph: the secondary button's look without its text padding. -->
+        <Style x:Key="IconSecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Width" Value="{x:Static controls:PodVisualSpec.ButtonHeight}" />
+            <Setter Property="Height" Value="{x:Static controls:PodVisualSpec.ButtonHeight}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border" Background="Transparent" BorderBrush="#000000" BorderThickness="1"
+                                CornerRadius="{x:Static controls:PodVisualSpec.ButtonCorners}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#14000000" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#26000000" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="StepGlyphStyle" TargetType="Path">
             <Setter Property="Width" Value="12" />
             <Setter Property="Height" Value="12" />
@@ -155,10 +181,26 @@
                     </RepeatButton>
                 </Grid>
 
-                <Button x:Name="StopButton" Style="{StaticResource PodSecondaryButtonStyle}" Margin="0,8,0,0"
-                        Click="StopButton_Click" AutomationProperties.Name="Stop Pomodoro">
-                    <TextBlock Style="{StaticResource PodSubtitleStyle}" Text="Stop" Foreground="#000000" />
-                </Button>
+                <!-- Stop, and the full-screen timer beside it (only while a session is in progress). -->
+                <Grid x:Name="SessionButtons" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="StopButton" Style="{StaticResource PodSecondaryButtonStyle}"
+                            Click="StopButton_Click" AutomationProperties.Name="Stop Pomodoro">
+                        <TextBlock Style="{StaticResource PodSubtitleStyle}" Text="Stop" Foreground="#000000" />
+                    </Button>
+                    <Button x:Name="FullscreenButton" Grid.Column="1" Style="{StaticResource IconSecondaryButtonStyle}" Margin="4,0,0,0"
+                            Click="FullscreenButton_Click" AutomationProperties.Name="Full screen" ToolTip="Full screen">
+                        <Viewbox Width="14" Height="14">
+                            <Canvas Width="24" Height="24">
+                                <Path Data="{x:Static controls:PodGlyphs.OpenInFull}" Stroke="#000000" StrokeThickness="2"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                </Grid>
             </StackPanel>
         </StackPanel>
     </Grid>
