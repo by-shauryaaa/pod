@@ -44,10 +44,12 @@ To rebuild the installers from the current source, publish per architecture, the
 ```powershell
 # ARM64 (Snapdragon X / Windows on ARM)
 dotnet publish AgyPet.csproj -c Release -r win-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist\arm64
+dotnet publish HookCli\HookCli.csproj -c Release -r win-arm64 --self-contained false -p:PublishSingleFile=true -p:PublishReadyToRun=true -o dist\arm64
 ISCC /DMyAppPublishDir=dist\arm64 /DMyAppOutputBaseFilename=agPod-Setup-arm64 /DMyAppArchAllowed=arm64 /DMyAppArchInstall64=arm64 installer.iss
 
 # x64 (Intel / AMD)
 dotnet publish AgyPet.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist\x64
+dotnet publish HookCli\HookCli.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:PublishReadyToRun=true -o dist\x64
 ISCC /DMyAppPublishDir=dist\x64 /DMyAppOutputBaseFilename=agPod-Setup-x64 /DMyAppArchAllowed=x64compatible /DMyAppArchInstall64=x64compatible installer.iss
 ```
 

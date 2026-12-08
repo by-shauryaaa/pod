@@ -83,6 +83,7 @@ static partial class Program
         EdgeLightTests.Run();
         AgyPet.Tests.PodSettingsTests.Run();
         AgyPet.Tests.NativeDiscoveryTests.RunAsync(Check).GetAwaiter().GetResult();
+        AgyPet.Tests.HookCliTests.RunAsync(Check).GetAwaiter().GetResult();
     }
 
     // Read-only check that agPod can find and call the running Antigravity's local API. Uses a temporary config.

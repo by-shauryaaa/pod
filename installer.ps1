@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$Uninstall
 )
 
@@ -38,6 +38,8 @@ if (-not (Test-Path $exeSource)) { $exeSource = "$PSScriptRoot\AgyPet.exe" }
 Write-Host "Installing Antigravity Pet to: $installDir..." -ForegroundColor Cyan
 New-Item -ItemType Directory -Path $installDir -Force | Out-Null
 Copy-Item -Path $exeSource -Destination "$installDir\AgyPet.exe" -Force
+$hookSource = Join-Path (Split-Path $exeSource -Parent) "agPod-hook.exe"
+if (Test-Path $hookSource) { Copy-Item -Path $hookSource -Destination "$installDir\agPod-hook.exe" -Force }
 
 # Register per-user AppUserModelID for Windows toast notifications
 New-Item -Path $aumidPath -Force | Out-Null

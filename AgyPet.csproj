@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <Compile Remove="Tests\**\*.cs" />
+    <Compile Remove="HookCli\**\*.cs" />
     <Resource Include="Assets\app.ico" />
     <Resource Include="Assets\Logo\**\*.svg" />
     <Resource Include="Assets\Fonts\Geist\static\Geist-Medium.ttf" />

@@ -53,6 +53,7 @@ Type: files; Name: "{app}\AgyPet.runtimeconfig.json"
 
 [Files]
 Source: "{#MyAppPublishDir}\AgyPet.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MyAppPublishDir}\agPod-hook.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "THIRD-PARTY-LICENSES"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
