@@ -285,6 +285,12 @@ public class SettingsService : INotifyPropertyChanged
         mutate(_currentConfig.Snow); _currentConfig.Snow.Normalize(); Save(); OnPropertyChanged(nameof(Snow));
     }
 
+    public FestiveSettings Festive => _currentConfig.Festive;
+    public void UpdateFestive(Action<FestiveSettings> mutate)
+    {
+        mutate(_currentConfig.Festive); _currentConfig.Festive.Normalize(); Save(); OnPropertyChanged(nameof(Festive));
+    }
+
     public EdgeLightSettings EdgeLight => _currentConfig.EdgeLight;
     public void UpdateEdgeLight(Action<EdgeLightSettings> mutate)
     {

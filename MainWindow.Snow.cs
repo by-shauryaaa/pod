@@ -1,13 +1,17 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using AgyPet.Config;
 using AgyPet.Controls;
 using AgyPet.Controls.Snow;
+using AgyPet.Modules;
+using AgyPet.Modules.Pomodoro;
 using AgyPet.Utils;
 using AgyPet.Views;
 
@@ -24,14 +28,26 @@ public partial class MainWindow
     private DateTime _snowPreviewUntil = DateTime.MinValue;
     private double _snowZClock;
 
+    private readonly FrostModel _frost = new();
+    private readonly FrostLayer _frostLayer = new();
+    private readonly Stopwatch _frostClock = new();
+    private double _frostShown;
+    private bool _frostCardOpen;
+    private Point? _frostPointer;
+
     public SnowSimulation Snow => _snow;
     public bool IsSnowRendering => _snowRendering;
+    public FrostModel Frost => _frost;
+    public FrostLayer FrostLayer => _frostLayer;
 
     private void InitializeSnow()
     {
         _snowWatch.Tick += (_, _) => SnowWatchTick();
         SettingsService.Instance.PropertyChanged += SnowSettingsChanged;
         Closed += (_, _) => DisposeSnow();
+        Panel.SetZIndex(_frostLayer, 1);
+        PodCanvas.Children.Add(_frostLayer);
+        _frostClock.Start();
         _snowWatch.Start();
     }
 
@@ -69,13 +85,41 @@ public partial class MainWindow
         bool enabled = SnowEnabled;
         // Out of season the date only needs checking now and then.
         _snowWatch.Interval = enabled ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(30);
-        if (!enabled || SnowBlocked) { StopSnow(clear: true); return; }
-        if (SnowFalling || !_snow.IsIdle) StartSnowRendering();
+        if (!enabled || SnowBlocked) { StopSnow(clear: true); TickFrost(); return; }
+        if (SnowFalling || !_snow.IsStill) StartSnowRendering();
+        else if (!_snowRendering)
+        {
+            TickFrost();
+            if (!_snow.IsIdle) MeltSlowly();
+        }
+    }
+
+    // Only the taskbar's snow is left: a redraw a second is plenty while it melts.
+    private void MeltSlowly()
+    {
+        if (_snowWindow == null) return;
+        double dt = _snowClock.Elapsed.TotalSeconds;
+        if (dt < 1) return;
+        _snowClock.Restart();
+        _snowWindow.Place(_workArea);
+        _snow.Resize((int)Math.Round(_workArea.Width), (int)Math.Round(_workArea.Height));
+        _snow.Melt(dt, SettingsService.Instance.Snow.SettleOnTaskbar);
+        _snowWindow.Layer.InvalidateVisual();
+        _snowWindow.PlaceBelow(new WindowInteropHelper(this).Handle);
+        if (_snow.IsIdle) StopSnow(clear: false);
     }
 
     private void StartSnowRendering()
     {
         if (_snowRendering) return;
+        ShowSnowWindow();
+        _snowRendering = true;
+        _snowClock.Restart();
+        CompositionTarget.Rendering += OnSnowFrame;
+    }
+
+    private void ShowSnowWindow()
+    {
         if (_snowWindow == null)
         {
             _snowWindow = new SnowOverlayWindow();
@@ -84,11 +128,10 @@ public partial class MainWindow
         }
         _snowWindow.Place(_workArea);
         _snow.Resize((int)Math.Round(_workArea.Width), (int)Math.Round(_workArea.Height));
-        if (!_snowWindow.IsVisible) _snowWindow.Show();
+        if (_snowWindow.IsVisible) return;
+        _snowWindow.Show();
         _snowWindow.PlaceBelow(new WindowInteropHelper(this).Handle);
-        _snowRendering = true;
-        _snowClock.Restart();
-        CompositionTarget.Rendering += OnSnowFrame;
+        if (!_snowRendering) _snowClock.Restart();
     }
 
     private void StopSnowFrames()
@@ -122,7 +165,9 @@ public partial class MainWindow
 
         var s = SettingsService.Instance.Snow;
         bool falling = SnowFalling;
-        var options = new SnowOptions(s.Density, s.SpeedFactor, s.Coverage == SnowCoverage.WholeScreen, s.SettleOnPod, falling);
+        TickFrost();
+        var options = new SnowOptions(s.Density, s.SpeedFactor, s.Coverage == SnowCoverage.WholeScreen, s.SettleOnPod, falling,
+            s.SettleOnTaskbar, s.FrostPod ? _frost.Ice : 0, SnowPreviewing ? 1 : SnowSimulation.IcicleGrowth);
         _snow.Step(dt, IsPodActiveForSnow ? ShellSurface(area) : null, options);
         _snowWindow.Layer.InvalidateVisual();
 
@@ -130,7 +175,59 @@ public partial class MainWindow
         _snowZClock += dt;
         if (_snowZClock > 2) { _snowZClock = 0; _snowWindow.PlaceBelow(new WindowInteropHelper(this).Handle); }
 
-        if (!falling && _snow.IsIdle) StopSnow(clear: false);
+        if (falling) return;
+        if (_snow.IsIdle) StopSnow(clear: false);
+        else if (_snow.IsStill && _frostShown <= 0) StopSnowFrames();
+    }
+
+    // Freezes or thaws the pod by however long it's been, and redraws its frost.
+    private void TickFrost()
+    {
+        double dt = _frostClock.Elapsed.TotalSeconds;
+        _frostClock.Restart();
+        if (!SnowEnabled || !SettingsService.Instance.Snow.FrostPod)
+        {
+            _frost.Reset();
+            _frostShown = 0;
+            if (_frostLayer.Visibility == Visibility.Visible) _frostLayer.Clear();
+            return;
+        }
+
+        bool active = IsPodActiveForSnow && !SnowBlocked;
+        bool approval = _cards.Any(c => c.Visibility == Visibility.Visible && c.Applied.HoldsPointerCriticalUi);
+        var pomodoro = ModuleRegistry.Modules.OfType<PomodoroModule>().FirstOrDefault(m => m.IsEnabled);
+        _frost.Step(Math.Min(dt, 60), active, approval, pomodoro == null ? null : FrostModel.TimerLevel(pomodoro.State, pomodoro.Services.Now()), SnowPreviewing);
+
+        // The drawer, the always-on display and the idle dot show none, however frozen the pod is.
+        double frame = Math.Min(dt, .1);
+        _frostShown = Math.Clamp(_frostShown + (active ? frame : -frame) / .4, 0, 1);
+
+        // Opening a card shakes the icicles loose and clears the frost over it.
+        bool open = active && _cards.Any(c => c.Visibility == Visibility.Visible && c.Applied.Visibility == CardVisibility.Expanded);
+        if (open && !_frostCardOpen) _snow.SnapIcicles();
+        _frostCardOpen = open;
+
+        double left = Canvas.GetLeft(ShellBorder), width = ShellBorder.Width;
+        if (double.IsNaN(left) || double.IsNaN(width)) return;
+        Canvas.SetLeft(_frostLayer, left);
+        if (open)
+            foreach (var card in _cards.Where(c => c.Visibility == Visibility.Visible && c.Applied.Visibility == CardVisibility.Expanded))
+                _frostLayer.ClearColumns(Canvas.GetLeft(card) - left - 2, Canvas.GetLeft(card) - left + card.Width + 2, frame / .25);
+        WipeFrost(active);
+        _frostLayer.Opacity = _frostShown;
+        _frostLayer.Update(dt, _frostShown > 0 ? _frost.Level : 0, width);
+    }
+
+    private void WipeFrost(bool active)
+    {
+        Point? at = null;
+        if (active && _frost.Level > 0 && GetCursorPos(out var pt) && PresentationSource.FromVisual(ShellBorder) != null)
+        {
+            Point p = ShellBorder.PointFromScreen(new Point(pt.X, pt.Y));
+            if (p.X >= 0 && p.X <= ShellBorder.Width && p.Y >= 0 && p.Y <= PodVisualSpec.ShellHeight) at = p;
+        }
+        if (at is Point now) _frostLayer.Wipe(_frostPointer ?? now, now);
+        _frostPointer = at;
     }
 
     // The shell's rectangle in the overlay's coordinates.

@@ -59,6 +59,9 @@ static partial class Program
         if (args.Contains("--ui-captiveportal")) { RunUiCaptivePortalTest(); return; }
         if (args.Contains("--ui-aod")) { RunUiAodTest(); return; }
         if (args.Contains("--ui-snow")) { RunUiSnowTest(args); return; }
+        if (args.Contains("--render-festive")) { RenderFestiveStills(args[Array.IndexOf(args, "--render-festive") + 1]); return; }
+        if (args.Contains("--ui-festive")) { RunUiFestiveTest(args); return; }
+        if (args.Contains("--render-snow")) { RenderSnowStills(args[Array.IndexOf(args, "--render-snow") + 1]); return; }
         if (args.Contains("--ui-edgelight")) { RunUiEdgeLightTest(args); return; }
         if (args.Contains("--ui-settings2")) { CreateTestApp(); AgyPet.Tests.PodSettingsUiTests.Run(); return; }
         if (args.Contains("--settings-preview")) { RunSettingsPreview(); return; }
@@ -76,6 +79,7 @@ static partial class Program
         ScrobblerTests.Run();
         AodTests.Run();
         SnowTests.Run();
+        FestiveTests.Run();
         EdgeLightTests.Run();
         AgyPet.Tests.PodSettingsTests.Run();
     }

@@ -90,6 +90,7 @@ public class AppConfigData
     public AodSettings Aod { get; set; } = new();
     // Settings → Festive.
     public SnowSettings Snow { get; set; } = new();
+    public FestiveSettings Festive { get; set; } = new();
     // Settings → Edge light.
     public EdgeLightSettings EdgeLight { get; set; } = new();
 
@@ -149,6 +150,8 @@ public static class PetConfig
                     data.Aod.Normalize();
                     data.Snow ??= new();
                     data.Snow.Normalize();
+                    data.Festive ??= new();
+                    data.Festive.Normalize();
                     data.EdgeLight ??= new();
                     data.EdgeLight.Normalize();
                     if (!AppConfigData.PodLeaveDelayChoices.Contains(data.PodLeaveDelayMs)) data.PodLeaveDelayMs = 1000;
