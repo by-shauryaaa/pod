@@ -24,6 +24,9 @@ public class SnowSettings
     [JsonConverter(typeof(JsonStringEnumConverter<SnowCoverage>))]
     public SnowCoverage Coverage { get; set; } = SnowCoverage.WholeScreen;
     public bool SettleOnPod { get; set; } = true;
+    public bool SettleOnTaskbar { get; set; } = true;
+    // Frost creeps over the pod the longer it's up, then icicles grow under it.
+    public bool FrostPod { get; set; } = true;
 
     public double Density => IntensityDensity[Math.Clamp(Intensity, 0, IntensityDensity.Length - 1)];
     public double SpeedFactor => SpeedFactors[Math.Clamp(Speed, 0, SpeedFactors.Length - 1)];

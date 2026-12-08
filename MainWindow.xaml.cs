@@ -469,6 +469,7 @@ public partial class MainWindow : Window
 
         InitializeAod();
         InitializeSnow();
+        InitializeFestive();
         InitializeEdgeLight();
 
         UpdateShellLayout();

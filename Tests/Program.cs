@@ -59,6 +59,9 @@ static partial class Program
         if (args.Contains("--ui-captiveportal")) { RunUiCaptivePortalTest(); return; }
         if (args.Contains("--ui-aod")) { RunUiAodTest(); return; }
         if (args.Contains("--ui-snow")) { RunUiSnowTest(args); return; }
+        if (args.Contains("--render-festive")) { RenderFestiveStills(args[Array.IndexOf(args, "--render-festive") + 1]); return; }
+        if (args.Contains("--ui-festive")) { RunUiFestiveTest(args); return; }
+        if (args.Contains("--render-snow")) { RenderSnowStills(args[Array.IndexOf(args, "--render-snow") + 1]); return; }
         if (args.Contains("--ui-edgelight")) { RunUiEdgeLightTest(args); return; }
         if (args.Contains("--ui-settings2")) { CreateTestApp(); AgyPet.Tests.PodSettingsUiTests.Run(); return; }
         if (args.Contains("--settings-preview")) { RunSettingsPreview(); return; }
@@ -76,6 +79,7 @@ static partial class Program
         ScrobblerTests.Run();
         AodTests.Run();
         SnowTests.Run();
+        FestiveTests.Run();
         EdgeLightTests.Run();
         AgyPet.Tests.PodSettingsTests.Run();
     }
@@ -212,6 +216,32 @@ static partial class Program
 
         var (hookStatus, _) = AgyPet.Install.HookInstaller.GetDetailedStatus(DateTime.UtcNow);
         Check(!string.IsNullOrWhiteSpace(hookStatus), "Hook status reporting works");
+
+        // ConversationTracker / PetStateManager: Done title & non-resurrection after ResetToReady, plus Antigravity 2.0 edit tools
+        pet.ResetToReady();
+        var conv = pet.GetOrCreateConversation("conv-done-test");
+        conv.Title = "My chat title";
+        conv.ChatName = "My chat title";
+        conv.State = PetState.Working;
+        pet.UpdatePriorityState();
+        Check(pet.CurrentState == PetState.Working, "ConversationTracker enters Working");
+
+        conv.State = PetState.Done;
+        conv.LastTaskFinishedTime = DateTime.UtcNow;
+        pet.UpdatePriorityState();
+        Check(pet.CurrentState == PetState.Done && pet.CurrentTitle == "Task finished", "ConversationTracker Done uses Task finished title");
+
+        pet.ResetToReady();
+        Check(pet.IsReady && conv.State == PetState.Ready, "ResetToReady clears finished conversation state");
+        pet.UpdatePriorityState();
+        Check(pet.IsReady, "UpdatePriorityState does not resurrect dismissed Done state");
+
+        pet.OnPreInvocation(new IpcMessage { Type = "pre-invocation", Project = "pod" });
+        pet.OnPostTool(new IpcMessage { Type = "post-tool", Tool = "edit_file", Detail = "a.cs" });
+        pet.OnPostTool(new IpcMessage { Type = "post-tool", Tool = "write_file", Detail = "b.cs" });
+        Check(pet.EditCount == 2, "OnPostTool counts Antigravity 2.0 edit_file and write_file");
+        pet.ResetToReady();
+        pet.Conversations.Remove(conv);
 
         Console.WriteLine("Approval parser, title normalization, 500ms guard, response payload, fallback, settings, modules and state tests passed.");
 

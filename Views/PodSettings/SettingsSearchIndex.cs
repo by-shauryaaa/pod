@@ -71,6 +71,14 @@ public static class SettingsSearchIndex
         ("festive", "snow", "Snow fall speed"),
         ("festive", "snow", "Where snow falls"),
         ("festive", "snow", "Snow settles on the pod"),
+        ("festive", "snow", "Snow settles on the taskbar"),
+        ("festive", "snow", "Frost and icicles"),
+        ("festive", "ultra", "Ultra Festive"),
+        ("festive", "ultra", "Christmas lights"),
+        ("festive", "ultra", "Snowman"),
+        ("festive", "ultra", "Santa"),
+        ("festive", "ultra", "Lights for Christmas songs"),
+        ("festive", "ultra", "New Year fireworks"),
 
         // Calendar
         ("calendar", "google", "Google access"),

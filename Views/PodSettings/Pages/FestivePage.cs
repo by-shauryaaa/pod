@@ -5,7 +5,7 @@ using AgyPet.Config;
 
 namespace AgyPet.Views.PodSettings.Pages;
 
-// Settings → Festive: snow that falls while the pod is active and piles up on it (docs/snow-plan.md).
+// Settings → Festive: snow (docs/snow-plan.md) and Ultra Festive (docs/ultra-festive-plan.md).
 public sealed class FestivePage : SettingsPage
 {
     public override string Id => "festive";
@@ -16,7 +16,12 @@ public sealed class FestivePage : SettingsPage
     private Slider _speedSlider = null!;
     private Border _coverageSegmented = null!;
     private CheckBox _settleSwitch = null!;
+    private CheckBox _taskbarSwitch = null!;
+    private CheckBox _frostSwitch = null!;
     private TextBlock _statusNote = null!;
+    private Border _ultraSegmented = null!;
+    private CheckBox _lightsSwitch = null!, _snowmanSwitch = null!, _santaSwitch = null!, _songsSwitch = null!;
+    private TextBlock _ultraNote = null!;
     private bool _loading;
 
     public FestivePage()
@@ -24,6 +29,7 @@ public sealed class FestivePage : SettingsPage
         _mainStack = SettingsUi.Page("Festive", "Seasonal touches for the pod.");
         Content = _mainStack;
         BuildSnowSection();
+        BuildUltraSection();
         RefreshStatus();
     }
 
@@ -57,6 +63,16 @@ public sealed class FestivePage : SettingsPage
             if (!_loading) SettingsService.Instance.UpdateSnow(c => c.SettleOnPod = on);
         }, "Snow settles on the pod");
 
+        _taskbarSwitch = SettingsUi.Switch(s.SettleOnTaskbar, on =>
+        {
+            if (!_loading) SettingsService.Instance.UpdateSnow(c => c.SettleOnTaskbar = on);
+        }, "Snow settles on the taskbar");
+
+        _frostSwitch = SettingsUi.Switch(s.FrostPod, on =>
+        {
+            if (!_loading) SettingsService.Instance.UpdateSnow(c => c.FrostPod = on);
+        }, "Frost and icicles on the pod");
+
         var preview = SettingsUi.Button("Preview for a minute", () => MainWindow.Instance?.PreviewSnow(TimeSpan.FromMinutes(1)),
             "Preview snow for a minute");
 
@@ -66,6 +82,8 @@ public sealed class FestivePage : SettingsPage
             SettingsUi.Row("Fall speed", "How fast the flakes drift down", speedPanel),
             SettingsUi.Row("Where it falls", "Across the screen, or only near the pod", _coverageSegmented),
             SettingsUi.Row("Settle on the pod", "Snow piles up on the pod and slides off the ends", _settleSwitch),
+            SettingsUi.Row("Settle on the taskbar", "Snow drifts along the taskbar and slowly melts", _taskbarSwitch),
+            SettingsUi.Row("Frost and icicles", "The pod frosts over the longer it's up. During a Pomodoro, the frost is the timer", _frostSwitch),
             SettingsUi.Row("Preview", "Snow falls for a minute, even outside December or when the pod is idle", preview));
 
         _statusNote = SettingsUi.Note("");
@@ -74,8 +92,57 @@ public sealed class FestivePage : SettingsPage
         _mainStack.Children.Add(section);
     }
 
+    private void BuildUltraSection()
+    {
+        var f = SettingsService.Instance.Festive;
+        _ultraSegmented = SettingsUi.Segmented(new[]
+        {
+            (FestiveSchedule.Off, "Off"),
+            (FestiveSchedule.ChristmasWeek, "22–31 December"),
+            (FestiveSchedule.Always, "Always")
+        }, f.Schedule, v => { if (!_loading) SettingsService.Instance.UpdateFestive(c => c.Schedule = v); }, "Ultra Festive");
+
+        CheckBox Toggle(bool on, Action<FestiveSettings, bool> set, string name) =>
+            SettingsUi.Switch(on, v => { if (!_loading) SettingsService.Instance.UpdateFestive(c => set(c, v)); }, name);
+        _lightsSwitch = Toggle(f.Lights, (c, v) => c.Lights = v, "Christmas lights");
+        _snowmanSwitch = Toggle(f.Snowman, (c, v) => c.Snowman = v, "Snowman");
+        _santaSwitch = Toggle(f.Santa, (c, v) => c.Santa = v, "Santa");
+        _songsSwitch = Toggle(f.LightsForSongs, (c, v) => c.LightsForSongs = v, "Lights for Christmas songs");
+
+        var all = SettingsUi.Button("For a minute", () => MainWindow.Instance?.PreviewFestive(TimeSpan.FromMinutes(1)), "Preview Ultra Festive for a minute");
+        var santa = SettingsUi.Button("Santa", () => MainWindow.Instance?.PreviewSanta(), "Preview Santa");
+        var newYear = SettingsUi.Button("New Year", () => MainWindow.Instance?.PreviewNewYear(), "Preview New Year");
+        santa.Margin = newYear.Margin = new Thickness(6, 0, 0, 0);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        buttons.Children.Add(all); buttons.Children.Add(santa); buttons.Children.Add(newYear);
+
+        _ultraNote = SettingsUi.Note("");
+        var section = SettingsUi.Section("ULTRA FESTIVE", SettingsUi.Card(
+            SettingsUi.Row("Ultra Festive", "The whole screen joins in", _ultraSegmented),
+            SettingsUi.Row("Christmas lights", "Along the top of the screen. Point at the dodgy bulb to fix it", _lightsSwitch),
+            SettingsUi.Row("Snowman", "Builds himself on the taskbar. Mind your pointer", _snowmanSwitch),
+            SettingsUi.Row("Santa", "Flies past when a long Antigravity task finishes, and hourly on Christmas Eve", _santaSwitch),
+            SettingsUi.Row("Lights for Christmas songs", "Any day of the year, until the song ends. Needs the Music mod", _songsSwitch),
+            SettingsUi.Row("Preview", "The lot, a fly-past, or the countdown", buttons)), _ultraNote);
+        section.Tag = "ultra";
+        _mainStack.Children.Add(section);
+    }
+
+    private void RefreshUltraNote()
+    {
+        var f = SettingsService.Instance.Festive;
+        string when = f.Schedule switch
+        {
+            FestiveSchedule.Off => f.LightsForSongs ? "Only the lights, for Christmas songs." : "Ultra Festive is off.",
+            FestiveSchedule.Always => "Ultra Festive is on.",
+            _ => f.IsOnAt(DateTime.Now) ? "Ultra Festive is on until New Year." : "Ultra Festive starts on 22 December."
+        };
+        _ultraNote.Text = when + " It hides during full-screen apps and games.";
+    }
+
     private void RefreshStatus()
     {
+        RefreshUltraNote();
         var s = SettingsService.Instance.Snow;
         string when = s.Schedule switch
         {
@@ -93,7 +160,7 @@ public sealed class FestivePage : SettingsPage
 
     public override void OnSettingsChanged(string? propertyName)
     {
-        if (propertyName is not (nameof(SettingsService.Snow) or null or "")
+        if (propertyName is not (nameof(SettingsService.Snow) or nameof(SettingsService.Festive) or null or "")
             && propertyName != nameof(SettingsService.CurrentConfig)) return;
         var s = SettingsService.Instance.Snow;
         _loading = true;
@@ -104,6 +171,14 @@ public sealed class FestivePage : SettingsPage
             if ((int)Math.Round(_intensitySlider.Value) != s.Intensity) _intensitySlider.Value = s.Intensity;
             if ((int)Math.Round(_speedSlider.Value) != s.Speed) _speedSlider.Value = s.Speed;
             if (_settleSwitch.IsChecked != s.SettleOnPod) _settleSwitch.IsChecked = s.SettleOnPod;
+            if (_taskbarSwitch.IsChecked != s.SettleOnTaskbar) _taskbarSwitch.IsChecked = s.SettleOnTaskbar;
+            if (_frostSwitch.IsChecked != s.FrostPod) _frostSwitch.IsChecked = s.FrostPod;
+            var f = SettingsService.Instance.Festive;
+            SettingsUi.UpdateSegmented(_ultraSegmented, f.Schedule);
+            if (_lightsSwitch.IsChecked != f.Lights) _lightsSwitch.IsChecked = f.Lights;
+            if (_snowmanSwitch.IsChecked != f.Snowman) _snowmanSwitch.IsChecked = f.Snowman;
+            if (_santaSwitch.IsChecked != f.Santa) _santaSwitch.IsChecked = f.Santa;
+            if (_songsSwitch.IsChecked != f.LightsForSongs) _songsSwitch.IsChecked = f.LightsForSongs;
         }
         finally { _loading = false; }
         RefreshStatus();

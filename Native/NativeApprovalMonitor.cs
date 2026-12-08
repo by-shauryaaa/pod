@@ -150,6 +150,12 @@ public sealed class NativeApprovalMonitor : IDisposable
                     bool idle = status == "CASCADE_RUN_STATUS_IDLE";
                     if (!idle) hasActiveWork = true;
 
+                    if (idle && _cache.TryGetValue(key, out var cachedIdle) && cachedIdle.stamp == stamp && cachedIdle.pending.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    string terminationReason = NativeApproval.Text(summary.Value, "latestExecutorTerminationReason");
                     string trajectoryId = NativeApproval.Text(summary.Value, "trajectoryId");
                     string chatTitle = NativeApproval.Text(summary.Value, "summary");
                     string path = "";
@@ -212,8 +218,8 @@ public sealed class NativeApprovalMonitor : IDisposable
                     _cache[key] = (stamp, pending);
                     all.AddRange(pending);
 
-                    // Process activity feed and state update
-                    ProcessConversationActivity(cascadeId, trajectoryId, chatTitle, path, status, stepList, stepOffset);
+                    // Process activity feed and state update on the UI thread
+                    ProcessConversationActivity(cascadeId, trajectoryId, chatTitle, path, status, terminationReason, stepList, stepOffset);
                 }
             }
             catch (Exception) when (!ct.IsCancellationRequested)
@@ -235,51 +241,88 @@ public sealed class NativeApprovalMonitor : IDisposable
         return 3000;
     }
 
-    private static void ProcessConversationActivity(string cascadeId, string trajectoryId, string chatTitle, string path, string status, JsonElement stepList, int offset)
+    private static void ProcessConversationActivity(string cascadeId, string trajectoryId, string chatTitle, string path, string status, string terminationReason, JsonElement stepList, int offset)
     {
         if (stepList.ValueKind != JsonValueKind.Array) return;
 
-        var stateManager = PetStateManager.Instance;
-        var conversation = stateManager.GetOrCreateConversation(cascadeId);
-        conversation.TrajectoryId = trajectoryId;
-        if (!string.IsNullOrWhiteSpace(chatTitle))
-        {
-            conversation.Title = chatTitle;
-            conversation.ChatName = chatTitle;
-        }
-        if (!string.IsNullOrWhiteSpace(path))
-        {
-            conversation.ProjectPath = path;
-            conversation.Project = Path.GetFileName(path.TrimEnd('\\', '/'));
-        }
-
-        // Parse steps into StepItem
+        // Parse step data on the background thread before marshaling to UI state.
+        var parsedSteps = new List<StepItem>();
         int idx = offset;
         foreach (var step in stepList.EnumerateArray())
         {
             var item = ParseStepItem(step, idx);
             if (item != null)
             {
-                stateManager.AddOrUpdateStep(cascadeId, item);
+                parsedSteps.Add(item);
             }
             idx++;
         }
 
-        // Update overall state
-        if (status == "CASCADE_RUN_STATUS_RUNNING")
+        var stateManager = PetStateManager.Instance;
+        stateManager.RunOnUiAction(() =>
         {
-            conversation.State = PetState.Working;
-        }
-        else if (status == "CASCADE_RUN_STATUS_IDLE")
-        {
-            if (conversation.State == PetState.Working)
+            var conversation = stateManager.GetOrCreateConversation(cascadeId);
+            conversation.TrajectoryId = trajectoryId;
+            if (!string.IsNullOrWhiteSpace(chatTitle))
             {
-                conversation.State = PetState.Done;
-                conversation.TaskEndTime = DateTime.UtcNow;
-                conversation.LastTaskFinishedTime = DateTime.UtcNow;
-                conversation.LastTaskEditedFilesCount = conversation.EditedFiles.Count;
+                conversation.Title = chatTitle;
+                conversation.ChatName = chatTitle;
             }
-        }
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                conversation.ProjectPath = path;
+                conversation.Project = Path.GetFileName(path.TrimEnd('\\', '/'));
+            }
+
+            foreach (var item in parsedSteps)
+            {
+                stateManager.ConversationTracker.AddOrUpdateStep(cascadeId, item, updatePriority: false);
+            }
+
+            bool wasWorking = conversation.State == PetState.Working;
+            if (status == "CASCADE_RUN_STATUS_RUNNING")
+            {
+                conversation.State = PetState.Working;
+                conversation.LastActiveTime = DateTime.UtcNow;
+                stateManager.UpdatePriorityState();
+            }
+            else if (status == "CASCADE_RUN_STATUS_IDLE" && wasWorking)
+            {
+                if (terminationReason.Contains("USER_CANCELED", StringComparison.OrdinalIgnoreCase))
+                {
+                    conversation.State = PetState.Ready;
+                    if (stateManager.SelectedConversation == conversation && stateManager.PendingApprovals.Count == 0)
+                    {
+                        stateManager.ResetToReady();
+                    }
+                    else
+                    {
+                        stateManager.UpdatePriorityState();
+                    }
+                }
+                else if (terminationReason.Contains("ERROR", StringComparison.OrdinalIgnoreCase) ||
+                         parsedSteps.LastOrDefault()?.Type == "CORTEX_STEP_TYPE_ERROR_MESSAGE")
+                {
+                    conversation.State = PetState.Error;
+                    conversation.LastActiveTime = DateTime.UtcNow;
+                    var errStep = parsedSteps.LastOrDefault(s => s.Type == "CORTEX_STEP_TYPE_ERROR_MESSAGE");
+                    if (errStep != null && !string.IsNullOrWhiteSpace(errStep.Detail))
+                    {
+                        conversation.FailedErrorMessage = errStep.Detail;
+                    }
+                    stateManager.UpdatePriorityState();
+                }
+                else
+                {
+                    conversation.State = PetState.Done;
+                    conversation.TaskEndTime = DateTime.UtcNow;
+                    conversation.LastTaskFinishedTime = DateTime.UtcNow;
+                    conversation.LastTaskEditedFilesCount = conversation.EditedFiles.Count;
+                    conversation.LastActiveTime = DateTime.UtcNow;
+                    stateManager.UpdatePriorityState();
+                }
+            }
+        });
     }
 
     private static StepItem? ParseStepItem(JsonElement step, int index)
@@ -310,8 +353,8 @@ public sealed class NativeApprovalMonitor : IDisposable
                 if (step.TryGetProperty("viewFile", out var vf))
                 {
                     string uriStr = NativeApproval.Text(vf, "absolutePathUri");
-                    int startLine = vf.TryGetProperty("startLine", out var sl) ? sl.GetInt32() : 0;
-                    int endLine = vf.TryGetProperty("endLine", out var el) ? el.GetInt32() : 0;
+                    int startLine = vf.TryGetProperty("startLine", out var sl) && sl.TryGetInt32(out var slv) ? slv : 0;
+                    int endLine = vf.TryGetProperty("endLine", out var el) && el.TryGetInt32(out var elv) ? elv : 0;
                     string fileName = "";
                     if (Uri.TryCreate(uriStr, UriKind.Absolute, out var uri) && uri.IsFile)
                         fileName = Path.GetFileName(uri.LocalPath);
@@ -329,6 +372,7 @@ public sealed class NativeApprovalMonitor : IDisposable
                 if (step.TryGetProperty("codeAction", out var ca))
                 {
                     string uriStr = NativeApproval.Text(ca, "absoluteUri");
+                    if (string.IsNullOrEmpty(uriStr)) uriStr = NativeApproval.Text(ca, "absolutePathUri");
                     string fileName = "";
                     if (Uri.TryCreate(uriStr, UriKind.Absolute, out var uri) && uri.IsFile)
                         fileName = Path.GetFileName(uri.LocalPath);
@@ -338,8 +382,8 @@ public sealed class NativeApprovalMonitor : IDisposable
                     int adds = 0, dels = 0;
                     if (ca.TryGetProperty("diffStats", out var stats))
                     {
-                        if (stats.TryGetProperty("additions", out var a)) adds = a.GetInt32();
-                        if (stats.TryGetProperty("deletions", out var d)) dels = d.GetInt32();
+                        if (stats.TryGetProperty("additions", out var a) && a.TryGetInt32(out var av)) adds = av;
+                        if (stats.TryGetProperty("deletions", out var d) && d.TryGetInt32(out var dv)) dels = dv;
                     }
                     item.Additions = adds;
                     item.Deletions = dels;
@@ -352,8 +396,9 @@ public sealed class NativeApprovalMonitor : IDisposable
                 if (step.TryGetProperty("runCommand", out var rc))
                 {
                     string cmd = NativeApproval.Text(rc, "commandLine");
+                    if (string.IsNullOrEmpty(cmd)) cmd = NativeApproval.Text(rc, "proposedCommandLine");
                     string shell = NativeApproval.Text(rc, "shellName");
-                    int? exitCode = rc.TryGetProperty("exitCode", out var ec) ? ec.GetInt32() : null;
+                    int? exitCode = rc.TryGetProperty("exitCode", out var ec) && ec.TryGetInt32(out var ecv) ? ecv : null;
                     item.Shell = string.IsNullOrEmpty(shell) ? "PowerShell" : shell;
                     item.ExitCode = exitCode;
                     item.Detail = cmd;
@@ -374,6 +419,39 @@ public sealed class NativeApprovalMonitor : IDisposable
                     }
 
                     item.Title = !string.IsNullOrEmpty(summary) ? summary : (cmd.Length > 40 ? cmd[..37] + "..." : cmd);
+                }
+                break;
+
+            case "CORTEX_STEP_TYPE_GENERIC":
+                if (step.TryGetProperty("metadata", out var mGen) && mGen.TryGetProperty("toolCall", out var tcGen))
+                {
+                    string toolName = NativeApproval.Text(tcGen, "name");
+                    string summary = "";
+                    if (tcGen.TryGetProperty("argumentsJson", out var argsStr) && argsStr.ValueKind == JsonValueKind.String)
+                    {
+                        try
+                        {
+                            using var argsDoc = JsonDocument.Parse(argsStr.GetString() ?? "{}");
+                            if (argsDoc.RootElement.TryGetProperty("toolSummary", out var ts))
+                                summary = ts.GetString() ?? "";
+                            else if (toolName == "update_focus" && argsDoc.RootElement.TryGetProperty("focus", out var fc))
+                                summary = fc.GetString() ?? "";
+                            else if (argsDoc.RootElement.TryGetProperty("Description", out var desc))
+                                summary = desc.GetString() ?? "";
+                        }
+                        catch { }
+                    }
+                    if (string.IsNullOrWhiteSpace(summary) && !string.IsNullOrWhiteSpace(toolName))
+                    {
+                        summary = toolName.Replace('_', ' ');
+                        if (summary.Length > 1) summary = char.ToUpperInvariant(summary[0]) + summary[1..];
+                    }
+                    if (string.IsNullOrWhiteSpace(summary)) return null;
+                    item.Title = summary;
+                }
+                else
+                {
+                    return null;
                 }
                 break;
 
@@ -414,6 +492,8 @@ public sealed class NativeApprovalMonitor : IDisposable
                 item.IsError = true;
                 item.Title = "Task failed";
                 item.Detail = NativeApproval.Text(step, "error");
+                if (string.IsNullOrEmpty(item.Detail) && step.TryGetProperty("errorMessage", out var em))
+                    item.Detail = NativeApproval.Text(em, "error");
                 break;
 
             default:

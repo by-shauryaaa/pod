@@ -34,11 +34,12 @@ public static class HookHandler
 
         // Minimal decision log (no raw full arguments, secrets or transcript bodies)
         HookPayload? payload = null;
-        if (!string.IsNullOrWhiteSpace(stdinContent))
+        string trimmedStdin = stdinContent.Trim().TrimStart('\uFEFF');
+        if (!string.IsNullOrWhiteSpace(trimmedStdin))
         {
             try
             {
-                payload = JsonSerializer.Deserialize<HookPayload>(stdinContent);
+                payload = JsonSerializer.Deserialize<HookPayload>(trimmedStdin);
             }
             catch
             {
@@ -198,13 +199,13 @@ public static class HookHandler
         string title;
         string detail;
 
-        if (hasError)
+        if (hasError || IsErrorTermination(terminationReason))
         {
             state = PetState.Error;
             title = "Task failed";
-            detail = payload?.Error!;
+            detail = hasError ? payload!.Error! : "Execution error";
         }
-        else if (string.Equals(terminationReason, "model_stop", StringComparison.OrdinalIgnoreCase) && fullyIdle)
+        else if (IsNormalCompletion(terminationReason) && fullyIdle)
         {
             state = PetState.Done;
             title = "Task finished";
@@ -294,13 +295,25 @@ public static class HookHandler
         return DeriveToolTitle(toolCall.Name);
     }
 
+    private static bool IsNormalCompletion(string terminationReason) =>
+        string.Equals(terminationReason, "NO_TOOL_CALL", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(terminationReason, "EXECUTOR_TERMINATION_REASON_NO_TOOL_CALL", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(terminationReason, "model_stop", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsErrorTermination(string terminationReason) =>
+        string.Equals(terminationReason, "ERROR", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(terminationReason, "EXECUTOR_TERMINATION_REASON_ERROR", StringComparison.OrdinalIgnoreCase);
+
     private static string DeriveToolTitle(string toolName)
     {
         string name = toolName.ToLowerInvariant();
         if (name.Contains("run_command")) return "Run command";
-        if (name.Contains("write_to_file")) return "Create file";
-        if (name.Contains("replace_file_content")) return "Edit file";
-        if (name.Contains("view_file")) return "Read file";
+        if (name.Contains("write_to_file") || name == "write_file") return "Create file";
+        if (name.Contains("replace_file_content") || name == "edit_file") return "Edit file";
+        if (name.Contains("view_file") || name == "read_file") return "Read file";
+        if (name.Contains("grep_search")) return "Search code";
+        if (name.Contains("list_dir")) return "List directory";
+        if (name.Contains("find_by_name")) return "Find files";
         if (name.Contains("search_web")) return "Web search";
         if (name.Contains("read_url_content")) return "Read URL";
         if (name.Contains("schedule")) return "Schedule task";
@@ -331,6 +344,18 @@ public static class HookHandler
         if (name.Contains("view_file"))
         {
             return GetArgString(args, "AbsolutePath");
+        }
+        if (name is "read_file" or "edit_file" or "write_file")
+        {
+            return GetArgString(args, "Path");
+        }
+        if (name.Contains("grep_search"))
+        {
+            return GetArgString(args, "Query");
+        }
+        if (name.Contains("list_dir"))
+        {
+            return GetArgString(args, "DirectoryPath");
         }
         if (name.Contains("search_web"))
         {

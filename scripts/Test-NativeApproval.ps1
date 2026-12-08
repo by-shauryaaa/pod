@@ -18,21 +18,43 @@ if (-not (Test-Path $WorkspacePath)) {
 }
 $workspaceUri = ([System.Uri](Resolve-Path $WorkspacePath).Path).AbsoluteUri
 
-$taskLs = Get-CimInstance Win32_Process -Filter "Name = 'language_server.exe'" | Select-Object -First 1
-if (-not $taskLs -or $taskLs.CommandLine -notmatch '--csrf_token\s+(\S+)') { throw 'Antigravity local server unavailable' }
-$taskToken = $Matches[1].Trim('"')
+$taskLs = Get-CimInstance Win32_Process -Filter "Name = 'language_server.exe'" | Where-Object { $_.ExecutablePath -like '*\Antigravity*\resources\bin\language_server.exe' } | Select-Object -First 1
+if (-not $taskLs) { throw 'Antigravity local server unavailable' }
+$taskToken = $null
+$taskHubPorts = @()
+$daemonDir = Join-Path $env:USERPROFILE '.gemini\antigravity\daemon'
+if (Test-Path -LiteralPath $daemonDir) {
+    Get-ChildItem -LiteralPath $daemonDir -Filter 'hub_*.json' -File -ErrorAction SilentlyContinue | ForEach-Object {
+        try {
+            $h = Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json
+            if ($h -and [int]$h.pid -eq [int]$taskLs.ProcessId -and $h.csrfToken) {
+                $taskToken = [string]$h.csrfToken
+                if ($h.httpsPort -and [int]$h.httpsPort -gt 0) { $taskHubPorts += [int]$h.httpsPort }
+                if ($h.httpPort -and [int]$h.httpPort -gt 0) { $taskHubPorts += [int]$h.httpPort }
+            }
+        } catch {}
+    }
+}
+if (-not $taskToken -and $taskLs.CommandLine -match '--csrf_token\s+(\S+)') {
+    $taskToken = $Matches[1].Trim('"')
+}
+if (-not $taskToken) { throw 'Antigravity local server token unavailable' }
 $taskBase = $null
 
-foreach ($taskPort in (Get-NetTCPConnection -OwningProcess $taskLs.ProcessId -State Listen | Select-Object -ExpandProperty LocalPort -Unique)) {
-    try {
-        $taskCandidate = "https://127.0.0.1:$taskPort/exa.language_server_pb.LanguageServerService/"
-        $testOut = curl.exe -k -s -X POST ($taskCandidate+'GetAllCascadeTrajectories') -H "x-codeium-csrf-token: $taskToken" -H "Content-Type: application/json" -d '{}'
-        if ($testOut -and $testOut -match 'trajectorySummaries') {
-            $taskSummaries = $testOut | ConvertFrom-Json
-            $taskBase = $taskCandidate
-            break
-        }
-    } catch {}
+$candidatePorts = @($taskHubPorts + @(Get-NetTCPConnection -OwningProcess $taskLs.ProcessId -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -in '127.0.0.1','::1' -and $_.RemotePort -eq 0 -and [int]$_.State -in 0,2 } | Select-Object -ExpandProperty LocalPort -Unique) | Select-Object -Unique)
+foreach ($taskPort in $candidatePorts) {
+    foreach ($scheme in @('https', 'http')) {
+        try {
+            $taskCandidate = "${scheme}://127.0.0.1:$taskPort/exa.language_server_pb.LanguageServerService/"
+            $testOut = curl.exe -k -s -X POST ($taskCandidate+'GetAllCascadeTrajectories') -H "x-codeium-csrf-token: $taskToken" -H "Content-Type: application/json" -d '{}'
+            if ($testOut -and $testOut -match 'trajectorySummaries') {
+                $taskSummaries = $testOut | ConvertFrom-Json
+                $taskBase = $taskCandidate
+                break
+            }
+        } catch {}
+    }
+    if ($taskBase) { break }
 }
 if (-not $taskBase) { throw 'Antigravity local API unavailable' }
 

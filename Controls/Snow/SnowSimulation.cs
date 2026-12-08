@@ -10,13 +10,15 @@ public readonly record struct SnowSurface(double Left, double Top, double Width,
     public double CentreX => Left + Width / 2;
 }
 
-// Density: flakes per second per DIP of width. Falling: whether new flakes spawn this step.
-public readonly record struct SnowOptions(double Density, double SpeedFactor, bool WholeScreen, bool Settle, bool Falling);
+// Density: flakes per second per DIP of width. Falling: whether new flakes spawn this step. SettleGround: whether
+// snow collects on the taskbar. Ice: how far icicles may grow under the pod, 0 to 1, at up to IceRate DIPs a second.
+public readonly record struct SnowOptions(double Density, double SpeedFactor, bool WholeScreen, bool Settle, bool Falling,
+    bool SettleGround = true, double Ice = 0, double IceRate = SnowSimulation.IcicleGrowth);
 
 // Snow physics with no WPF (docs/snow-plan.md). The overlay is Width × Height DIPs; the bottom edge is the ground.
 // The pile on the pod is a height field with one column per DIP, kept in overlay coordinates so a shell that
 // grows or shrinks around its centre leaves the snow where it is; a shell that moves carries it along.
-public sealed class SnowSimulation
+public sealed partial class SnowSimulation
 {
     public struct Flake { public double X, BaseX, Y, Vy, Size, Phase, Amp, Freq, Drift; }
     public struct Grain { public double X, Y, Vx, Vy, Hang, G, Term, Size, Flutter, Phase, Freq, Off; public int Slide; }
@@ -26,7 +28,12 @@ public sealed class SnowSimulation
     public const double MaxPile = 12, GroundMax = 14;
     // How much snow one average flake adds to the pile (DIP² of height × width): more than it looks, so the pile builds in minutes.
     public const double FlakeVolume = 4.5;
-    private const double Friction = .3, GroundMelt = .035, Gravity = 900;
+    // The same for the taskbar drift, spread over GroundSpread cells each side. With the melt below, the drift settles
+    // at about 4 DIPs in Flurries and 11 in a Blizzard, and is gone some 5 minutes after the last flake.
+    public const double FlakeGroundVolume = 22;
+    private const int GroundSpread = 4;
+    private const double GroundMeltShare = .006, GroundMeltBase = .014;
+    private const double Friction = .3, Gravity = 900;
 
     private readonly Random _rng;
     public int Width { get; private set; }
@@ -38,6 +45,9 @@ public sealed class SnowSimulation
     public float[] Floor = Array.Empty<float>();
     private byte[] _steep = Array.Empty<byte>();
     public float[] Ground = Array.Empty<float>();
+    // How fast each cell melts compared with the average, so the drift thins into patches.
+    private float[] _groundMelt = Array.Empty<float>();
+    private bool _settleGround = true;
 
     // The columns currently held up by the shell, [A, B); null when nothing holds snow.
     public (int A, int B)? Support { get; private set; }
@@ -61,7 +71,11 @@ public sealed class SnowSimulation
         Width = width; Height = height;
         Pile = new float[width]; Floor = new float[width]; _steep = new byte[width];
         Ground = new float[(width + GroundCell - 1) / GroundCell];
+        _groundMelt = new float[Ground.Length];
+        for (int i = 0; i < _groundMelt.Length; i++)
+            _groundMelt[i] = (float)(1 + .2 * Math.Sin(i * .071 + 1.3) + .14 * Math.Sin(i * .183 + 4.1) + .07 * Math.Sin(i * .47));
         Flakes.Clear(); Grains.Clear(); Glints.Clear();
+        ClearIce();
         Support = null; _lastCentre = null; _hadSupport = false;
     }
 
@@ -69,6 +83,7 @@ public sealed class SnowSimulation
     {
         Array.Clear(Pile); Array.Clear(Ground);
         Flakes.Clear(); Grains.Clear(); Glints.Clear();
+        ClearIce();
         _buf[0] = _buf[1] = 0; Support = null; _lastCentre = null; _hadSupport = false;
     }
 
@@ -77,11 +92,42 @@ public sealed class SnowSimulation
     {
         get
         {
-            if (Flakes.Count > 0 || Grains.Count > 0) return false;
-            foreach (float h in Pile) if (h > 0) return false;
+            if (!IsStill || Shards.Count > 0) return false;
             foreach (float g in Ground) if (g > 0) return false;
             return true;
         }
+    }
+
+    // Nothing is moving: all that's left, if anything, is snow melting on the taskbar.
+    public bool IsStill
+    {
+        get
+        {
+            if (Flakes.Count > 0 || Grains.Count > 0 || Drops.Count > 0) return false;
+            foreach (var s in Shards) if (!s.Stuck) return false;
+            foreach (var i in Icicles) if (i.Len > 0) return false;
+            foreach (float h in Pile) if (h > 0) return false;
+            return true;
+        }
+    }
+
+    public double MaxGround { get { float m = 0; foreach (float g in Ground) m = Math.Max(m, g); return m; } }
+
+    // Melts what's on the taskbar while nothing else moves, so the overlay needn't draw every frame.
+    public void Melt(double seconds, bool settleGround)
+    {
+        SetSettleGround(settleGround);
+        for (seconds = Math.Min(seconds, 900); seconds > 0; seconds -= .25)
+        {
+            StepGround(Math.Min(.25, seconds));
+            MeltShards(Math.Min(.25, seconds));
+        }
+    }
+
+    private void SetSettleGround(bool on)
+    {
+        if (!on && _settleGround) Array.Clear(Ground);
+        _settleGround = on;
     }
 
     public double PileVolume { get { double s = 0; foreach (float h in Pile) s += h; return s; } }
@@ -94,6 +140,7 @@ public sealed class SnowSimulation
         dt = Math.Min(dt, .05);
         _time += dt;
 
+        SetSettleGround(o.SettleGround);
         ComputeSupport(surface, o.Settle);
         ReleaseUnsupported();
 
@@ -101,6 +148,7 @@ public sealed class SnowSimulation
         StepFlakes(dt);
         if (Support != null) { Relax(dt); Shed(dt); }
         StepGrains(dt);
+        StepIce(dt, surface, o.Ice, o.IceRate);
         StepGround(dt);
         StepGlints(dt);
     }
@@ -222,11 +270,33 @@ public sealed class SnowSimulation
         for (int x = c - r; x <= c + r; x++) if (x >= a && x < b) Pile[x] += (float)(v * (r + 1 - Math.Abs(x - c)) / tot);
     }
 
-    private void DepositGround(double x, double v)
+    // Adds `volume` (DIP² of height × width) to the drift, spread over `r` cells each side. Deep snow packs down.
+    private void DepositGround(double x, double volume, int r)
     {
-        int i = Math.Clamp((int)Math.Floor(x / GroundCell), 0, Ground.Length - 1);
-        Ground[i] = (float)Math.Min(GroundMax, Ground[i] + v);
+        if (!_settleGround) return;
+        int c = Math.Clamp((int)Math.Floor(x / GroundCell), 0, Ground.Length - 1);
+        double v = volume / GroundCell / ((r + 1) * (r + 1));
+        for (int i = Math.Max(0, c - r); i <= Math.Min(Ground.Length - 1, c + r); i++)
+            Ground[i] = (float)Math.Min(GroundMax, Ground[i] + v * (r + 1 - Math.Abs(i - c)) * (1 - Ground[i] / GroundMax));
     }
+
+    // The drift's height at x; 0 before the overlay has a size.
+    public double GroundHeight(double x) => Ground.Length == 0 ? 0 : GroundAt(x);
+
+    // A rolling snowball takes the snow under it. Returns whether there was any.
+    public bool ScoopGround(double x, double radius)
+    {
+        bool any = false;
+        for (int i = Math.Max(0, (int)((x - radius) / GroundCell)); i <= Math.Min(Ground.Length - 1, (int)((x + radius) / GroundCell)); i++)
+        {
+            if (Ground[i] < .3) continue;
+            Ground[i] *= .55f;
+            any = true;
+        }
+        return any;
+    }
+
+    public void AddGround(double x, double volume) { if (Ground.Length > 0) DepositGround(x, volume, 2); }
 
     private double GroundAt(double x) => Ground[Math.Clamp((int)Math.Floor(x / GroundCell), 0, Ground.Length - 1)];
 
@@ -267,9 +337,15 @@ public sealed class SnowSimulation
             {
                 double surf = Floor[c] - Pile[c];
                 // Only flakes coming from above land; ones that drift in lower pass behind the pod.
-                if (f.Y < Floor[c] + 3 && f.Y + f.Size * .4 >= surf) { Deposit(c, FlakeVolume * f.Size / 2.5); continue; }
+                if (f.Y < Floor[c] + 3 && f.Y + f.Size * .4 >= surf) 
+                {
+                    Deposit(c, FlakeVolume * f.Size / 2.5);
+                    // The drift gets its share too, or the pod would shelter a bare patch for its icicles to land on.
+                    DepositGround(f.X, FlakeGroundVolume * f.Size / 2.5, GroundSpread);
+                    continue;
+                }
             }
-            if (f.Y >= Height - GroundAt(f.X)) { DepositGround(f.X, .1 * f.Size); continue; }
+            if (f.Y >= Height - GroundAt(f.X)) { DepositGround(f.X, FlakeGroundVolume * f.Size / 2.5, GroundSpread); continue; }
             if (f.X < -20 || f.X > Width + 20) continue;
             Flakes[k++] = f;
         }
@@ -399,7 +475,7 @@ public sealed class SnowSimulation
             p.Vx *= Math.Max(0, 1 - 1.4 * dt);
             p.X += p.Vx * dt + Math.Cos(p.Phase + _time * p.Freq) * p.Flutter * dt * (p.Vy / p.Term);
             p.Y += p.Vy * dt;
-            if (p.Y >= Height - GroundAt(p.X)) { DepositGround(p.X, .12 * p.Size); continue; }
+            if (p.Y >= Height - GroundAt(p.X)) { DepositGround(p.X, .5 * p.Size, 1); continue; }
             if (p.X < -20 || p.X > Width + 20) continue;
             Grains[k++] = p;
         }
@@ -418,8 +494,8 @@ public sealed class SnowSimulation
                 float m = (float)((ad - .9) * .3);
                 if (d > 0) { g[i] -= m; g[i + 1] += m; } else { g[i + 1] -= m; g[i] += m; }
             }
-        float melt = (float)(GroundMelt * dt);
-        for (int i = 0; i < g.Length; i++) if (g[i] > 0) g[i] = Math.Max(0, g[i] - melt);
+        for (int i = 0; i < g.Length; i++)
+            if (g[i] > 0) g[i] = (float)Math.Max(0, g[i] - (GroundMeltShare * g[i] + GroundMeltBase) * _groundMelt[i] * dt);
     }
 
     private void StepGlints(double dt)

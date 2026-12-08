@@ -73,13 +73,36 @@ public sealed class NativeApi : IDisposable
         // Process metadata stays in memory. Do not log the command line or token.
         const string script = """
         $ErrorActionPreference='Stop'
+        $daemonDir = Join-Path $env:USERPROFILE '.gemini\antigravity\daemon'
+        $hubs = @{}
+        if (Test-Path -LiteralPath $daemonDir) {
+            Get-ChildItem -LiteralPath $daemonDir -Filter 'hub_*.json' -File -ErrorAction SilentlyContinue | ForEach-Object {
+                try {
+                    $h = Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json
+                    if ($h -and $h.pid -and $h.csrfToken) {
+                        $hubs[[int]$h.pid] = $h
+                    }
+                } catch {}
+            }
+        }
         $items=@(Get-CimInstance Win32_Process -Filter "Name = 'language_server.exe'" | ForEach-Object {
             $p=$_
-            if ($p.ExecutablePath -notlike '*\Antigravity\resources\bin\language_server.exe') { return }
-            if ($p.CommandLine -notmatch '--csrf_token\s+(\S+)') { return }
-            $token=$Matches[1].Trim('"')
+            if ($p.ExecutablePath -notlike '*\Antigravity\resources\bin\language_server.exe' -and
+                $p.ExecutablePath -notlike '*\Antigravity IDE\resources\bin\language_server.exe') { return }
+            $token = $null
+            $hubPorts = @()
+            if ($hubs.ContainsKey([int]$p.ProcessId)) {
+                $h = $hubs[[int]$p.ProcessId]
+                $token = [string]$h.csrfToken
+                if ($h.httpsPort -and [int]$h.httpsPort -gt 0) { $hubPorts += [int]$h.httpsPort }
+                if ($h.httpPort -and [int]$h.httpPort -gt 0) { $hubPorts += [int]$h.httpPort }
+            } elseif ($p.CommandLine -match '--csrf_token\s+(\S+)') {
+                $token = $Matches[1].Trim('"')
+            }
+            if (-not $token) { return }
             # Loopback listeners. Some Windows builds (26300) report a listener's state as 0 instead of Listen (2).
-            $ports=@(Get-NetTCPConnection -OwningProcess $p.ProcessId -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -in '127.0.0.1','::1' -and $_.RemotePort -eq 0 -and [int]$_.State -in 0,2 } | Select-Object -ExpandProperty LocalPort -Unique)
+            $tcpPorts=@(Get-NetTCPConnection -OwningProcess $p.ProcessId -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -in '127.0.0.1','::1' -and $_.RemotePort -eq 0 -and [int]$_.State -in 0,2 } | Select-Object -ExpandProperty LocalPort -Unique)
+            $ports = @($hubPorts + $tcpPorts | Select-Object -Unique)
             $file=Get-Item -LiteralPath $p.ExecutablePath
             [pscustomobject]@{ProcessId=[int]$p.ProcessId; WindowProcessId=[int]$p.ParentProcessId; Token=$token; BinaryId=($file.Length.ToString()+':'+$file.LastWriteTimeUtc.Ticks.ToString()); Ports=$ports}
         })
@@ -105,6 +128,7 @@ public sealed class NativeApi : IDisposable
             string output = await outputTask;
             _ = await errorTask;
             if (process.ExitCode != 0) throw new IOException("Antigravity process discovery failed.");
+            if (string.IsNullOrWhiteSpace(output)) return [];
             return JsonSerializer.Deserialize<NativeEndpoint[]>(output) ?? [];
         }
         finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
