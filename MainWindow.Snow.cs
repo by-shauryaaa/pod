@@ -22,6 +22,7 @@ public partial class MainWindow
 {
     private readonly SnowSimulation _snow = new();
     private readonly DispatcherTimer _snowWatch = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly DispatcherTimer _snowFrame = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(1000.0 / 24.0) };
     private readonly Stopwatch _snowClock = new();
     private SnowOverlayWindow? _snowWindow;
     private bool _snowRendering, _snowDisposed;
@@ -37,12 +38,14 @@ public partial class MainWindow
 
     public SnowSimulation Snow => _snow;
     public bool IsSnowRendering => _snowRendering;
+    internal SnowOverlayWindow? SnowOverlay => _snowWindow;
     public FrostModel Frost => _frost;
     public FrostLayer FrostLayer => _frostLayer;
 
     private void InitializeSnow()
     {
         _snowWatch.Tick += (_, _) => SnowWatchTick();
+        _snowFrame.Tick += OnSnowFrame;
         SettingsService.Instance.PropertyChanged += SnowSettingsChanged;
         Closed += (_, _) => DisposeSnow();
         Panel.SetZIndex(_frostLayer, 1);
@@ -104,7 +107,7 @@ public partial class MainWindow
         _snowWindow.Place(_workArea);
         _snow.Resize((int)Math.Round(_workArea.Width), (int)Math.Round(_workArea.Height));
         _snow.Melt(dt, SettingsService.Instance.Snow.SettleOnTaskbar);
-        _snowWindow.Layer.InvalidateVisual();
+        _snowWindow.InvalidateVisual();
         _snowWindow.PlaceBelow(new WindowInteropHelper(this).Handle);
         if (_snow.IsIdle) StopSnow(clear: false);
     }
@@ -115,7 +118,7 @@ public partial class MainWindow
         ShowSnowWindow();
         _snowRendering = true;
         _snowClock.Restart();
-        CompositionTarget.Rendering += OnSnowFrame;
+        _snowFrame.Start();
     }
 
     private void ShowSnowWindow()
@@ -123,7 +126,7 @@ public partial class MainWindow
         if (_snowWindow == null)
         {
             _snowWindow = new SnowOverlayWindow();
-            _snowWindow.Layer.Simulation = _snow;
+            _snowWindow.Simulation = _snow;
             _snowWindow.Closed += (_, _) => { _snowWindow = null; StopSnowFrames(); };
         }
         _snowWindow.Place(_workArea);
@@ -138,7 +141,7 @@ public partial class MainWindow
     {
         if (!_snowRendering) return;
         _snowRendering = false;
-        CompositionTarget.Rendering -= OnSnowFrame;
+        _snowFrame.Stop();
     }
 
     private void StopSnow(bool clear)
@@ -147,7 +150,7 @@ public partial class MainWindow
         if (clear) _snow.Clear();
         if (_snowWindow is { IsVisible: true })
         {
-            _snowWindow.Layer.InvalidateVisual();
+            _snowWindow.InvalidateVisual();
             _snowWindow.Hide();
         }
     }
@@ -168,8 +171,16 @@ public partial class MainWindow
         TickFrost();
         var options = new SnowOptions(s.Density, s.SpeedFactor, s.Coverage == SnowCoverage.WholeScreen, s.SettleOnPod, falling,
             s.SettleOnTaskbar, s.FrostPod ? _frost.Ice : 0, SnowPreviewing ? 1 : SnowSimulation.IcicleGrowth);
-        _snow.Step(dt, IsPodActiveForSnow ? ShellSurface(area) : null, options);
-        _snowWindow.Layer.InvalidateVisual();
+        var surface = IsPodActiveForSnow ? ShellSurface(area) : null;
+        // SnowSimulation.Step clamps each step to 0.05 s; substep so 24 fps jitter never loses time.
+        double remaining = Math.Min(dt, 0.25);
+        while (remaining > 0)
+        {
+            double stepDt = Math.Min(remaining, 0.05);
+            _snow.Step(stepDt, surface, options);
+            remaining -= stepDt;
+        }
+        _snowWindow.InvalidateVisual();
 
         // Other topmost windows can come between; put the snow back under the pod now and then.
         _snowZClock += dt;
@@ -246,6 +257,7 @@ public partial class MainWindow
         if (_snowDisposed) return;
         _snowDisposed = true;
         _snowWatch.Stop();
+        _snowFrame.Stop();
         SettingsService.Instance.PropertyChanged -= SnowSettingsChanged;
         StopSnowFrames();
         _snowWindow?.Close();

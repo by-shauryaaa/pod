@@ -51,15 +51,15 @@ static partial class Program
                         Check(window.IsSnowRendering, "snow renders while the pod is active");
                         Check(window.Snow.Flakes.Count > 50, $"flakes are falling ({window.Snow.Flakes.Count})");
                         Check(window.Snow.PileVolume > 100, $"snow piled up on the pod (volume {window.Snow.PileVolume:0})");
-                        var overlay = Application.Current.Windows.OfType<AgyPet.Views.SnowOverlayWindow>().Single();
-                        Check(overlay.IsVisible, "the overlay is showing");
+                        var overlay = window.SnowOverlay!;
+                        Check(overlay != null && overlay.IsVisible, "the overlay is showing");
                         // Click-through: the point under the overlay belongs to whatever is beneath, never the overlay.
-                        Check(overlay.IsClickThrough, "the overlay keeps WS_EX_LAYERED | WS_EX_TRANSPARENT");
+                        Check(overlay!.IsClickThrough, "the overlay keeps WS_EX_LAYERED | WS_EX_TRANSPARENT");
                         var hit = WindowFromPoint(new POINT { X = 200, Y = 500 });
                         Check(GetAncestor(hit, 2) != overlay.Handle && hit != overlay.Handle, "the overlay doesn't take the pointer");
                         Check(window.Frost.Level > .95 && window.FrostLayer.IsVisible, $"the pod frosted over ({window.Frost.Level:0.00})");
                         Check(window.Snow.Icicles.Count(i => i.Len > 2) >= 3, "icicles grew under it");
-                        if (args.Contains("--shots")) { SaveVisual(window, "pod-live.png"); SaveVisual(overlay, "overlay-live.png"); }
+                        if (args.Contains("--shots")) SaveVisual(window, "pod-live.png");
                         Console.WriteLine($"Snow live: frost {window.Frost.Level:0.00}, {window.Snow.Icicles.Count(i => i.Len > 2)} icicles, drift {window.Snow.MaxGround:0.0}, {window.Snow.Flakes.Count} flakes, pile {window.Snow.PileVolume:0}, max {window.Snow.MaxPileHeight:0.0} of {window.Snow.Cap:0}.");
                         probe.Set(AgyPet.Modules.CardVisibility.Expanded);
                         phase = 10; clock.Restart(); break;
