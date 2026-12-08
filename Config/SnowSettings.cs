@@ -27,6 +27,8 @@ public class SnowSettings
     public bool SettleOnTaskbar { get; set; } = true;
     // Frost creeps over the pod the longer it's up, then icicles grow under it.
     public bool FrostPod { get; set; } = true;
+    // Pause new snow and fade out while on battery or Energy Saver.
+    public bool OnBattery { get; set; } = false;
 
     public double Density => IntensityDensity[Math.Clamp(Intensity, 0, IntensityDensity.Length - 1)];
     public double SpeedFactor => SpeedFactors[Math.Clamp(Speed, 0, SpeedFactors.Length - 1)];

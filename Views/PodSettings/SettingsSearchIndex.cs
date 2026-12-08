@@ -73,6 +73,7 @@ public static class SettingsSearchIndex
         ("festive", "snow", "Snow settles on the pod"),
         ("festive", "snow", "Snow settles on the taskbar"),
         ("festive", "snow", "Frost and icicles"),
+        ("festive", "snow", "Snow on battery"),
         ("festive", "ultra", "Ultra Festive"),
         ("festive", "ultra", "Christmas lights"),
         ("festive", "ultra", "Snowman"),

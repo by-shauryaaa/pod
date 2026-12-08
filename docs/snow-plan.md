@@ -28,6 +28,7 @@ A festive effect: while the pod is active, snow falls, piles up on top of the po
 | Settle on the pod | on / off | on |
 | Settle on the taskbar | on / off | on |
 | Frost and icicles | on / off | on |
+| Snow on battery | on / off | off |
 
 Stored as `Snow` (`SnowSettings`) in config.json.
 
@@ -38,7 +39,7 @@ Stored as `Snow` (`SnowSettings`) in config.json.
 - `Controls/Snow/SnowLayer.cs` — a `FrameworkElement` that draws the simulation in `OnRender`: the taskbar drift and pile as one polygon each, flakes and grains as ellipses with frozen brushes.
 - `Controls/Snow/SnowSimulation.Ice.cs` — icicles, drips and snapped icicles.
 - `Controls/Snow/FrostModel.cs` — how frosty the pod is. `FrostField.cs` — the crystal pattern, drawn once into arrays with the level each pixel appears at. `FrostLayer.cs` — paints it over the pod's cards, in the pod's own window, with the wiped parts left out.
-- `Views/SnowOverlayWindow.cs` — a borderless, topmost, click-through window over the pod display's work area: `AllowsTransparency` (so WPF keeps `WS_EX_LAYERED`) plus `WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`. Windows only lets the pointer through a window that is both layered and transparent. A DWM-glass window without `AllowsTransparency` would avoid the per-frame readback, but WPF strips `WS_EX_LAYERED` from it, so it swallowed every click. Measured cost: about 3% of an 8-core CPU at Blizzard, whole screen. It's kept directly below the pod in z-order, so flakes pass behind the pod.
+- `Views/SnowOverlayWindow.cs` — a borderless, topmost, click-through DirectComposition + Direct2D window over the pod display's work area (`WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`). `WS_EX_NOREDIRECTIONBITMAP` keeps frames on the GPU (no CPU readback), while `WS_EX_LAYERED | WS_EX_TRANSPARENT` lets Windows pass clicks through to normal and elevated windows beneath. Replaced the earlier WPF `AllowsTransparency` window, which cost 63% of one ARM64 core (127% under x64 emulation) on Snapdragon X Plus vs. ~4% of one core at ~20–24 fps with DirectComposition. Kept directly below the pod in z-order.
 - `MainWindow.Snow.cs` — decides whether snow is on, feeds the shell rectangle to the simulation every frame, creates the overlay on demand, and closes it once snow is off and everything has landed and melted. When snow is on but the pod isn't active, a 250 ms timer watches for it to become active, so the overlay costs nothing while idle.
 
 Budget: up to ~500 flakes at Steady across a 1920-wide screen, with a hard cap of 3000 flakes and 6000 loose grains.

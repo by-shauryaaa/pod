@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace AgyPet.Native;
 
-public sealed record BatteryReading(bool HasBattery, int Percent, bool Charging, bool OnAc, TimeSpan? Remaining, TimeSpan? ToFull);
+public sealed record BatteryReading(bool HasBattery, int Percent, bool Charging, bool OnAc, TimeSpan? Remaining, TimeSpan? ToFull, bool EnergySaver = false);
 
 public static class BatteryStatus
 {
@@ -27,6 +27,9 @@ public static class BatteryStatus
 
     public static bool HasBattery => Read().HasBattery;
 
+    public static bool ShouldThrottlePower(BatteryReading reading) =>
+        reading.EnergySaver || (reading.HasBattery && !reading.OnAc);
+
     public static BatteryReading DefaultRead()
     {
         if (!GetSystemPowerStatus(out var status))
@@ -38,6 +41,7 @@ public static class BatteryStatus
 
         bool onAc = status.ACLineStatus == 1;
         bool charging = (status.BatteryFlag & 8) != 0;
+        bool energySaver = status.SystemStatusFlag == 1;
         int percent = status.BatteryLifePercent == 255 ? -1 : status.BatteryLifePercent;
 
         TimeSpan? remaining = null;
@@ -70,6 +74,6 @@ public static class BatteryStatus
             }
         }
 
-        return new BatteryReading(true, percent, charging, onAc, remaining, toFull);
+        return new BatteryReading(true, percent, charging, onAc, remaining, toFull, energySaver);
     }
 }

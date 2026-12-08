@@ -47,6 +47,21 @@ static class SnowTests
         Check(!new SnowSettings { Schedule = SnowSchedule.Off }.IsOnAt(new DateTime(2026, 12, 25)), "Off never snows");
         Check(new SnowSettings { Intensity = 4 }.Density > new SnowSettings { Intensity = 0 }.Density, "Blizzard is denser than Flurries");
         Check(new SnowSettings { Speed = 4 }.SpeedFactor > new SnowSettings { Speed = 0 }.SpeedFactor, "Fast is faster than Floaty");
+        Check(!s.OnBattery, "Snow on battery defaults to off");
+
+        Check(AgyPet.Native.BatteryStatus.ShouldThrottlePower(new AgyPet.Native.BatteryReading(true, 80, false, false, null, null)), "Unplugged battery throttles");
+        Check(!AgyPet.Native.BatteryStatus.ShouldThrottlePower(new AgyPet.Native.BatteryReading(true, 80, true, true, null, null)), "AC without Energy Saver does not throttle");
+        Check(AgyPet.Native.BatteryStatus.ShouldThrottlePower(new AgyPet.Native.BatteryReading(true, 80, true, true, null, null, EnergySaver: true)), "Energy Saver throttles even on AC");
+        Check(!AgyPet.Native.BatteryStatus.ShouldThrottlePower(new AgyPet.Native.BatteryReading(false, 0, false, false, null, null)), "Desktop without battery does not throttle");
+
+        // Floaty (0.45x speed) scales spawn rate gently so slower snow isn't 2x denser.
+        var floatySim = new SnowSimulation(99);
+        floatySim.Resize(1280, 752);
+        Run(floatySim, 70, null, Falling(new SnowSettings { Intensity = 0 }.Density) with { SpeedFactor = new SnowSettings { Speed = 0 }.SpeedFactor });
+        var normalSim = new SnowSimulation(99);
+        normalSim.Resize(1280, 752);
+        Run(normalSim, 70, null, Falling(new SnowSettings { Intensity = 0 }.Density) with { SpeedFactor = 1.0 });
+        Check(floatySim.Flakes.Count < normalSim.Flakes.Count * 1.6, $"Floaty stays reasonably sparse ({floatySim.Flakes.Count} vs {normalSim.Flakes.Count} at Normal)");
         var json = System.Text.Json.JsonSerializer.Serialize(new AppConfigData());
         Check(json.Contains("\"Snow\"") && json.Contains("\"Schedule\":\"December\""), "saved as Snow with readable enums");
         var back = System.Text.Json.JsonSerializer.Deserialize<AppConfigData>("{}")!;

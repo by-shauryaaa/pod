@@ -220,7 +220,7 @@ A `FrameworkElement` that draws the gradient. Requirements:
 2. **Live drawing uses the backing-store pattern.** Hold one `DrawingGroup _drawing`. `OnRender(dc)` only does `dc.DrawDrawing(_drawing)`. Each frame, re-record `_drawing` with `using var ctx = _drawing.Open()` and call `Draw`. This updates the picture **without** invalidating layout or calling `OnRender` again, which is cheaper than `InvalidateVisual()` per frame.
 3. **Brushes on the live path:** six long-lived objects created once: one `SolidColorBrush` for the base and five `RadialGradientBrush`es with 3 `GradientStop`s each, coloured from `SlotColours`. During a blend, update the base brush colour and the stops' alpha **in place**. While only drifting, no brush is touched. Don't freeze these, and don't allocate brushes per frame.
 4. **Rounded clip:** in `OnRenderSizeChanged`, set `Clip = new RectangleGeometry(new Rect(RenderSize), r, r)` with `r = Math.Min(PodVisualSpec.CardCornerRadius, RenderSize.Height / 2)`, then re-record one frame immediately. During the host's morph this runs every frame; that's expected and cheap.
-5. **Clock:** a `DispatcherTimer` with `DispatcherPriority.Render` and `Interval = 1000 / FrameRate` ms, where `public const int FrameRate = 30`. Use a `Stopwatch` for `dt`. Never subscribe to `CompositionTarget.Rendering`: it fires at the monitor's refresh rate (60–240 Hz) and would defeat the cap.
+5. **Clock:** a `DispatcherTimer` with `DispatcherPriority.Render` and `Interval = 1000 / FrameRate` ms, where `public const int FrameRate = 15` (and `10` fps on battery / Energy Saver). Use a `Stopwatch` for `dt`. Never subscribe to `CompositionTarget.Rendering`: it fires at the monitor's refresh rate (60–240 Hz) and would defeat the cap.
 6. **Public API** (keep it this small):
    - `void SetPalette(MeshPalette palette, bool animate)`: starts a blend (§4.1), or jumps when `animate` is false. Sets the target speed from `palette.Moves && MotionEnabled`. Starts the timer if needed.
    - `bool MotionEnabled { get; set; }`: from `CardPresentation.MeshMotion`, AND-ed with `SystemParameters.ClientAreaAnimation`. Turning it off eases the speed to 0.
@@ -292,7 +292,7 @@ A `FrameworkElement` that draws the gradient. Requirements:
 | Launcher drawer | none | one frozen brush built per refresh or resize |
 
 Rules that keep it there:
-- **30 fps cap** (`FrameRate = 30`). The drift is slow (≥ 7 s periods), so 30 fps looks identical to 60 and halves the copies.
+- **15 fps cap on AC / 10 fps on battery** (`FrameRate = 15`, `BatteryFrameRate = 10`). The drift is slow (≥ 7 s periods), so 15 fps looks identical while halving layered-window copies compared to 30 fps.
 - **No `BlurEffect` / `DropShadowEffect`** on or under the gradient. Effects re-render through an offscreen pass every frame and are what make this look expensive in WPF.
 - **No per-frame allocations** in the tick: no new brushes, geometries (except the clip on resize) or closures. Check this with the probe in §8.3.
 - The surface **never keeps `MainWindow.OnRendering` alive** (§2.1).

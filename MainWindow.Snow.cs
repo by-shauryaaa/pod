@@ -25,9 +25,10 @@ public partial class MainWindow
     private readonly DispatcherTimer _snowFrame = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(1000.0 / 24.0) };
     private readonly Stopwatch _snowClock = new();
     private SnowOverlayWindow? _snowWindow;
-    private bool _snowRendering, _snowDisposed;
+    private bool _snowRendering, _snowDisposed, _snowFadingOut;
     private DateTime _snowPreviewUntil = DateTime.MinValue;
     private double _snowZClock;
+    private double _snowFadeOpacity = 1.0;
 
     private readonly FrostModel _frost = new();
     private readonly FrostLayer _frostLayer = new();
@@ -73,6 +74,11 @@ public partial class MainWindow
     // Never over a full-screen app or game, or on the lock screen.
     private bool SnowBlocked => _aodFullscreen || UserActivity.Instance.IsLocked;
 
+    private bool SnowBatteryBlocked =>
+        !SnowPreviewing
+        && !SettingsService.Instance.Snow.OnBattery
+        && AgyPet.Native.BatteryStatus.ShouldThrottlePower(AgyPet.Native.BatteryStatus.Read());
+
     // The pod is active: showing at least one normal card in its shell, not the drawer or the always-on display.
     public bool IsPodActiveForSnow =>
         IsVisible && !IsPodHidden()
@@ -80,7 +86,7 @@ public partial class MainWindow
         && ShellBorder.Width > PodVisualSpec.ShellWidthCollapsedIdle + .5
         && !_launcher.IsOpen && !_aodOverCards && _aodProgress <= .001;
 
-    private bool SnowFalling => SnowEnabled && !SnowBlocked && (IsPodActiveForSnow || SnowPreviewing);
+    private bool SnowFalling => SnowEnabled && !SnowBlocked && !SnowBatteryBlocked && (IsPodActiveForSnow || SnowPreviewing);
 
     private void SnowWatchTick()
     {
@@ -89,6 +95,26 @@ public partial class MainWindow
         // Out of season the date only needs checking now and then.
         _snowWatch.Interval = enabled ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(30);
         if (!enabled || SnowBlocked) { StopSnow(clear: true); TickFrost(); return; }
+        if (SnowBatteryBlocked)
+        {
+            if (_snowWindow is { IsVisible: true } && !_snow.IsIdle)
+            {
+                _snowFadingOut = true;
+                StartSnowRendering();
+            }
+            else
+            {
+                StopSnow(clear: true);
+                TickFrost();
+            }
+            return;
+        }
+        if (_snowFadingOut)
+        {
+            _snowFadingOut = false;
+            _snowFadeOpacity = 1.0;
+            if (_snowWindow != null) _snowWindow.Opacity = 1.0;
+        }
         if (SnowFalling || !_snow.IsStill) StartSnowRendering();
         else if (!_snowRendering)
         {
@@ -147,6 +173,9 @@ public partial class MainWindow
     private void StopSnow(bool clear)
     {
         StopSnowFrames();
+        _snowFadingOut = false;
+        _snowFadeOpacity = 1.0;
+        if (_snowWindow != null) _snowWindow.Opacity = 1.0;
         if (clear) _snow.Clear();
         if (_snowWindow is { IsVisible: true })
         {
@@ -161,6 +190,15 @@ public partial class MainWindow
         _snowClock.Restart();
         if (_snowWindow == null || _snowDisposed) { StopSnowFrames(); return; }
         if (!SnowEnabled || SnowBlocked) { StopSnow(clear: true); return; }
+        if (SnowBatteryBlocked) _snowFadingOut = true;
+        if (_snowFadingOut)
+        {
+            _snowFadeOpacity = Math.Max(0, _snowFadeOpacity - Math.Min(dt, 0.25) / 0.5);
+            _snowWindow.Opacity = _snowFadeOpacity;
+            _snowWindow.InvalidateVisual();
+            if (_snowFadeOpacity <= 0) StopSnow(clear: true);
+            return;
+        }
 
         var area = _workArea;
         _snowWindow.Place(area);

@@ -310,7 +310,9 @@ public sealed partial class SnowSimulation
             x0 = Math.Max(0, s.Left - 50); x1 = Math.Min(Width, s.Right + 50);
         }
         if (x1 <= x0) return;
-        _spawnAcc += o.Density * (x1 - x0) * dt;
+        // Scale spawn rate gently with speed so Floaty (0.45x) doesn't double on-screen flake count.
+        double speedScale = Math.Sqrt(Math.Max(0.1, o.SpeedFactor));
+        _spawnAcc += o.Density * speedScale * (x1 - x0) * dt;
         while (_spawnAcc >= 1)
         {
             _spawnAcc--;
