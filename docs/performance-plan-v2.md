@@ -107,8 +107,8 @@ Record results in §7.
 1. **Delete or gate `TryGetTitleFromSqlite`** (`NativeApprovalMonitor.cs:168-171, :506-539`): since it unconditionally returns `""`, remove the 3.36 MB temp copy + `ReadAllBytes` call immediately (if title fallback is ever wanted later, query SQLite directly with `ReadOnly` mode and cache by `cascadeId` — never `File.Copy` every 750 ms).
 2. **In-process discovery (`NativeApi.DiscoverAsync`):**
    - **Enumerate running `language_server.exe` processes FIRST** via Win32 Toolhelp (`CreateToolhelp32Snapshot` / `Process32FirstW` / `Process32NextW`) to get `ProcessId` and `ParentProcessId` (`WindowProcessId`), verifying the two Antigravity executable paths via `QueryFullProcessImageNameW` and computing `BinaryId` (`length:UTC ticks`).
-   - **Never trust `hub_*.json` standalone:** 13 of 14 `hub_*.json` files in `~/.gemini/antigravity/daemon/` are stale and PIDs can be recycled. Only read `hub_<pid>.json` for a PID already verified as a live Antigravity `language_server.exe`, and cross-check its ports against `GetExtendedTcpTable` (IPv4 + IPv6, accepting state `0` and `2` with remote port `0` for build 26300) or keep `GetExtendedTcpTable` as the authoritative port source for that PID.
-   - Only read command line via `NtQueryInformationProcess(ProcessCommandLineInformation)` when `hub_<pid>.json` is missing/lacks a token (if unavailable, skip rather than falling back to PowerShell).
+   - **Never trust `hub_*.json` standalone:** files in `~/.gemini/antigravity/daemon/` are named by HTTP port (`hub_<port>.json`, not PID), 13 of 14 are stale, and PIDs can be recycled. Scan `hub_*.json`, match on the JSON's `"pid"` field only against a PID already verified as a live Antigravity `language_server.exe`, and cross-check its ports against `GetExtendedTcpTable` (IPv4 + IPv6, accepting state `0` and `2` with remote port `0` for build 26300) or keep `GetExtendedTcpTable` as the authoritative port source for that PID.
+   - Only read command line via `NtQueryInformationProcess(ProcessCommandLineInformation)` when no live `hub_*.json` entry matches that PID (if unavailable, skip rather than falling back to PowerShell).
 3. **Fix the 3 monitor bugs in `NativeApprovalMonitor.cs`:**
    - Skip discovery when `EnableAntigravity` is false (`:122` check before `:84`).
    - Back off discovery failures (`3 s → 6 s → 12 s → 20 s`) instead of resetting `discoverAt` to `DateTime.MinValue` (`:109`). Keep healthy servers if discovery fails; clear approvals only when a server itself fails.
@@ -195,4 +195,4 @@ Stick with **C#** (neither Rust nor MSVC `link.exe` is installed on this PC, and
 
 | Step | Date | Scenario | Before | After |
 |---|---|---|---|---|
-| | | | | |
+| 0 | 2026-12-08 | `baseline-x64-live` (20.3 s, AC, Snow on) | `50.0%` of 1 core (`6.25%` total), WS `165.9 MB`, Priv `918 MB`, `1` PS child (`1.77 s`), `2` hook spawns (`0.56 s`) | — |
