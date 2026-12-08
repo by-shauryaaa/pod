@@ -82,13 +82,16 @@ static partial class Program
         FestiveTests.Run();
         EdgeLightTests.Run();
         AgyPet.Tests.PodSettingsTests.Run();
+        AgyPet.Tests.NativeDiscoveryTests.RunAsync(Check).GetAwaiter().GetResult();
     }
 
     // Read-only check that agPod can find and call the running Antigravity's local API. Uses a temporary config.
     static async Task RunNativeProbe()
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         var endpoints = await NativeApi.DiscoverAsync(CancellationToken.None);
-        Console.WriteLine($"Language servers found: {endpoints.Length}");
+        sw.Stop();
+        Console.WriteLine($"Language servers found: {endpoints.Length} in {sw.ElapsedMilliseconds} ms");
         Check(endpoints.Length > 0, "Antigravity's language server is discovered");
         foreach (var endpoint in endpoints)
         {

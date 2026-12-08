@@ -13,20 +13,43 @@ namespace AgyPet.Native;
 
 public sealed class NativeApprovalMonitor : IDisposable
 {
+    private static readonly int[] DiscoveryBackoffSeconds = [3, 6, 12, 20];
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly Dictionary<string, NativeApi> _servers = new();
+    private readonly Dictionary<string, INativeServer> _servers = new();
     private readonly Dictionary<string, (string stamp, IReadOnlyList<NativeApproval> pending)> _cache = new();
     private readonly HashSet<string> _failedResponses = new();
+    private readonly Func<bool> _isAntigravityEnabled;
+    private readonly Func<CancellationToken, Task<NativeEndpoint[]>> _discoverAsync;
+    private readonly Func<NativeEndpoint, INativeServer> _createServer;
+    private readonly Func<DateTime> _utcNow;
     private Task? _loop;
     public event Action<IReadOnlyList<NativeApproval>>? Updated;
     public event Action<string>? Diagnostic;
+
+    public NativeApprovalMonitor() : this(null, null, null, null) { }
+
+    internal NativeApprovalMonitor(
+        Func<bool>? isAntigravityEnabled,
+        Func<CancellationToken, Task<NativeEndpoint[]>>? discoverAsync,
+        Func<NativeEndpoint, INativeServer>? createServer,
+        Func<DateTime>? utcNow)
+    {
+        _isAntigravityEnabled = isAntigravityEnabled ?? (() => PetConfig.Load().EnableAntigravity);
+        _discoverAsync = discoverAsync ?? NativeApi.DiscoverAsync;
+        _createServer = createServer ?? (e => new NativeApi(e));
+        _utcNow = utcNow ?? (() => DateTime.UtcNow);
+    }
+
     public void Start() => _loop ??= Task.Run(RunAsync);
+
+    internal static string? CapabilityPathOverride { get; set; }
 
     public static string CapabilityPath
     {
         get
         {
+            if (CapabilityPathOverride != null) return CapabilityPathOverride;
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             string newPath = Path.Combine(appData, "agPod", "native-capabilities.json");
             if (File.Exists(newPath)) return newPath;
@@ -72,31 +95,74 @@ public sealed class NativeApprovalMonitor : IDisposable
     private async Task RunAsync()
     {
         DateTime discoverAt = DateTime.MinValue;
+        int discoveryFailures = 0;
         int nextDelayMs = 750;
 
         while (!_stop.IsCancellationRequested)
         {
             try
             {
+                if (!_isAntigravityEnabled())
+                {
+                    await _gate.WaitAsync(_stop.Token);
+                    try
+                    {
+                        if (_cache.Count > 0)
+                        {
+                            _cache.Clear();
+                            Updated?.Invoke([]);
+                        }
+                    }
+                    finally { _gate.Release(); }
+                    nextDelayMs = 3000;
+                    try { await Task.Delay(nextDelayMs, _stop.Token); }
+                    catch (OperationCanceledException) { break; }
+                    continue;
+                }
+
+                if (_utcNow() >= discoverAt)
+                {
+                    NativeEndpoint[]? endpoints = null;
+                    try
+                    {
+                        // Run discovery outside _gate so RespondAsync never blocks behind a lookup.
+                        endpoints = await _discoverAsync(_stop.Token);
+                        discoveryFailures = 0;
+                        discoverAt = _utcNow().AddSeconds(20);
+                    }
+                    catch (OperationCanceledException) when (_stop.IsCancellationRequested) { break; }
+                    catch (Exception)
+                    {
+                        int delaySec = DiscoveryBackoffSeconds[Math.Min(discoveryFailures, DiscoveryBackoffSeconds.Length - 1)];
+                        discoveryFailures++;
+                        discoverAt = _utcNow().AddSeconds(delaySec);
+                        Diagnostic?.Invoke("Native approval discovery failed; retrying with backoff.");
+                    }
+
+                    if (endpoints != null)
+                    {
+                        await _gate.WaitAsync(_stop.Token);
+                        try
+                        {
+                            var ids = endpoints.Select(e => e.Id).ToHashSet();
+                            foreach (string id in _servers.Keys.Where(k => !ids.Contains(k)).ToArray())
+                            {
+                                _servers[id].Dispose();
+                                _servers.Remove(id);
+                            }
+                            foreach (var endpoint in endpoints)
+                            {
+                                if (!_servers.ContainsKey(endpoint.Id))
+                                    _servers.Add(endpoint.Id, _createServer(endpoint));
+                            }
+                        }
+                        finally { _gate.Release(); }
+                    }
+                }
+
                 await _gate.WaitAsync(_stop.Token);
                 try
                 {
-                    if (DateTime.UtcNow >= discoverAt)
-                    {
-                        var endpoints = await NativeApi.DiscoverAsync(_stop.Token);
-                        var ids = endpoints.Select(e => e.Id).ToHashSet();
-                        foreach (string id in _servers.Keys.Where(k => !ids.Contains(k)).ToArray())
-                        { 
-                            _servers[id].Dispose(); 
-                            _servers.Remove(id); 
-                        }
-                        foreach (var endpoint in endpoints)
-                        {
-                            if (!_servers.ContainsKey(endpoint.Id)) 
-                                _servers.Add(endpoint.Id, new NativeApi(endpoint));
-                        }
-                        discoverAt = DateTime.UtcNow.AddSeconds(20);
-                    }
                     nextDelayMs = await PollAsync(_stop.Token);
                 }
                 finally { _gate.Release(); }
@@ -106,7 +172,6 @@ public sealed class NativeApprovalMonitor : IDisposable
             {
                 // Fail closed: a disconnected server is never a pending prompt
                 Updated?.Invoke([]);
-                discoverAt = DateTime.MinValue;
                 _cache.Clear();
                 Diagnostic?.Invoke("Native approval monitor unavailable; retrying.");
                 nextDelayMs = 3000;
@@ -119,7 +184,7 @@ public sealed class NativeApprovalMonitor : IDisposable
 
     private async Task<int> PollAsync(CancellationToken ct)
     {
-        if (!PetConfig.Load().EnableAntigravity)
+        if (!_isAntigravityEnabled())
         {
             if (_cache.Count > 0)
             {
@@ -163,11 +228,6 @@ public sealed class NativeApprovalMonitor : IDisposable
                         Uri.TryCreate(NativeApproval.Text(workspaces[0], "workspaceFolderAbsoluteUri"), UriKind.Absolute, out var uri) && uri.IsFile)
                     {
                         path = uri.LocalPath;
-                    }
-
-                    if (string.IsNullOrWhiteSpace(chatTitle))
-                    {
-                        chatTitle = TryGetTitleFromSqlite(cascadeId);
                     }
 
                     int stepCount = 0;
@@ -501,41 +561,6 @@ public sealed class NativeApprovalMonitor : IDisposable
         }
 
         return item;
-    }
-
-    private static string TryGetTitleFromSqlite(string conversationId)
-    {
-        try
-        {
-            string dbPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), 
-                ".gemini", "antigravity", "conversation_summaries.db");
-            if (!File.Exists(dbPath)) return "";
-
-            // Use temp file copy to avoid locking SQLite if currently in use by Antigravity
-            string tempDb = Path.Combine(Path.GetTempPath(), $"agy_conv_{Guid.NewGuid():N}.db");
-            File.Copy(dbPath, tempDb, overwrite: true);
-            try
-            {
-                // Simple pattern match across the binary/sqlite file for conversation_id title
-                byte[] bytes = File.ReadAllBytes(tempDb);
-                string text = System.Text.Encoding.UTF8.GetString(bytes);
-                int idx = text.IndexOf(conversationId, StringComparison.Ordinal);
-                if (idx >= 0)
-                {
-                    // Scan near match for readable title text
-                    int start = Math.Max(0, idx - 200);
-                    int len = Math.Min(text.Length - start, 500);
-                    string snippet = text.Substring(start, len);
-                    // Match title patterns
-                }
-            }
-            finally
-            {
-                try { File.Delete(tempDb); } catch { }
-            }
-        }
-        catch { }
-        return "";
     }
 
     public async Task<bool> RespondAsync(NativeApproval approval, bool allow)

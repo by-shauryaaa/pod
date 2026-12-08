@@ -197,3 +197,4 @@ Stick with **C#** (neither Rust nor MSVC `link.exe` is installed on this PC, and
 |---|---|---|---|---|
 | 0 | 2026-12-08 | `baseline-x64-live` (20.3 s, AC, Snow on) | `50.0%` of 1 core (`6.25%` total), WS `165.9 MB`, Priv `918 MB`, `1` PS child (`1.77 s`), `2` hook spawns (`0.56 s`) | — |
 | 1 | 2026-12-08 | `step1-arm64-live` (20.4 s, AC, Snow on, native ARM64) | `50.0%` of 1 core, Priv `918 MB` | `20.1%` of 1 core (`2.51%` total, `-60%`), WS `484.8 MB`, Priv `383.3 MB`, `1` hook (`0.08 s`) |
+| 2 | 2026-12-08 | `--native-probe` + unit tests (in-process discovery) | `powershell.exe` timed out at `12,000+ ms` (1.9–8.6 s CPU); 3.36 MB SQLite copy/750 ms | `147 ms` cold (`0` `powershell.exe` spawns); dead SQLite copy removed; all tests pass |
