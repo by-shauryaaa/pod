@@ -76,12 +76,18 @@ public static class HookInstaller
                 Directory.CreateDirectory(targetDir);
             }
 
-            // Copy published files to permanent LocalAppData directory
-            string sourceDir = AppContext.BaseDirectory;
-            foreach (var file in Directory.GetFiles(sourceDir))
+            // Copy only shipped files to the permanent LocalAppData directory when installing from outside it.
+            string sourceDir = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string fullTargetDir = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (!string.Equals(sourceDir, fullTargetDir, StringComparison.OrdinalIgnoreCase))
             {
-                string dest = Path.Combine(targetDir, Path.GetFileName(file));
-                try { File.Copy(file, dest, overwrite: true); } catch { }
+                foreach (string name in new[] { "agPod.exe", "AgyPet.exe", "agPod-hook.exe", "THIRD-PARTY-LICENSES" })
+                {
+                    string src = Path.Combine(sourceDir, name);
+                    if (!File.Exists(src)) continue;
+                    string dest = Path.Combine(targetDir, name);
+                    try { File.Copy(src, dest, overwrite: true); } catch { }
+                }
             }
 
             string targetExe = Path.Combine(targetDir, "agPod.exe");

@@ -37,13 +37,18 @@ The companion docks to the top edge of your screen, mirroring Antigravity's real
 
 ### Current Windows installer
 
-`installer.iss` is the canonical Inno Setup definition. Use `dist/agPod-Setup.exe`; its default install directory is `%LOCALAPPDATA%\agPod`. The standalone `installer.ps1` remains a legacy helper for `%LOCALAPPDATA%\AgyPet` and is not the release installer.
+`installer.iss` is the canonical Inno Setup definition. Use `dist/agPod-Setup-arm64.exe` on ARM64 Windows (Snapdragon X, etc.) or `dist/agPod-Setup-x64.exe` on x64 Windows; its default install directory is `%LOCALAPPDATA%\agPod`. The standalone `installer.ps1` remains a legacy helper for `%LOCALAPPDATA%\AgyPet` and is not the release installer.
 
-To rebuild the installer from the current source, publish first, then compile with Inno Setup:
+To rebuild the installers from the current source, publish per architecture, then compile with Inno Setup:
 
 ```powershell
-dotnet publish AgyPet.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
-ISCC installer.iss
+# ARM64 (Snapdragon X / Windows on ARM)
+dotnet publish AgyPet.csproj -c Release -r win-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist\arm64
+ISCC /DMyAppPublishDir=dist\arm64 /DMyAppOutputBaseFilename=agPod-Setup-arm64 /DMyAppArchAllowed=arm64 /DMyAppArchInstall64=arm64 installer.iss
+
+# x64 (Intel / AMD)
+dotnet publish AgyPet.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist\x64
+ISCC /DMyAppPublishDir=dist\x64 /DMyAppOutputBaseFilename=agPod-Setup-x64 /DMyAppArchAllowed=x64compatible /DMyAppArchInstall64=x64compatible installer.iss
 ```
 
 If `ISCC` is not on your PATH, invoke `ISCC.exe` from your Inno Setup installation directory. Keep the script's existing `AppId` stable so future installers upgrade the same application.
