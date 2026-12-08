@@ -57,7 +57,7 @@ public class ConversationTracker : INotifyPropertyChanged
         return conv;
     }
 
-    public void AddOrUpdateStep(string conversationId, StepItem item)
+    public void AddOrUpdateStep(string conversationId, StepItem item, bool updatePriority = true)
     {
         var conv = GetOrCreateConversation(conversationId);
         conv.LastActiveTime = DateTime.UtcNow;
@@ -123,7 +123,10 @@ public class ConversationTracker : INotifyPropertyChanged
             conv.TaskStartTime = item.Timestamp;
         }
 
-        UpdatePriorityState();
+        if (updatePriority)
+        {
+            UpdatePriorityState();
+        }
     }
 
     private static int GetPriorityScore(PetState state) => state switch
@@ -159,11 +162,29 @@ public class ConversationTracker : INotifyPropertyChanged
 
             if (best.State == PetState.Working)
             {
+                _manager.StopAutoResetTimer();
                 var latest = best.RecentSteps.LastOrDefault();
                 string title = latest != null && !string.IsNullOrWhiteSpace(latest.Title)
                     ? latest.Title
                     : (!string.IsNullOrWhiteSpace(best.Title) ? best.Title : "Working...");
                 UpdateWorkingTitle(title);
+            }
+            else if (best.State == PetState.Done)
+            {
+                _manager.CurrentTitle = "Task finished";
+                _manager.EnsureDoneAutoResetTimer();
+                _manager.NotifyTaskSummaryPropertiesChanged();
+            }
+            else if (best.State == PetState.Error)
+            {
+                _manager.StopAutoResetTimer();
+                _manager.CurrentTitle = "Task failed";
+                _manager.NotifyTaskSummaryPropertiesChanged();
+            }
+            else if (best.State == PetState.QuotaReached)
+            {
+                _manager.StopAutoResetTimer();
+                _manager.CurrentTitle = "Quota reached";
             }
             else
             {

@@ -35,14 +35,18 @@ public partial class App : Application
         }
         if (args.Length > 0 && args[0].ToLowerInvariant() != "--demo" && !toastLaunch && !restart)
         {
-            AttachConsole(ATTACH_PARENT_PROCESS);
-
             string command = args[0].ToLowerInvariant();
             if (command == "hook")
             {
+                // Never call AttachConsole for hooks: on WinExe it replaces redirected stdin/stdout pipes.
                 int exitCode = await HookHandler.RunAsync(args);
                 Environment.Exit(exitCode);
                 return;
+            }
+
+            if (!Console.IsInputRedirected && !Console.IsOutputRedirected)
+            {
+                AttachConsole(ATTACH_PARENT_PROCESS);
             }
 
             if (command == "install")

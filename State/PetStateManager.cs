@@ -309,6 +309,20 @@ public class PetStateManager : INotifyPropertyChanged
 
     internal void RunOnUiAction(Action action) => RunOnUi(action);
     internal void StopAutoResetTimer() => _autoResetTimer.Stop();
+    internal void EnsureDoneAutoResetTimer()
+    {
+        if (!_autoResetTimer.IsEnabled) _autoResetTimer.Start();
+    }
+    internal void NotifyTaskSummaryPropertiesChanged()
+    {
+        OnPropertyChanged(nameof(HasPreviousTask));
+        OnPropertyChanged(nameof(ReadySummary));
+        OnPropertyChanged(nameof(DoneSummary));
+        OnPropertyChanged(nameof(DoneChangedFiles));
+        OnPropertyChanged(nameof(DoneMoreFilesText));
+        OnPropertyChanged(nameof(ErrorCommandInfo));
+        OnPropertyChanged(nameof(ErrorMessageLines));
+    }
 
     internal void StopTimersForDemo()
     {
@@ -368,6 +382,13 @@ public class PetStateManager : INotifyPropertyChanged
             CurrentExtraText = "";
             IsExpanded = false;
             FilteredPreviousSteps.Clear();
+            foreach (var conv in Conversations)
+            {
+                if (conv.State is PetState.Done or PetState.Error or PetState.QuotaReached)
+                {
+                    conv.State = PetState.Ready;
+                }
+            }
             ArmIdleTimer();
         });
     }
@@ -408,7 +429,7 @@ public class PetStateManager : INotifyPropertyChanged
             else if (!string.IsNullOrWhiteSpace(msg.Tool))
             {
                 string tool = msg.Tool.ToLowerInvariant();
-                if (tool.Contains("write_to_file") || tool.Contains("replace_file_content"))
+                if (tool.Contains("write_to_file") || tool.Contains("replace_file_content") || tool is "write_file" or "edit_file")
                 {
                     EditCount++;
                 }
