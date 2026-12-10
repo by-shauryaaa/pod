@@ -1,7 +1,7 @@
 ; Canonical Windows installer. Publish the release to dist\arm64 or dist\x64 before compiling.
 ; Keep this AppId stable for upgrades.
 #define MyAppName "agPod"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "0.9.0"
 #define MyAppPublisher "Google Antigravity Community"
 #define MyAppExeName "AgyPet.exe"
 #ifndef MyAppPublishDir

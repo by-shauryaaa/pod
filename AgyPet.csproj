@@ -8,6 +8,7 @@
     <UseWPF>true</UseWPF>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <Version>0.9.0</Version>
     <Product>agPod</Product>
     <AssemblyTitle>agPod</AssemblyTitle>
     <Description>agPod - Desktop Companion for Google Antigravity</Description>
