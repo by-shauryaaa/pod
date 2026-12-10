@@ -167,7 +167,7 @@ public sealed class MeshGradientSurface : FrameworkElement
         var now = DateTime.UtcNow;
         if ((now - _powerCheckedAt).TotalSeconds < 2) return;
         _powerCheckedAt = now;
-        int targetFps = AgyPet.Native.BatteryStatus.ShouldThrottlePower(AgyPet.Native.BatteryStatus.Read())
+        int targetFps = AgyPet.Native.BatteryStatus.IsPowerThrottled()
             ? BatteryFrameRate
             : FrameRate;
         var interval = TimeSpan.FromMilliseconds(1000.0 / targetFps);

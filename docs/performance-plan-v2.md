@@ -95,7 +95,7 @@ Record results in §7.
 
 ### Step 1: Native ARM64 build & clean install
 - Publish `win-arm64` and `win-x64` to separate staging folders (`dist\arm64\`, `dist\x64\`), keeping `win-x64` for x64 machines.
-- Build per-architecture Inno Setup installers (`agPod-Setup-arm64.exe`, `agPod-Setup-x64.exe`) sharing the same `AppId`, passing `MyAppPublishDir` and `ArchitecturesAllowed=arm64` / `x64compatible`.
+- Build per-architecture Inno Setup installers (`agPod-Setup-arm64.exe`, `agPod-Setup-x64.exe`) sharing the same `AppId`, passing `MyAppPublishDir` and `ArchitecturesAllowed=arm64` / `x64os` (`x64compatible` would also allow ARM64).
 - Update `README.md` build instructions.
 - **Clean stale x64 artifacts in `%LOCALAPPDATA%\agPod`:** the install directory currently contains 7 loose runtime/loader files (`wpfgfx_cor3.dll`, `PresentationNative_cor3.dll`, `PenImc_cor3.dll`, `D3DCompiler_47_cor3.dll`, `vcruntime140_cor3.dll`, `AgyPet.deps.json`, `AgyPet.runtimeconfig.json`) plus `AgyPet-Setup.exe`. Because Windows/CLR probes `AppContext.BaseDirectory`, an ARM64 single-file binary beside x64 DLLs or stale `.deps.json` risks `BadImageFormatException`.
   - Add `[InstallDelete]` entries in `installer.iss` naming those exact 7 files (never a wildcard — `pomodoro.json` and `calendar\` live in `{app}`).

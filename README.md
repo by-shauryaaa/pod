@@ -44,14 +44,16 @@ To rebuild the installers from the current source, publish per architecture, the
 ```powershell
 # ARM64 (Snapdragon X / Windows on ARM)
 dotnet publish AgyPet.csproj -c Release -r win-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist\arm64
-dotnet publish HookCli\HookCli.csproj -c Release -r win-arm64 --self-contained false -p:PublishSingleFile=true -p:PublishReadyToRun=true -o dist\arm64
+dotnet publish HookCli\HookCli.csproj -c Release -r win-arm64 -o dist\arm64
 ISCC /DMyAppPublishDir=dist\arm64 /DMyAppOutputBaseFilename=agPod-Setup-arm64 /DMyAppArchAllowed=arm64 /DMyAppArchInstall64=arm64 installer.iss
 
 # x64 (Intel / AMD)
 dotnet publish AgyPet.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist\x64
-dotnet publish HookCli\HookCli.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:PublishReadyToRun=true -o dist\x64
-ISCC /DMyAppPublishDir=dist\x64 /DMyAppOutputBaseFilename=agPod-Setup-x64 /DMyAppArchAllowed=x64compatible /DMyAppArchInstall64=x64compatible installer.iss
+dotnet publish HookCli\HookCli.csproj -c Release -r win-x64 -o dist\x64
+ISCC /DMyAppPublishDir=dist\x64 /DMyAppOutputBaseFilename=agPod-Setup-x64 /DMyAppArchAllowed=x64os /DMyAppArchInstall64=x64os installer.iss
 ```
+
+`agPod-hook.exe` is self-contained and trimmed (about 20 MB), so hooks work on PCs without .NET installed; its settings live in `HookCli.csproj`. The x64 installer uses `x64os` so it refuses to run on ARM64, where it would install the slow emulated build. If `dotnet publish` fails with `MSB4216` or can't find the SDK, check that `DOTNET_ROOT` and `MSBuildSDKsPath` aren't pointing at a different SDK.
 
 If `ISCC` is not on your PATH, invoke `ISCC.exe` from your Inno Setup installation directory. Keep the script's existing `AppId` stable so future installers upgrade the same application.
 

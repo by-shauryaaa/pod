@@ -73,6 +73,11 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
     public bool Crystals { get; set; }
     public double Opacity { get; set; } = 1.0;
     public bool IsVisible { get; private set; }
+    // Set once drawing can't continue (no usable GPU or DirectComposition): the owner should turn snow off.
+    public bool Failed { get; private set; }
+    public Exception? FailureReason { get; private set; }
+    private int _recreateFailures;
+    private const int MaxRecreateFailures = 3;
     public IntPtr Handle => _hwnd.Value;
     public event EventHandler? Closed;
 
@@ -108,7 +113,13 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
             hInst,
             null);
 
-        InitGraphics();
+        if (_hwnd == HWND.Null) throw new InvalidOperationException("Couldn't create the snow window.");
+        try { InitGraphics(); }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     private LRESULT WndProc(HWND hwnd, uint msg, WPARAM wParam, LPARAM lParam)
@@ -223,14 +234,23 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
             PInvoke.SetWindowPos(_hwnd, HWND.Null, x, y, w, h,
                 SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER);
 
-            if (sizeChanged && _d2dCtx != null)
+            try
             {
-                ResizeSwapChain(w, h, scale);
+                if (sizeChanged && _d2dCtx != null)
+                {
+                    ResizeSwapChain(w, h, scale);
+                }
+                else if (_d2dCtx != null)
+                {
+                    float fDpi = (float)(96.0 * scale);
+                    _d2dCtx.SetDpi(fDpi, fDpi);
+                }
             }
-            else if (_d2dCtx != null)
+            catch (Exception ex)
             {
-                float fDpi = (float)(96.0 * scale);
-                _d2dCtx.SetDpi(fDpi, fDpi);
+                // The next InvalidateVisual rebuilds everything, or gives up.
+                FailureReason = ex;
+                ReleaseGraphics();
             }
         }
     }
@@ -318,15 +338,24 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
     public void ClearFrame()
     {
         if (_disposed || _d2dCtx == null || _swapChain == null) return;
-        _d2dCtx.BeginDraw();
-        _d2dCtx.Clear(default(D2D1_COLOR_F));
-        _d2dCtx.EndDraw(null, null);
-        _swapChain.Present(0, 0);
+        try
+        {
+            _d2dCtx.BeginDraw();
+            _d2dCtx.Clear(default(D2D1_COLOR_F));
+            _d2dCtx.EndDraw(null, null);
+            _swapChain.Present(0, 0);
+        }
+        catch (Exception ex)
+        {
+            // Hiding anyway; drawing is rebuilt before the next frame.
+            FailureReason = ex;
+            ReleaseGraphics();
+        }
     }
 
     public void InvalidateVisual()
     {
-        if (_disposed || !IsVisible) return;
+        if (_disposed || Failed || !IsVisible) return;
         if (_d2dCtx == null || _swapChain == null)
         {
             RecreateDeviceResources();
@@ -336,10 +365,17 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
         try
         {
             DrawSimulation();
+            _recreateFailures = 0;
         }
         catch (COMException ex) when (ex.HResult is D2DERR_RECREATE_TARGET or DXGI_ERROR_DEVICE_REMOVED or DXGI_ERROR_DEVICE_RESET)
         {
+            // The GPU was reset or removed (driver update, sleep): rebuild and draw on the next frame.
+            FailureReason = ex;
             RecreateDeviceResources();
+        }
+        catch (Exception ex)
+        {
+            Fail(ex);
         }
     }
 
@@ -622,10 +658,20 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
             InitGraphics();
             if (_pxWidth > 0 && _pxHeight > 0) ResizeSwapChain(_pxWidth, _pxHeight, _dpiScale);
         }
-        catch
+        catch (Exception ex)
         {
             ReleaseGraphics();
+            // A few tries cover a driver reset; after that, stop instead of rebuilding 24 times a second.
+            if (++_recreateFailures >= MaxRecreateFailures) Fail(ex);
+            else FailureReason = ex;
         }
+    }
+
+    private void Fail(Exception ex)
+    {
+        Failed = true;
+        FailureReason = ex;
+        ReleaseGraphics();
     }
 
     private void ReleaseGraphics()

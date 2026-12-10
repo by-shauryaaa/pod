@@ -40,6 +40,12 @@ public partial class MainWindow
     public SnowSimulation Snow => _snow;
     public bool IsSnowRendering => _snowRendering;
     internal SnowOverlayWindow? SnowOverlay => _snowWindow;
+    // For tests: how the overlay is made, so a GPU failure can be simulated.
+    internal Func<SnowOverlayWindow> CreateSnowOverlay { get; set; } = () => new SnowOverlayWindow();
+    // The overlay couldn't draw (no usable GPU or DirectComposition): no snow until agPod restarts.
+    public bool SnowUnavailable { get; private set; }
+    internal string SnowErrorLogPath { get; set; } =
+        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "agPod", "snow-error.log");
     public FrostModel Frost => _frost;
     public FrostLayer FrostLayer => _frostLayer;
 
@@ -69,7 +75,8 @@ public partial class MainWindow
 
     private bool SnowEnabled =>
         (SettingsService.Instance.Snow.IsOnAt(DateTime.Now) || SnowPreviewing)
-        && SettingsService.Instance.CurrentConfig.AnimationMode != AnimationMode.Off;
+        && SettingsService.Instance.CurrentConfig.AnimationMode != AnimationMode.Off
+        && !SnowUnavailable;
 
     // Never over a full-screen app or game, or on the lock screen.
     private bool SnowBlocked => _aodFullscreen || UserActivity.Instance.IsLocked;
@@ -77,7 +84,7 @@ public partial class MainWindow
     private bool SnowBatteryBlocked =>
         !SnowPreviewing
         && !SettingsService.Instance.Snow.OnBattery
-        && AgyPet.Native.BatteryStatus.ShouldThrottlePower(AgyPet.Native.BatteryStatus.Read());
+        && AgyPet.Native.BatteryStatus.IsPowerThrottled();
 
     // The pod is active: showing at least one normal card in its shell, not the drawer or the always-on display.
     public bool IsPodActiveForSnow =>
@@ -127,6 +134,7 @@ public partial class MainWindow
     private void MeltSlowly()
     {
         if (_snowWindow == null) return;
+        if (_snowWindow.Failed) { DisableSnow(_snowWindow.FailureReason); return; }
         double dt = _snowClock.Elapsed.TotalSeconds;
         if (dt < 1) return;
         _snowClock.Restart();
@@ -142,6 +150,7 @@ public partial class MainWindow
     {
         if (_snowRendering) return;
         ShowSnowWindow();
+        if (_snowWindow == null) return;
         _snowRendering = true;
         _snowClock.Restart();
         _snowFrame.Start();
@@ -151,7 +160,12 @@ public partial class MainWindow
     {
         if (_snowWindow == null)
         {
-            _snowWindow = new SnowOverlayWindow();
+            try { _snowWindow = CreateSnowOverlay(); }
+            catch (Exception ex)
+            {
+                DisableSnow(ex);
+                return;
+            }
             _snowWindow.Simulation = _snow;
             _snowWindow.Closed += (_, _) => { _snowWindow = null; StopSnowFrames(); };
         }
@@ -189,6 +203,7 @@ public partial class MainWindow
         double dt = _snowClock.Elapsed.TotalSeconds;
         _snowClock.Restart();
         if (_snowWindow == null || _snowDisposed) { StopSnowFrames(); return; }
+        if (_snowWindow.Failed) { DisableSnow(_snowWindow.FailureReason); return; }
         if (!SnowEnabled || SnowBlocked) { StopSnow(clear: true); return; }
         if (SnowBatteryBlocked) _snowFadingOut = true;
         if (_snowFadingOut)
@@ -288,6 +303,24 @@ public partial class MainWindow
         catch (InvalidOperationException) { return null; }
         double height = ShellBorder.ActualHeight > 0 ? ShellBorder.ActualHeight : PodVisualSpec.ShellHeight;
         return new SnowSurface(Left + p.X - area.Left, Top + p.Y - area.Top, ShellBorder.Width, height);
+    }
+
+    // Turns snow off for this run instead of crashing, and notes why in snow-error.log.
+    private void DisableSnow(Exception? reason)
+    {
+        SnowUnavailable = true;
+        StopSnowFrames();
+        _snow.Clear();
+        var window = _snowWindow;
+        _snowWindow = null;
+        try { window?.Close(); } catch (Exception) { }
+        try
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SnowErrorLogPath)!);
+            System.IO.File.WriteAllText(SnowErrorLogPath,
+                $"{DateTime.Now:o} Snow turned off: the overlay couldn't draw.{Environment.NewLine}{reason}");
+        }
+        catch (Exception) { }
     }
 
     private void DisposeSnow()

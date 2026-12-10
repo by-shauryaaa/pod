@@ -85,6 +85,20 @@ static partial class Program
                         phase = 3; clock.Restart(); break;
                     case 3 when t > .6:
                         Check(!window.IsSnowRendering && window.Snow.IsIdle, "turning snow off clears it straight away");
+                        // No usable GPU: snow turns itself off instead of crashing agPod.
+                        window.SnowOverlay?.Close();
+                        window.SnowErrorLogPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"agpod-snow-error-{Guid.NewGuid():N}.log");
+                        window.CreateSnowOverlay = () => throw new System.Runtime.InteropServices.COMException("simulated DirectComposition failure", unchecked((int)0x887A0004));
+                        probe.Set(AgyPet.Modules.CardVisibility.Normal);
+                        window.PreviewSnow(TimeSpan.FromSeconds(30));
+                        phase = 12; clock.Restart(); break;
+                    case 12 when t > .8:
+                        Check(window.SnowUnavailable, "a failed overlay turns snow off");
+                        Check(!window.IsSnowRendering && window.SnowOverlay == null, "nothing keeps trying to draw");
+                        Check(System.IO.File.Exists(window.SnowErrorLogPath) && System.IO.File.ReadAllText(window.SnowErrorLogPath).Contains("simulated"), "the reason is logged");
+                        System.IO.File.Delete(window.SnowErrorLogPath);
+                        window.PreviewSnow(TimeSpan.Zero);
+                        probe.Set(AgyPet.Modules.CardVisibility.Hidden);
                         Console.WriteLine("--ui-snow passed.");
                         timer.Stop(); window.Close(); app.Shutdown(); break;
                 }
