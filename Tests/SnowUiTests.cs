@@ -51,15 +51,15 @@ static partial class Program
                         Check(window.IsSnowRendering, "snow renders while the pod is active");
                         Check(window.Snow.Flakes.Count > 50, $"flakes are falling ({window.Snow.Flakes.Count})");
                         Check(window.Snow.PileVolume > 100, $"snow piled up on the pod (volume {window.Snow.PileVolume:0})");
-                        var overlay = Application.Current.Windows.OfType<AgyPet.Views.SnowOverlayWindow>().Single();
-                        Check(overlay.IsVisible, "the overlay is showing");
+                        var overlay = window.SnowOverlay!;
+                        Check(overlay != null && overlay.IsVisible, "the overlay is showing");
                         // Click-through: the point under the overlay belongs to whatever is beneath, never the overlay.
-                        Check(overlay.IsClickThrough, "the overlay keeps WS_EX_LAYERED | WS_EX_TRANSPARENT");
+                        Check(overlay!.IsClickThrough, "the overlay keeps WS_EX_LAYERED | WS_EX_TRANSPARENT");
                         var hit = WindowFromPoint(new POINT { X = 200, Y = 500 });
                         Check(GetAncestor(hit, 2) != overlay.Handle && hit != overlay.Handle, "the overlay doesn't take the pointer");
                         Check(window.Frost.Level > .95 && window.FrostLayer.IsVisible, $"the pod frosted over ({window.Frost.Level:0.00})");
                         Check(window.Snow.Icicles.Count(i => i.Len > 2) >= 3, "icicles grew under it");
-                        if (args.Contains("--shots")) { SaveVisual(window, "pod-live.png"); SaveVisual(overlay, "overlay-live.png"); }
+                        if (args.Contains("--shots")) SaveVisual(window, "pod-live.png");
                         Console.WriteLine($"Snow live: frost {window.Frost.Level:0.00}, {window.Snow.Icicles.Count(i => i.Len > 2)} icicles, drift {window.Snow.MaxGround:0.0}, {window.Snow.Flakes.Count} flakes, pile {window.Snow.PileVolume:0}, max {window.Snow.MaxPileHeight:0.0} of {window.Snow.Cap:0}.");
                         probe.Set(AgyPet.Modules.CardVisibility.Expanded);
                         phase = 10; clock.Restart(); break;
@@ -85,6 +85,20 @@ static partial class Program
                         phase = 3; clock.Restart(); break;
                     case 3 when t > .6:
                         Check(!window.IsSnowRendering && window.Snow.IsIdle, "turning snow off clears it straight away");
+                        // No usable GPU: snow turns itself off instead of crashing agPod.
+                        window.SnowOverlay?.Close();
+                        window.SnowErrorLogPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"agpod-snow-error-{Guid.NewGuid():N}.log");
+                        window.CreateSnowOverlay = () => throw new System.Runtime.InteropServices.COMException("simulated DirectComposition failure", unchecked((int)0x887A0004));
+                        probe.Set(AgyPet.Modules.CardVisibility.Normal);
+                        window.PreviewSnow(TimeSpan.FromSeconds(30));
+                        phase = 12; clock.Restart(); break;
+                    case 12 when t > .8:
+                        Check(window.SnowUnavailable, "a failed overlay turns snow off");
+                        Check(!window.IsSnowRendering && window.SnowOverlay == null, "nothing keeps trying to draw");
+                        Check(System.IO.File.Exists(window.SnowErrorLogPath) && System.IO.File.ReadAllText(window.SnowErrorLogPath).Contains("simulated"), "the reason is logged");
+                        System.IO.File.Delete(window.SnowErrorLogPath);
+                        window.PreviewSnow(TimeSpan.Zero);
+                        probe.Set(AgyPet.Modules.CardVisibility.Hidden);
                         Console.WriteLine("--ui-snow passed.");
                         timer.Stop(); window.Close(); app.Shutdown(); break;
                 }

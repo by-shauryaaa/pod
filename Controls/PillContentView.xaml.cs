@@ -343,8 +343,7 @@ public partial class PillContentView : UserControl
         // Scan omitted text for dangerous patterns
         var omittedText = string.Join("\n", visualLines.Skip(3));
         string detectedWarning = "";
-        var config = PetConfig.Load();
-        if (config.EnableDangerousCommandWarnings)
+        if (SettingsService.Instance.EnableDangerousCommandWarnings)
         {
             foreach (var (pattern, label) in DangerousPatterns)
             {

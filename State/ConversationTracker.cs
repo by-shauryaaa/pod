@@ -70,10 +70,16 @@ public class ConversationTracker : INotifyPropertyChanged
             existing.Detail = item.Detail;
             existing.ExitCode = item.ExitCode;
             existing.IsError = item.IsError;
+            existing.ThinkingDurationSeconds = item.ThinkingDurationSeconds;
+            existing.Shell = item.Shell;
         }
         else
         {
             conv.RecentSteps.Add(item);
+            if (item.Type == "CORTEX_STEP_TYPE_RUN_COMMAND")
+            {
+                conv.CommandCount++;
+            }
             while (conv.RecentSteps.Count > 10)
             {
                 conv.RecentSteps.RemoveAt(0);
@@ -106,13 +112,9 @@ public class ConversationTracker : INotifyPropertyChanged
                 }
             }
         }
-        if (item.Type == "CORTEX_STEP_TYPE_RUN_COMMAND")
+        if (item.Type == "CORTEX_STEP_TYPE_RUN_COMMAND" && item.IsError)
         {
-            conv.CommandCount++;
-            if (item.IsError)
-            {
-                conv.FailedCommandInfo = $"{item.Detail} · {item.Shell ?? "PowerShell"} · exit code {item.ExitCode ?? 1}";
-            }
+            conv.FailedCommandInfo = $"{item.Detail} · {item.Shell ?? "PowerShell"} · exit code {item.ExitCode ?? 1}";
         }
         if (item.Type == "CORTEX_STEP_TYPE_ERROR_MESSAGE")
         {
@@ -255,7 +257,7 @@ public class ConversationTracker : INotifyPropertyChanged
         var conv = SelectedConversation;
         if (conv == null) return;
 
-        int maxSteps = Math.Clamp(PetConfig.Load().MaxVisibleFeedSteps, 1, 4);
+        int maxSteps = Math.Clamp(SettingsService.Instance.MaxVisibleFeedSteps, 1, 4);
 
         // Reverse chronological order (newest on top)
         var candidates = conv.RecentSteps

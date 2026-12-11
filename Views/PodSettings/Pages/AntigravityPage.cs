@@ -45,7 +45,6 @@ public sealed class AntigravityPage : SettingsPage
     private StackPanel? _previewSection;
     private CheckBox? _cycleSwitch;
 
-    private PropertyChangedEventHandler? _settingsHandler;
     private bool _loading;
 
     private static readonly (int Steps, string Label)[] StepChoices =
@@ -414,25 +413,6 @@ public sealed class AntigravityPage : SettingsPage
         _mainStack.Children.Add(_previewSection);
     }
 
-    public override void Load()
-    {
-        _settingsHandler = (_, e) =>
-        {
-            if (e.PropertyName is nameof(SettingsService.EnableAntigravity)
-                or nameof(SettingsService.EnableNativeApprovals)
-                or nameof(SettingsService.MaxVisibleFeedSteps)
-                or nameof(SettingsService.AntigravityAnimatedGradient)
-                or nameof(SettingsService.EnableDangerousCommandWarnings)
-                or nameof(SettingsService.LongTaskToastThresholdSeconds)
-                or nameof(SettingsService.EnableDecisionLogging)
-                or nameof(SettingsService.DeveloperMode))
-            {
-                Dispatcher.BeginInvoke(OnSettingsReload);
-            }
-        };
-        SettingsService.Instance.PropertyChanged += _settingsHandler;
-    }
-
     private void OnSettingsReload()
     {
         _loading = true;
@@ -469,14 +449,17 @@ public sealed class AntigravityPage : SettingsPage
 
     public override void OnSettingsChanged(string? propertyName)
     {
-        if (propertyName is nameof(SettingsService.EnableAntigravity) or nameof(SettingsService.DeveloperMode) or null or "")
+        if (propertyName is nameof(SettingsService.EnableAntigravity)
+            or nameof(SettingsService.EnableNativeApprovals)
+            or nameof(SettingsService.MaxVisibleFeedSteps)
+            or nameof(SettingsService.AntigravityAnimatedGradient)
+            or nameof(SettingsService.EnableDangerousCommandWarnings)
+            or nameof(SettingsService.LongTaskToastThresholdSeconds)
+            or nameof(SettingsService.EnableDecisionLogging)
+            or nameof(SettingsService.DeveloperMode)
+            or null or "")
         {
             OnSettingsReload();
         }
-    }
-
-    public override void Dispose()
-    {
-        if (_settingsHandler != null) SettingsService.Instance.PropertyChanged -= _settingsHandler;
     }
 }

@@ -459,6 +459,14 @@ public class SettingsService : INotifyPropertyChanged
         OnPropertyChanged(nameof(Scrobbler));
         OnPropertyChanged(nameof(AodEnabled));
         OnPropertyChanged(nameof(Aod));
+        OnPropertyChanged(nameof(EdgeLight));
+        OnPropertyChanged(nameof(Festive));
+        OnPropertyChanged(nameof(Snow));
+        OnPropertyChanged(nameof(HideInFullscreen));
+        OnPropertyChanged(nameof(AnimationMode));
+        OnPropertyChanged(nameof(PodLeaveDelayMs));
+        OnPropertyChanged(nameof(TrayClickAction));
+        OnPropertyChanged(nameof(DeveloperMode));
     }
 
     protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)

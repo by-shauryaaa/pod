@@ -30,7 +30,6 @@ public sealed class ScreenshotsPage : SettingsPage
     // Preview section
     private StackPanel? _previewSection;
 
-    private PropertyChangedEventHandler? _settingsHandler;
     private EventHandler? _statusHandler;
     private bool _loading;
 
@@ -134,16 +133,6 @@ public sealed class ScreenshotsPage : SettingsPage
     {
         ScreenshotsModule?.RetryFolder();
 
-        _settingsHandler = (_, e) =>
-        {
-            if (e.PropertyName is nameof(SettingsService.Screenshots) or nameof(SettingsService.ScreenshotsEnabled)
-                or nameof(SettingsService.Calendar) or nameof(SettingsService.DeveloperMode))
-            {
-                Dispatcher.BeginInvoke(OnSettingsReload);
-            }
-        };
-        SettingsService.Instance.PropertyChanged += _settingsHandler;
-
         if (ScreenshotsModule is { } module)
         {
             _statusHandler = (_, _) => Dispatcher.BeginInvoke(RefreshScreenshotsStatus);
@@ -173,7 +162,7 @@ public sealed class ScreenshotsPage : SettingsPage
     public override void OnSettingsChanged(string? propertyName)
     {
         if (propertyName is nameof(SettingsService.Screenshots) or nameof(SettingsService.ScreenshotsEnabled)
-            or nameof(SettingsService.DeveloperMode) or null or "")
+            or nameof(SettingsService.Calendar) or nameof(SettingsService.DeveloperMode) or null or "")
         {
             OnSettingsReload();
         }
@@ -181,7 +170,6 @@ public sealed class ScreenshotsPage : SettingsPage
 
     public override void Dispose()
     {
-        if (_settingsHandler != null) SettingsService.Instance.PropertyChanged -= _settingsHandler;
         if (_statusHandler != null && ScreenshotsModule is { } module) module.StatusChanged -= _statusHandler;
     }
 }

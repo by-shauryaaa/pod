@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using AgyPet.Hook;
 using AgyPet.Models;
 
 namespace AgyPet.Ipc;
@@ -19,7 +20,7 @@ public static class NamedPipeClient
             await using var client = new NamedPipeClientStream(".", NamedPipeConfig.PipeName, PipeDirection.Out, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             await client.ConnectAsync(timeoutMs, cts.Token);
             await using var writer = new StreamWriter(client, Encoding.UTF8, leaveOpen: true);
-            var json = JsonSerializer.Serialize(msg);
+            var json = JsonSerializer.Serialize(msg, HookJsonContext.Default.IpcMessage);
             await writer.WriteLineAsync(json);
             await writer.FlushAsync(cts.Token);
             return true;

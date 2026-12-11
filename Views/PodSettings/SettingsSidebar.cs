@@ -572,6 +572,8 @@ public sealed class SettingsSidebar : Border
         "overview" => "Overview",
         "aod" => "Always-on display",
         "pod" => "Pod & tray",
+        "edgelight" => "Edge light",
+        "festive" => "Festive",
         "calendar" => "Calendar",
         "music" => "Music",
         "pomodoro" => "Pomodoro",

@@ -18,6 +18,7 @@ using AgyPet.Modules;
 
 using AgyPet.Modules.Calendar;
 
+using AgyPet.Modules.CaptivePortal;
 using AgyPet.Modules.Downloads;
 
 using AgyPet.Modules.Music;
@@ -63,6 +64,8 @@ public static class DemoControl
         (ModuleRegistry.Get(ScreenshotsModule.ModuleId) as ScreenshotsModule)?.StopDemo();
 
         (ModuleRegistry.Get(MusicModule.ModuleId) as MusicModule)?.StopDemo();
+
+        (ModuleRegistry.Get(CaptivePortalModule.ModuleId) as CaptivePortalModule)?.StopDemo();
 
         (ModuleRegistry.Get(ScrobblerModule.ModuleId) as ScrobblerModule)?.StopDemo();
 

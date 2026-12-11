@@ -761,16 +761,6 @@ static class ScrobblerTests
         finally { AgyPet.Config.SettingsService.Instance.ScrobblerEnabled = previous; }
     }
 
-    private sealed class MemorySecretStore : ISecretStore
-    {
-        private readonly Dictionary<string, string> _values = new();
-        public int Count => _values.Count;
-        public string? Read(string target) => _values.TryGetValue(target, out var value) ? value : null;
-        public void Write(string target, string secret) => _values[target] = secret;
-        public void Delete(string target) => _values.Remove(target);
-        public IReadOnlyList<string> List(string targetPrefix) => _values.Keys.Where(k => k.StartsWith(targetPrefix, StringComparison.Ordinal)).ToList();
-    }
-
     private sealed class FakeLastFm : HttpMessageHandler
     {
         public List<Dictionary<string, string>> Calls { get; } = new();

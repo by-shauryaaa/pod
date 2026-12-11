@@ -32,7 +32,6 @@ public partial class MainWindow
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
 
     public bool IsEdgeLightShowing => _edgeLightWindow?.IsShowingLight == true;
-    public bool IsCameraOnForEdgeLight => _edgeLightCameraSeen;
     public EdgeLightOverlayWindow? EdgeLightWindow => _edgeLightWindow;
     // For tests: pretend the camera is on (true), off (false), or ask Windows (null).
     public bool? EdgeLightCameraOverride { get; set; }
@@ -61,12 +60,6 @@ public partial class MainWindow
     {
         var until = DateTime.Now + duration;
         if (until > _edgeLightPreviewUntil) _edgeLightPreviewUntil = until;
-        EdgeLightTick();
-    }
-
-    public void EndEdgeLightPreview()
-    {
-        _edgeLightPreviewUntil = DateTime.MinValue;
         EdgeLightTick();
     }
 

@@ -47,7 +47,6 @@ public partial class MainWindow
 
     public LightString Lights => _lights;
     public SnowmanModel Snowman => _snowman;
-    public TaskbarFestiveModel TaskbarFestive => _taskbarFestive;
     public SkyShow Sky => _sky;
     // For tests: what the festive clock reads, and what's playing.
     public Func<DateTime> FestiveNow { get; set; } = () => DateTime.Now;
@@ -152,7 +151,7 @@ public partial class MainWindow
         _lightsWanted = allowed && ((ultra && (s.Lights || _newYearPreviewAt > now)) || (s.LightsForSongs && ChristmasSongPlaying()));
         _snowmanWanted = ultra && s.Snowman;
         _treesWanted = ultra && SettingsService.Instance.Snow.SettleOnTaskbar;
-        if (_snowWindow != null) _snowWindow.Layer.Crystals = ultra;
+        if (_snowWindow != null) _snowWindow.Crystals = ultra;
 
         if (ultra)
         {
@@ -227,12 +226,12 @@ public partial class MainWindow
         {
             _snowman.Resize(width);
             _taskbarFestive.Resize(width);
-            _taskbarFestiveLayer.Calm = PodMotion.Decorative;
+            _taskbarFestiveLayer.Calm = !PodMotion.Decorative;
             Overlay(ref _snowmanWindow, "agPod snowman", _bottomFestiveRoot, new Rect(area.Left, area.Bottom - SnowmanModel.StripHeight, area.Width, SnowmanModel.StripHeight));
             var bottomPtr = at is Point m ? (m.X, area.Height - m.Y, v.X, -v.Y) : ((double, double, double, double)?)null;
             if (_snowman.Step(dt, _snowmanWanted, bottomPtr, FestivePreviewing)) _snowmanLayer.InvalidateVisual();
             if (_taskbarFestive.Step(dt, _treesWanted, bottomPtr, FestivePreviewing)) _taskbarFestiveLayer.InvalidateVisual();
-            if (_driftTouched && !_snowRendering) _snowWindow?.Layer.InvalidateVisual();
+            if (_driftTouched && !_snowRendering) _snowWindow?.InvalidateVisual();
             _driftTouched = false;
         }
         else if (_snowmanWindow is { IsVisible: true }) _snowmanWindow.Hide();
@@ -315,7 +314,10 @@ public partial class MainWindow
         SettingsService.Instance.PropertyChanged -= FestiveSettingsChanged;
         StopSky();
         _lightsWindow?.Close();
+        _lightsWindow = null;
         _snowmanWindow?.Close();
+        _snowmanWindow = null;
         _skyWindow?.Close();
+        _skyWindow = null;
     }
 }

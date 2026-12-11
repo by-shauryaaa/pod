@@ -239,10 +239,6 @@ public partial class MainWindow : Window
 
     private int _demoStep = 0;
 
-    private bool _isApplyingDemo;
-
-
-
     public bool IsDemoCycling => _demoTimer?.IsEnabled == true;
 
     public void StopDemoCycle()
@@ -250,8 +246,6 @@ public partial class MainWindow : Window
     {
 
         _demoTimer?.Stop();
-
-        _isApplyingDemo = false;
 
     }
 
@@ -937,6 +931,7 @@ public partial class MainWindow : Window
         PodPause.Changed -= OnPodPauseChanged;
         _pauseTimer.Stop();
         _settingsWindow?.Close();
+        _podSettingsWindow?.Close();
 
         StopRendering();
 
@@ -1666,337 +1661,48 @@ public partial class MainWindow : Window
 
 
 
-    private void MenuTestReady_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        if (PetStateManager.Instance.PendingCount > 0) return;
-
-        StopDemoUnlessCycling();
-
-        PetStateManager.Instance.ShowReadyDemo();
-
-    }
-
-
-
-    private void MenuTestReadyExpanded_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        if (PetStateManager.Instance.PendingCount > 0) return;
-
-        StopDemoUnlessCycling();
-
-        PetStateManager.Instance.ShowReadyDemo(true);
-
-    }
-
-
-
-    private void MenuTestWorkingCollapsed_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        if (PetStateManager.Instance.PendingCount > 0) return;
-
-        StopDemoUnlessCycling();
-
-        PetStateManager.Instance.ShowWorkingCollapsedDemo();
-
-    }
-
-
-
-    private void MenuTestWorkingExpanded_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        if (PetStateManager.Instance.PendingCount > 0) return;
-
-        StopDemoUnlessCycling();
-
-        PetStateManager.Instance.ShowWorkingExpandedDemo();
-
-    }
-
-
-
-    private void MenuTestDone_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        if (PetStateManager.Instance.PendingCount > 0) return;
-
-        StopDemoUnlessCycling();
-
-        PetStateManager.Instance.ShowDoneDemo();
-
-    }
-
-
-
-    private void MenuTestDoneExpanded_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        if (PetStateManager.Instance.PendingCount > 0) return;
-
-        StopDemoUnlessCycling();
-
-        PetStateManager.Instance.ShowDoneDemo(true);
-
-    }
-
-
-
-    private void MenuTestError_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        if (PetStateManager.Instance.PendingCount > 0) return;
-
-        StopDemoUnlessCycling();
-
-        PetStateManager.Instance.ShowErrorDemo();
-
-    }
-
-
-
-    private void MenuTestErrorExpanded_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        if (PetStateManager.Instance.PendingCount > 0) return;
-
-        StopDemoUnlessCycling();
-
-        PetStateManager.Instance.ShowErrorDemo(true);
-
-    }
-
-
-
-    private void MenuCycleDemo_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        StartDemoCycle();
-
-    }
-
-
-
-    private void StopDemoUnlessCycling() { if (!_isApplyingDemo) _demoTimer?.Stop(); }
-
-    private void MenuTestApproval_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        StopDemoUnlessCycling();
-
-        PetStateManager.Instance.ShowApprovalDemo();
-
-    }
-
-
-
-    private void MenuTestApprovalTruncated_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        StopDemoUnlessCycling();
-
-        PetStateManager.Instance.ShowApprovalTruncatedDemo();
-
-    }
-
-
-
-    private void MenuTestQuota_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        StopDemoUnlessCycling();
-
-        PetStateManager.Instance.ShowQuotaReachedDemo();
-
-    }
-
-
-
-    private void MenuTestQuotaExpanded_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        if (PetStateManager.Instance.PendingCount > 0) return;
-
-        StopDemoUnlessCycling();
-
-        PetStateManager.Instance.ShowQuotaReachedDemo(true);
-
-    }
-
-
-
     public void StartDemoCycle()
-
     {
-
         if (PetStateManager.Instance.PendingCount > 0) return;
 
         PetStateManager.Instance.IsDemoMode = true;
-
         _demoStep = 0;
-
         _demoTimer?.Stop();
-
         _demoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5.8) };
-
         _demoTimer.Tick += (s, e) =>
-
         {
-
             _demoStep = (_demoStep + 1) % 8;
-
-            _isApplyingDemo = true;
-
-            try
-
+            switch (_demoStep)
             {
-
-                switch (_demoStep)
-
-                {
-
-                    case 0:
-
-                        PetStateManager.Instance.ResetToReady();
-
-                        break;
-
-                    case 1:
-
-                        MenuTestWorkingCollapsed_Click(this, new RoutedEventArgs());
-
-                        break;
-
-                    case 2:
-
-                        MenuTestWorkingExpanded_Click(this, new RoutedEventArgs());
-
-                        break;
-
-                    case 3:
-
-                        MenuTestApproval_Click(this, new RoutedEventArgs());
-
-                        break;
-
-                    case 4:
-
-                        MenuTestApprovalTruncated_Click(this, new RoutedEventArgs());
-
-                        break;
-
-                    case 5:
-
-                        MenuTestQuota_Click(this, new RoutedEventArgs());
-
-                        break;
-
-                    case 6:
-
-                        MenuTestDone_Click(this, new RoutedEventArgs());
-
-                        break;
-
-                    case 7:
-
-                        MenuTestError_Click(this, new RoutedEventArgs());
-
-                        break;
-
-                }
-
+                case 0:
+                    PetStateManager.Instance.ResetToReady();
+                    break;
+                case 1:
+                    PetStateManager.Instance.ShowWorkingCollapsedDemo();
+                    break;
+                case 2:
+                    PetStateManager.Instance.ShowWorkingExpandedDemo();
+                    break;
+                case 3:
+                    PetStateManager.Instance.ShowApprovalDemo();
+                    break;
+                case 4:
+                    PetStateManager.Instance.ShowApprovalTruncatedDemo();
+                    break;
+                case 5:
+                    PetStateManager.Instance.ShowQuotaReachedDemo();
+                    break;
+                case 6:
+                    PetStateManager.Instance.ShowDoneDemo();
+                    break;
+                case 7:
+                    PetStateManager.Instance.ShowErrorDemo();
+                    break;
             }
-
-            finally { _isApplyingDemo = false; }
-
         };
-
         PetStateManager.Instance.ResetToReady();
-
         _demoTimer.Start();
-
     }
-
-
-
-    private void MenuInstallHooks_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        if (HookInstaller.IsInstalled())
-
-        {
-
-            if (MessageBox.Show(this, "Uninstall global hooks? Pod will stop receiving hook-based task updates. Native approval monitoring will remain available.",
-
-                "Pod", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-
-            var (ok, msg) = HookInstaller.Uninstall();
-
-            MessageBox.Show(this, msg, "Pod", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
-
-        }
-
-        else
-
-        {
-
-            var (ok, msg) = HookInstaller.Install();
-
-            MessageBox.Show(this, msg, "Pod", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
-
-        }
-
-    }
-
-
-
-    private void MenuSettings_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        OpenSettingsWindow();
-
-    }
-
-
-
-    private void MenuResetPosition_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        SnapToPreset("Top centre");
-
-        SettingsService.Instance.PositionPreset = "Top centre";
-
-    }
-
-
-
-    private void MenuExit_Click(object sender, RoutedEventArgs e)
-
-    {
-
-        Close();
-
-    }
-
-
 
     #endregion
 

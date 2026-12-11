@@ -29,11 +29,18 @@ public static class AntigravityProbe
 
             // Check running processes
             var procs = Process.GetProcessesByName("language_server");
-            if (procs.Length > 0 && procs[0].MainModule?.FileName is { Length: > 0 } procFileName)
+            try
             {
-                var vi = FileVersionInfo.GetVersionInfo(procFileName);
-                string? ver = vi.ProductVersion ?? vi.FileVersion;
-                if (!string.IsNullOrWhiteSpace(ver)) return ver;
+                if (procs.Length > 0 && procs[0].MainModule?.FileName is { Length: > 0 } procFileName)
+                {
+                    var vi = FileVersionInfo.GetVersionInfo(procFileName);
+                    string? ver = vi.ProductVersion ?? vi.FileVersion;
+                    if (!string.IsNullOrWhiteSpace(ver)) return ver;
+                }
+            }
+            finally
+            {
+                foreach (var proc in procs) proc.Dispose();
             }
         }
         catch

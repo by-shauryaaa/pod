@@ -22,11 +22,13 @@ public partial class MainWindow
 {
     private readonly SnowSimulation _snow = new();
     private readonly DispatcherTimer _snowWatch = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly DispatcherTimer _snowFrame = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(1000.0 / 24.0) };
     private readonly Stopwatch _snowClock = new();
     private SnowOverlayWindow? _snowWindow;
-    private bool _snowRendering, _snowDisposed;
+    private bool _snowRendering, _snowDisposed, _snowFadingOut;
     private DateTime _snowPreviewUntil = DateTime.MinValue;
     private double _snowZClock;
+    private double _snowFadeOpacity = 1.0;
 
     private readonly FrostModel _frost = new();
     private readonly FrostLayer _frostLayer = new();
@@ -37,12 +39,20 @@ public partial class MainWindow
 
     public SnowSimulation Snow => _snow;
     public bool IsSnowRendering => _snowRendering;
+    internal SnowOverlayWindow? SnowOverlay => _snowWindow;
+    // For tests: how the overlay is made, so a GPU failure can be simulated.
+    internal Func<SnowOverlayWindow> CreateSnowOverlay { get; set; } = () => new SnowOverlayWindow();
+    // The overlay couldn't draw (no usable GPU or DirectComposition): no snow until agPod restarts.
+    public bool SnowUnavailable { get; private set; }
+    internal string SnowErrorLogPath { get; set; } =
+        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "agPod", "snow-error.log");
     public FrostModel Frost => _frost;
     public FrostLayer FrostLayer => _frostLayer;
 
     private void InitializeSnow()
     {
         _snowWatch.Tick += (_, _) => SnowWatchTick();
+        _snowFrame.Tick += OnSnowFrame;
         SettingsService.Instance.PropertyChanged += SnowSettingsChanged;
         Closed += (_, _) => DisposeSnow();
         Panel.SetZIndex(_frostLayer, 1);
@@ -52,7 +62,7 @@ public partial class MainWindow
     }
 
     private void SnowSettingsChanged(object? sender, PropertyChangedEventArgs e) =>
-        Dispatcher.BeginInvoke(() => { if (!_snowDisposed) SnowWatchTick(); });
+        Dispatcher.BeginInvoke(() => { if (!_snowDisposed) { EvaluateAod(); SnowWatchTick(); } });
 
     // Settings → Festive → Preview: snow falls for a while whatever the date or the pod is doing.
     public void PreviewSnow(TimeSpan duration)
@@ -65,10 +75,16 @@ public partial class MainWindow
 
     private bool SnowEnabled =>
         (SettingsService.Instance.Snow.IsOnAt(DateTime.Now) || SnowPreviewing)
-        && SettingsService.Instance.CurrentConfig.AnimationMode != AnimationMode.Off;
+        && SettingsService.Instance.CurrentConfig.AnimationMode != AnimationMode.Off
+        && !SnowUnavailable;
 
     // Never over a full-screen app or game, or on the lock screen.
     private bool SnowBlocked => _aodFullscreen || UserActivity.Instance.IsLocked;
+
+    private bool SnowBatteryBlocked =>
+        !SnowPreviewing
+        && !SettingsService.Instance.Snow.OnBattery
+        && AgyPet.Native.BatteryStatus.IsPowerThrottled();
 
     // The pod is active: showing at least one normal card in its shell, not the drawer or the always-on display.
     public bool IsPodActiveForSnow =>
@@ -77,7 +93,7 @@ public partial class MainWindow
         && ShellBorder.Width > PodVisualSpec.ShellWidthCollapsedIdle + .5
         && !_launcher.IsOpen && !_aodOverCards && _aodProgress <= .001;
 
-    private bool SnowFalling => SnowEnabled && !SnowBlocked && (IsPodActiveForSnow || SnowPreviewing);
+    private bool SnowFalling => SnowEnabled && !SnowBlocked && !SnowBatteryBlocked && (IsPodActiveForSnow || SnowPreviewing);
 
     private void SnowWatchTick()
     {
@@ -86,6 +102,26 @@ public partial class MainWindow
         // Out of season the date only needs checking now and then.
         _snowWatch.Interval = enabled ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(30);
         if (!enabled || SnowBlocked) { StopSnow(clear: true); TickFrost(); return; }
+        if (SnowBatteryBlocked)
+        {
+            if (_snowWindow is { IsVisible: true } && !_snow.IsIdle)
+            {
+                _snowFadingOut = true;
+                StartSnowRendering();
+            }
+            else
+            {
+                StopSnow(clear: true);
+                TickFrost();
+            }
+            return;
+        }
+        if (_snowFadingOut)
+        {
+            _snowFadingOut = false;
+            _snowFadeOpacity = 1.0;
+            if (_snowWindow != null) _snowWindow.Opacity = 1.0;
+        }
         if (SnowFalling || !_snow.IsStill) StartSnowRendering();
         else if (!_snowRendering)
         {
@@ -98,13 +134,14 @@ public partial class MainWindow
     private void MeltSlowly()
     {
         if (_snowWindow == null) return;
+        if (_snowWindow.Failed) { DisableSnow(_snowWindow.FailureReason); return; }
         double dt = _snowClock.Elapsed.TotalSeconds;
         if (dt < 1) return;
         _snowClock.Restart();
         _snowWindow.Place(_workArea);
         _snow.Resize((int)Math.Round(_workArea.Width), (int)Math.Round(_workArea.Height));
         _snow.Melt(dt, SettingsService.Instance.Snow.SettleOnTaskbar);
-        _snowWindow.Layer.InvalidateVisual();
+        _snowWindow.InvalidateVisual();
         _snowWindow.PlaceBelow(new WindowInteropHelper(this).Handle);
         if (_snow.IsIdle) StopSnow(clear: false);
     }
@@ -113,17 +150,23 @@ public partial class MainWindow
     {
         if (_snowRendering) return;
         ShowSnowWindow();
+        if (_snowWindow == null) return;
         _snowRendering = true;
         _snowClock.Restart();
-        CompositionTarget.Rendering += OnSnowFrame;
+        _snowFrame.Start();
     }
 
     private void ShowSnowWindow()
     {
         if (_snowWindow == null)
         {
-            _snowWindow = new SnowOverlayWindow();
-            _snowWindow.Layer.Simulation = _snow;
+            try { _snowWindow = CreateSnowOverlay(); }
+            catch (Exception ex)
+            {
+                DisableSnow(ex);
+                return;
+            }
+            _snowWindow.Simulation = _snow;
             _snowWindow.Closed += (_, _) => { _snowWindow = null; StopSnowFrames(); };
         }
         _snowWindow.Place(_workArea);
@@ -138,16 +181,19 @@ public partial class MainWindow
     {
         if (!_snowRendering) return;
         _snowRendering = false;
-        CompositionTarget.Rendering -= OnSnowFrame;
+        _snowFrame.Stop();
     }
 
     private void StopSnow(bool clear)
     {
         StopSnowFrames();
+        _snowFadingOut = false;
+        _snowFadeOpacity = 1.0;
+        if (_snowWindow != null) _snowWindow.Opacity = 1.0;
         if (clear) _snow.Clear();
         if (_snowWindow is { IsVisible: true })
         {
-            _snowWindow.Layer.InvalidateVisual();
+            _snowWindow.InvalidateVisual();
             _snowWindow.Hide();
         }
     }
@@ -157,7 +203,17 @@ public partial class MainWindow
         double dt = _snowClock.Elapsed.TotalSeconds;
         _snowClock.Restart();
         if (_snowWindow == null || _snowDisposed) { StopSnowFrames(); return; }
+        if (_snowWindow.Failed) { DisableSnow(_snowWindow.FailureReason); return; }
         if (!SnowEnabled || SnowBlocked) { StopSnow(clear: true); return; }
+        if (SnowBatteryBlocked) _snowFadingOut = true;
+        if (_snowFadingOut)
+        {
+            _snowFadeOpacity = Math.Max(0, _snowFadeOpacity - Math.Min(dt, 0.25) / 0.5);
+            _snowWindow.Opacity = _snowFadeOpacity;
+            _snowWindow.InvalidateVisual();
+            if (_snowFadeOpacity <= 0) StopSnow(clear: true);
+            return;
+        }
 
         var area = _workArea;
         _snowWindow.Place(area);
@@ -168,8 +224,16 @@ public partial class MainWindow
         TickFrost();
         var options = new SnowOptions(s.Density, s.SpeedFactor, s.Coverage == SnowCoverage.WholeScreen, s.SettleOnPod, falling,
             s.SettleOnTaskbar, s.FrostPod ? _frost.Ice : 0, SnowPreviewing ? 1 : SnowSimulation.IcicleGrowth);
-        _snow.Step(dt, IsPodActiveForSnow ? ShellSurface(area) : null, options);
-        _snowWindow.Layer.InvalidateVisual();
+        var surface = IsPodActiveForSnow ? ShellSurface(area) : null;
+        // SnowSimulation.Step clamps each step to 0.05 s; substep so 24 fps jitter never loses time.
+        double remaining = Math.Min(dt, 0.25);
+        while (remaining > 0)
+        {
+            double stepDt = Math.Min(remaining, 0.05);
+            _snow.Step(stepDt, surface, options);
+            remaining -= stepDt;
+        }
+        _snowWindow.InvalidateVisual();
 
         // Other topmost windows can come between; put the snow back under the pod now and then.
         _snowZClock += dt;
@@ -241,11 +305,30 @@ public partial class MainWindow
         return new SnowSurface(Left + p.X - area.Left, Top + p.Y - area.Top, ShellBorder.Width, height);
     }
 
+    // Turns snow off for this run instead of crashing, and notes why in snow-error.log.
+    private void DisableSnow(Exception? reason)
+    {
+        SnowUnavailable = true;
+        StopSnowFrames();
+        _snow.Clear();
+        var window = _snowWindow;
+        _snowWindow = null;
+        try { window?.Close(); } catch (Exception) { }
+        try
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SnowErrorLogPath)!);
+            System.IO.File.WriteAllText(SnowErrorLogPath,
+                $"{DateTime.Now:o} Snow turned off: the overlay couldn't draw.{Environment.NewLine}{reason}");
+        }
+        catch (Exception) { }
+    }
+
     private void DisposeSnow()
     {
         if (_snowDisposed) return;
         _snowDisposed = true;
         _snowWatch.Stop();
+        _snowFrame.Stop();
         SettingsService.Instance.PropertyChanged -= SnowSettingsChanged;
         StopSnowFrames();
         _snowWindow?.Close();

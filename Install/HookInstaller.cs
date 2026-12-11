@@ -76,12 +76,18 @@ public static class HookInstaller
                 Directory.CreateDirectory(targetDir);
             }
 
-            // Copy published files to permanent LocalAppData directory
-            string sourceDir = AppContext.BaseDirectory;
-            foreach (var file in Directory.GetFiles(sourceDir))
+            // Copy only shipped files to the permanent LocalAppData directory when installing from outside it.
+            string sourceDir = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string fullTargetDir = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (!string.Equals(sourceDir, fullTargetDir, StringComparison.OrdinalIgnoreCase))
             {
-                string dest = Path.Combine(targetDir, Path.GetFileName(file));
-                try { File.Copy(file, dest, overwrite: true); } catch { }
+                foreach (string name in new[] { "agPod.exe", "AgyPet.exe", "agPod-hook.exe", "THIRD-PARTY-LICENSES" })
+                {
+                    string src = Path.Combine(sourceDir, name);
+                    if (!File.Exists(src)) continue;
+                    string dest = Path.Combine(targetDir, name);
+                    try { File.Copy(src, dest, overwrite: true); } catch { }
+                }
             }
 
             string targetExe = Path.Combine(targetDir, "agPod.exe");
@@ -91,7 +97,8 @@ public static class HookInstaller
                 if (File.Exists(legacyExe)) targetExe = legacyExe;
             }
             string exePath = File.Exists(targetExe) ? targetExe : GetAppExecutablePath();
-            string cmdPrefix = exePath.Contains(' ') ? $"\"{exePath}\"" : exePath;
+            string hookCliPath = Path.Combine(targetDir, "agPod-hook.exe");
+            bool useHookCli = File.Exists(hookCliPath) && CanRunHookCli(hookCliPath);
 
             JsonObject root;
             if (File.Exists(path))
@@ -104,42 +111,7 @@ public static class HookInstaller
                 root = new JsonObject();
             }
 
-            var petHook = new JsonObject
-            {
-                ["PreInvocation"] = new JsonArray
-                {
-                    new JsonObject
-                    {
-                        ["command"] = $"{cmdPrefix} hook pre-invocation",
-                        ["timeout"] = 5
-                    }
-                },
-                ["PostToolUse"] = new JsonArray
-                {
-                    new JsonObject
-                    {
-                        ["matcher"] = "*",
-                        ["hooks"] = new JsonArray
-                        {
-                            new JsonObject
-                            {
-                                ["command"] = $"{cmdPrefix} hook post-status",
-                                ["timeout"] = 5
-                            }
-                        }
-                    }
-                },
-                ["Stop"] = new JsonArray
-                {
-                    new JsonObject
-                    {
-                        ["command"] = $"{cmdPrefix} hook done",
-                        ["timeout"] = 5
-                    }
-                }
-            };
-
-            root["pet"] = petHook;
+            root["pet"] = BuildPetHookObject(exePath, useHookCli ? hookCliPath : null);
             // Observe lifecycle only. PreToolUse runs before native permission evaluation
             // and must never become an independent approval gate or permission override.
 
@@ -156,6 +128,117 @@ public static class HookInstaller
         {
             return (false, $"Error installing global hooks: {ex.Message}");
         }
+    }
+
+    internal static JsonObject BuildPetHookObject(string appExePath, string? hookCliPath)
+    {
+        string cmdPrefix;
+        if (!string.IsNullOrWhiteSpace(hookCliPath))
+        {
+            cmdPrefix = hookCliPath.Contains(' ') ? $"\"{hookCliPath}\"" : hookCliPath;
+        }
+        else
+        {
+            string appPrefix = appExePath.Contains(' ') ? $"\"{appExePath}\"" : appExePath;
+            cmdPrefix = $"{appPrefix} hook";
+        }
+
+        return new JsonObject
+        {
+            ["PreInvocation"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["command"] = $"{cmdPrefix} pre-invocation",
+                    ["timeout"] = 5
+                }
+            },
+            ["PostToolUse"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["matcher"] = "*",
+                    ["hooks"] = new JsonArray
+                    {
+                        new JsonObject
+                        {
+                            ["command"] = $"{cmdPrefix} post-status",
+                            ["timeout"] = 5
+                        }
+                    }
+                }
+            },
+            ["Stop"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["command"] = $"{cmdPrefix} done",
+                    ["timeout"] = 5
+                }
+            }
+        };
+    }
+
+    internal static bool CanRunHookCli(string hookCliPath)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(hookCliPath, "--check")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            using var p = Process.Start(psi);
+            if (p == null) return false;
+            p.StandardInput.Close();
+            if (!p.WaitForExit(3000)) { try { p.Kill(); } catch { } return false; }
+            return p.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static void MigrateHooksIfNeeded(string? hooksPathOverride = null, string? hookCliPathOverride = null, Func<string, bool>? canRunOverride = null)
+    {
+        try
+        {
+            string path = hooksPathOverride ?? GetHooksJsonPath();
+            if (!File.Exists(path)) return;
+
+            string hookCliPath = hookCliPathOverride ?? Path.Combine(AppContext.BaseDirectory, "agPod-hook.exe");
+            if (!File.Exists(hookCliPath)) return;
+
+            var root = JsonNode.Parse(File.ReadAllText(path))?.AsObject();
+            if (root?["pet"] is not JsonObject pet) return;
+
+            string rawPet = pet.ToJsonString();
+            bool usesLegacyHook = rawPet.Contains(" hook pre-invocation", StringComparison.OrdinalIgnoreCase)
+                || rawPet.Contains(" hook post-status", StringComparison.OrdinalIgnoreCase)
+                || rawPet.Contains(" hook done", StringComparison.OrdinalIgnoreCase);
+            if (!usesLegacyHook) return;
+
+            if (!(canRunOverride?.Invoke(hookCliPath) ?? CanRunHookCli(hookCliPath))) return;
+
+            string backupPath = path + ".before-hook-cli.bak";
+            if (!File.Exists(backupPath))
+            {
+                File.Copy(path, backupPath, overwrite: false);
+            }
+
+            root["pet"] = BuildPetHookObject(GetAppExecutablePath(), hookCliPath);
+            var options = new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            };
+            File.WriteAllText(path, root.ToJsonString(options));
+        }
+        catch { /* Migration must never prevent GUI startup. */ }
     }
 
     public static (bool success, string message) Uninstall()

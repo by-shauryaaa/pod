@@ -159,6 +159,7 @@ public sealed class SecretStoreException : Exception
 public sealed class MemorySecretStore : ISecretStore
 {
     private readonly Dictionary<string, string> _items = new();
+    public int Count => _items.Count;
     public string? Read(string target) => _items.TryGetValue(target, out var v) ? v : null;
     public void Write(string target, string secret) => _items[target] = secret;
     public void Delete(string target) => _items.Remove(target);

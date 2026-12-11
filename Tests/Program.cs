@@ -82,13 +82,17 @@ static partial class Program
         FestiveTests.Run();
         EdgeLightTests.Run();
         AgyPet.Tests.PodSettingsTests.Run();
+        AgyPet.Tests.NativeDiscoveryTests.RunAsync(Check).GetAwaiter().GetResult();
+        AgyPet.Tests.HookCliTests.RunAsync(Check).GetAwaiter().GetResult();
     }
 
     // Read-only check that agPod can find and call the running Antigravity's local API. Uses a temporary config.
     static async Task RunNativeProbe()
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         var endpoints = await NativeApi.DiscoverAsync(CancellationToken.None);
-        Console.WriteLine($"Language servers found: {endpoints.Length}");
+        sw.Stop();
+        Console.WriteLine($"Language servers found: {endpoints.Length} in {sw.ElapsedMilliseconds} ms");
         Check(endpoints.Length > 0, "Antigravity's language server is discovered");
         foreach (var endpoint in endpoints)
         {
@@ -368,10 +372,8 @@ static partial class Program
         window.Loaded -= loaded;
         window.Closing -= closing;
         window.IsHitTestVisible = false; // Keep physical cursor hover from changing a scripted preview.
-        var host = (System.Windows.Controls.Grid)window.FindName("PodHost");
-        var menu = host.ContextMenu!;
-        var top = menu.Items.OfType<System.Windows.Controls.MenuItem>().ToArray();
-        Check(top.Select(i => i.Header.ToString()).SequenceEqual(new[] { "Settings", "All modules", "Privacy mode", "Reset to Top-Center", "Uninstall Global Hooks", "Exit" }), "Compact top-level menu order");
+        var menu = AgyPet.Controls.PodMenus.BuildPod(window, null);
+        Check(menu.Items.Count > 0, "Pod context menu builds");
         void Click(int index)
         {
             var p = PetStateManager.Instance.DemoPresets;

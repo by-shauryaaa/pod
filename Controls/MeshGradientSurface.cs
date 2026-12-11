@@ -9,7 +9,8 @@ namespace AgyPet.Controls;
 
 public sealed class MeshGradientSurface : FrameworkElement
 {
-    public const int FrameRate = 30;
+    public const int FrameRate = 15;
+    public const int BatteryFrameRate = 10;
     public const double PaletteTransitionMs = 700.0;
     public const double SpeedTau = 0.25;
     public const double DtMax = 0.1;
@@ -19,6 +20,7 @@ public sealed class MeshGradientSurface : FrameworkElement
     private readonly DrawingGroup _drawing = new();
     private readonly DispatcherTimer _timer;
     private readonly Stopwatch _clock = new();
+    private DateTime _powerCheckedAt = DateTime.MinValue;
 
     private readonly SolidColorBrush _baseBrush;
     private readonly RadialGradientBrush[] _slotBrushes = new RadialGradientBrush[5];
@@ -149,6 +151,7 @@ public sealed class MeshGradientSurface : FrameworkElement
 
         if (shouldRun && !_timer.IsEnabled)
         {
+            UpdatePowerFrameRate();
             _clock.Restart();
             _timer.Start();
         }
@@ -159,9 +162,22 @@ public sealed class MeshGradientSurface : FrameworkElement
         }
     }
 
+    private void UpdatePowerFrameRate()
+    {
+        var now = DateTime.UtcNow;
+        if ((now - _powerCheckedAt).TotalSeconds < 2) return;
+        _powerCheckedAt = now;
+        int targetFps = AgyPet.Native.BatteryStatus.IsPowerThrottled()
+            ? BatteryFrameRate
+            : FrameRate;
+        var interval = TimeSpan.FromMilliseconds(1000.0 / targetFps);
+        if (_timer.Interval != interval) _timer.Interval = interval;
+    }
+
     private void OnTick(object? sender, EventArgs e)
     {
         TickCount++;
+        UpdatePowerFrameRate();
         double elapsed = _clock.Elapsed.TotalSeconds;
         _clock.Restart();
         double dt = ClampDt(elapsed);

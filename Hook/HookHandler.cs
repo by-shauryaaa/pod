@@ -1,17 +1,56 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using AgyPet.Ipc;
 using AgyPet.Models;
 
 namespace AgyPet.Hook;
 
+internal sealed class HookDecisionLogEntry
+{
+    [JsonPropertyName("timestamp")]
+    public string Timestamp { get; set; } = "";
+
+    [JsonPropertyName("subcommand")]
+    public string Subcommand { get; set; } = "";
+
+    [JsonPropertyName("phase")]
+    public string Phase { get; set; } = "";
+
+    [JsonPropertyName("conversationId")]
+    public string? ConversationId { get; set; }
+
+    [JsonPropertyName("stepIdx")]
+    public int? StepIdx { get; set; }
+
+    [JsonPropertyName("tool")]
+    public string? Tool { get; set; }
+
+    [JsonPropertyName("commandHash")]
+    public string CommandHash { get; set; } = "";
+
+    [JsonPropertyName("decision")]
+    public string Decision { get; set; } = "none";
+}
+
+[JsonSerializable(typeof(HookPayload))]
+[JsonSerializable(typeof(IpcMessage))]
+[JsonSerializable(typeof(HookDecisionLogEntry))]
+internal partial class HookJsonContext : JsonSerializerContext
+{
+}
+
 public static class HookHandler
 {
-    public static async Task<int> RunAsync(string[] args)
+    internal static Func<IpcMessage, Task<bool>>? SendOverride { get; set; }
+    internal static string? DecisionLogDirOverride { get; set; }
+
+    public static async Task<int> RunAsync(string[] args, TextReader? inputOverride = null, TextWriter? outputOverride = null)
     {
-        if (!AgyPet.Config.PetConfig.Load().EnableAntigravity)
+        var flags = HookConfigReader.ReadFlags();
+        if (!flags.EnableAntigravity)
         {
             return 0;
         }
@@ -19,7 +58,11 @@ public static class HookHandler
         string subCommand = args.Length > 1 ? args[1].ToLowerInvariant() : "status";
 
         string stdinContent = "";
-        if (Console.IsInputRedirected)
+        if (inputOverride != null)
+        {
+            stdinContent = await inputOverride.ReadToEndAsync();
+        }
+        else if (Console.IsInputRedirected)
         {
             try
             {
@@ -39,7 +82,7 @@ public static class HookHandler
         {
             try
             {
-                payload = JsonSerializer.Deserialize<HookPayload>(trimmedStdin);
+                payload = JsonSerializer.Deserialize(trimmedStdin, HookJsonContext.Default.HookPayload);
             }
             catch
             {
@@ -51,7 +94,7 @@ public static class HookHandler
         string projectPath = payload?.WorkspacePaths != null && payload.WorkspacePaths.Length > 0 ? payload.WorkspacePaths[0] : "";
         string convId = payload?.ConversationId ?? Guid.NewGuid().ToString();
         string output = "{}";
-        LogMinimalDecision(subCommand, payload, output, "invoked");
+        LogMinimalDecision(flags.EnableDecisionLogging, subCommand, payload, "invoked");
 
         switch (subCommand)
         {
@@ -67,10 +110,6 @@ public static class HookHandler
                 await HandlePostStatusAsync(payload, project, projectPath, convId);
                 break;
 
-            case "approve":
-                await HandlePreStatusAsync(payload, project, projectPath, convId);
-                break;
-
             case "done":
                 await HandleDoneAsync(payload, project, projectPath, convId);
                 break;
@@ -80,19 +119,21 @@ public static class HookHandler
                 break;
         }
 
-        LogMinimalDecision(subCommand, payload, output, "completed");
-        Console.WriteLine(output);
+        LogMinimalDecision(flags.EnableDecisionLogging, subCommand, payload, "completed");
+        await (outputOverride ?? Console.Out).WriteLineAsync(output);
         return 0;
     }
 
-    private static void LogMinimalDecision(string subCommand, HookPayload? payload, string output, string phase)
+    private static Task SendMessageAsync(IpcMessage msg) =>
+        SendOverride != null ? SendOverride(msg) : NamedPipeClient.SendFireAndForgetAsync(msg);
+
+    private static void LogMinimalDecision(bool enableLogging, string subCommand, HookPayload? payload, string phase)
     {
         try
         {
-            var config = AgyPet.Config.PetConfig.Load();
-            if (!config.EnableDecisionLogging) return;
+            if (!enableLogging) return;
 
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AgyPet");
+            string dir = DecisionLogDirOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AgyPet");
             Directory.CreateDirectory(dir);
 
             string commandHash = "";
@@ -102,17 +143,16 @@ public static class HookHandler
                 commandHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rawTarget)))[..16];
             }
 
-            using var result = JsonDocument.Parse(output);
-            var entry = new
+            var entry = new HookDecisionLogEntry
             {
-                timestamp = DateTime.UtcNow.ToString("o"),
-                subcommand = subCommand,
-                phase,
-                conversationId = payload?.ConversationId,
-                stepIdx = payload?.StepIdx,
-                tool = payload?.ToolCall?.Name,
-                commandHash,
-                decision = result.RootElement.TryGetProperty("decision", out var decision) ? decision.GetString() : "none"
+                Timestamp = DateTime.UtcNow.ToString("o"),
+                Subcommand = subCommand,
+                Phase = phase,
+                ConversationId = payload?.ConversationId,
+                StepIdx = payload?.StepIdx,
+                Tool = payload?.ToolCall?.Name,
+                CommandHash = commandHash,
+                Decision = "none"
             };
 
             using var mutex = new System.Threading.Mutex(false, @"Local\AgyPet_HookDecisionLog");
@@ -123,7 +163,7 @@ public static class HookHandler
             try 
             { 
                 string logPath = Path.Combine(dir, "hooks.jsonl");
-                File.AppendAllText(logPath, JsonSerializer.Serialize(entry) + Environment.NewLine); 
+                File.AppendAllText(logPath, JsonSerializer.Serialize(entry, HookJsonContext.Default.HookDecisionLogEntry) + Environment.NewLine); 
             }
             finally { mutex.ReleaseMutex(); }
         }
@@ -144,7 +184,7 @@ public static class HookHandler
             Detail = ""
         };
 
-        await NamedPipeClient.SendFireAndForgetAsync(msg);
+        await SendMessageAsync(msg);
     }
 
     private static async Task HandlePreStatusAsync(HookPayload? payload, string project, string projectPath, string convId)
@@ -165,13 +205,12 @@ public static class HookHandler
             Detail = detail
         };
 
-        await NamedPipeClient.SendFireAndForgetAsync(msg);
+        await SendMessageAsync(msg);
     }
 
     private static async Task HandlePostStatusAsync(HookPayload? payload, string project, string projectPath, string convId)
     {
         string toolName = payload?.ToolCall?.Name ?? "";
-        bool hasError = !string.IsNullOrWhiteSpace(payload?.Error);
         string detail = ExtractLiteralDetail(payload?.ToolCall);
 
         var msg = new IpcMessage
@@ -186,7 +225,7 @@ public static class HookHandler
             Text = payload?.Error ?? ""
         };
 
-        await NamedPipeClient.SendFireAndForgetAsync(msg);
+        await SendMessageAsync(msg);
     }
 
     private static async Task HandleDoneAsync(HookPayload? payload, string project, string projectPath, string convId)
@@ -238,7 +277,7 @@ public static class HookHandler
             Detail = detail
         };
 
-        await NamedPipeClient.SendFireAndForgetAsync(msg);
+        await SendMessageAsync(msg);
     }
 
     private static string ExtractProjectName(string[]? workspacePaths)

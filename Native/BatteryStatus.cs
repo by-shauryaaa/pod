@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace AgyPet.Native;
 
-public sealed record BatteryReading(bool HasBattery, int Percent, bool Charging, bool OnAc, TimeSpan? Remaining, TimeSpan? ToFull);
+public sealed record BatteryReading(bool HasBattery, int Percent, bool Charging, bool OnAc, TimeSpan? Remaining, TimeSpan? ToFull, bool EnergySaver = false);
 
 public static class BatteryStatus
 {
@@ -27,6 +27,30 @@ public static class BatteryStatus
 
     public static bool HasBattery => Read().HasBattery;
 
+    public static bool ShouldThrottlePower(BatteryReading reading) =>
+        reading.EnergySaver || (reading.HasBattery && !reading.OnAc);
+
+    private static readonly TimeSpan ThrottleCacheFor = TimeSpan.FromSeconds(2);
+    private static long _throttleCheckedAt = long.MinValue;
+    private static bool _throttled;
+
+    // For animation loops: whether to save power, re-read at most every 2 s. Reads only GetSystemPowerStatus,
+    // never the WinRT battery report that DefaultRead fetches while charging.
+    public static bool IsPowerThrottled()
+    {
+        if (Reader != DefaultRead) return ShouldThrottlePower(Reader());
+        long now = Environment.TickCount64;
+        if (_throttleCheckedAt != long.MinValue && now - _throttleCheckedAt < ThrottleCacheFor.TotalMilliseconds) return _throttled;
+        _throttleCheckedAt = now;
+        _throttled = GetSystemPowerStatus(out var s) && ThrottleFromStatus(s.ACLineStatus, s.BatteryFlag, s.SystemStatusFlag);
+        return _throttled;
+    }
+
+    // The same answer as ShouldThrottlePower(DefaultRead()). ACLineStatus 1 = on AC; BatteryFlag 128 = no battery;
+    // SystemStatusFlag 1 = Energy Saver on.
+    internal static bool ThrottleFromStatus(byte acLineStatus, byte batteryFlag, byte systemStatusFlag) =>
+        (batteryFlag & 128) == 0 && (systemStatusFlag == 1 || acLineStatus != 1);
+
     public static BatteryReading DefaultRead()
     {
         if (!GetSystemPowerStatus(out var status))
@@ -38,6 +62,7 @@ public static class BatteryStatus
 
         bool onAc = status.ACLineStatus == 1;
         bool charging = (status.BatteryFlag & 8) != 0;
+        bool energySaver = status.SystemStatusFlag == 1;
         int percent = status.BatteryLifePercent == 255 ? -1 : status.BatteryLifePercent;
 
         TimeSpan? remaining = null;
@@ -70,6 +95,6 @@ public static class BatteryStatus
             }
         }
 
-        return new BatteryReading(true, percent, charging, onAc, remaining, toFull);
+        return new BatteryReading(true, percent, charging, onAc, remaining, toFull, energySaver);
     }
 }

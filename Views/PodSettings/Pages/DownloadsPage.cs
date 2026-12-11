@@ -30,7 +30,6 @@ public sealed class DownloadsPage : SettingsPage
     // Preview section
     private StackPanel? _previewSection;
 
-    private PropertyChangedEventHandler? _settingsHandler;
     private EventHandler? _statusHandler;
     private bool _loading;
 
@@ -154,17 +153,6 @@ public sealed class DownloadsPage : SettingsPage
     {
         DownloadsModule?.RetryFolder();
 
-        _settingsHandler = (_, e) =>
-        {
-            if (e.PropertyName is nameof(SettingsService.Downloads) or nameof(SettingsService.DownloadsEnabled)
-                or nameof(SettingsService.EnableToasts) or nameof(SettingsService.ToastDoNotDisturb)
-                or nameof(SettingsService.DeveloperMode))
-            {
-                Dispatcher.BeginInvoke(OnSettingsReload);
-            }
-        };
-        SettingsService.Instance.PropertyChanged += _settingsHandler;
-
         if (DownloadsModule is { } module)
         {
             _statusHandler = (_, _) => Dispatcher.BeginInvoke(RefreshDownloadsStatus);
@@ -194,6 +182,7 @@ public sealed class DownloadsPage : SettingsPage
     public override void OnSettingsChanged(string? propertyName)
     {
         if (propertyName is nameof(SettingsService.Downloads) or nameof(SettingsService.DownloadsEnabled)
+            or nameof(SettingsService.EnableToasts) or nameof(SettingsService.ToastDoNotDisturb)
             or nameof(SettingsService.DeveloperMode) or null or "")
         {
             OnSettingsReload();
@@ -202,7 +191,6 @@ public sealed class DownloadsPage : SettingsPage
 
     public override void Dispose()
     {
-        if (_settingsHandler != null) SettingsService.Instance.PropertyChanged -= _settingsHandler;
         if (_statusHandler != null && DownloadsModule is { } module) module.StatusChanged -= _statusHandler;
     }
 }

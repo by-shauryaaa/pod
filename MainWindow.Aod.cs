@@ -206,7 +206,7 @@ public partial class MainWindow
         else if (_aodOverCards) SetAodOverCards(true);
         _edgeWatcher?.SetRunning(settings.Enabled && !locked
             && (settings.Trigger == AodTrigger.TopCentre || (settings.OverCards && cardsVisible)));
-        if ((settings.Enabled || SettingsService.Instance.HideInFullscreen) && !locked && !SuppressFullscreenCheck) { if (!_aodFullscreenTimer.IsEnabled) _aodFullscreenTimer.Start(); }
+        if ((settings.Enabled || SettingsService.Instance.HideInFullscreen || SnowEnabled) && !locked && !SuppressFullscreenCheck) { if (!_aodFullscreenTimer.IsEnabled) _aodFullscreenTimer.Start(); }
         else { _aodFullscreenTimer.Stop(); _aodFullscreen = false; }
 
         bool show = AodController.ShouldShow(settings, _aod.IsPeeking, cardsVisible && !_aodOverCards, _launcher.IsOpen, locked,

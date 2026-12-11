@@ -43,13 +43,6 @@ public static class PodVisualSpec
     public const double MiniIconSize = 16.0;
     public const double MiniIconGap = 4.0;
     public const double MiniFontSize = 12.0;
-    public const double MiniLineHeight = 16.0;
-    public const double MiniFramePadding = 8.0;
-    public const double MiniFrameGap = 6.0;
-    public const double MiniRowRadius = 6.0;
-    public const double MiniRowPadding = 4.0;
-    public const double MiniRowHeight = 37.0;
-    public const double MiniButtonHeight = 24.0;
     public const double AodPeekUnvisitedMs = 5000.0;
     public static double AodPeekAfterLeaveMs => PodLeaveDelayMs;
     // Half-width of the top-edge strip around the pod's centre that triggers a peek.
@@ -102,13 +95,10 @@ public static class PodVisualSpec
     public const double ButtonGap = 4.0;
     public const double ButtonHeight = 24.0;
     public const double ButtonCornerRadius = 12.0;
-    public const double DetailCornerRadius = 8.0;
     public const double BodyFontSize = 10.0;
     public const double TitleFontSize = 12.0;
-    public const double CommandFontSize = 8.0;
     public const double BodyLineHeight = 13.0;
     public const double TitleLineHeight = 16.0;
-    public const double CommandLineHeight = 10.0;
     public static Thickness CollapsedPadding => new(8, 5, 8, 5);
     public static Thickness ExpandedPadding => new(8, 5, 8, 8);
     public static Thickness SectionMargin => new(0, 0, 0, SectionGap);

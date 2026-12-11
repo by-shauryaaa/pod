@@ -162,6 +162,7 @@ public partial class App : Application
 
         // Register toast activation early so a toast that launched the app is handled.
         AgyPet.Notifications.ToastNotificationService.Initialize();
+        HookInstaller.MigrateHooksIfNeeded();
 
         var mainWindow = new MainWindow();
         mainWindow.Show();

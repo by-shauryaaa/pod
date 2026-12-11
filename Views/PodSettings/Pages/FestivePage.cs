@@ -18,6 +18,7 @@ public sealed class FestivePage : SettingsPage
     private CheckBox _settleSwitch = null!;
     private CheckBox _taskbarSwitch = null!;
     private CheckBox _frostSwitch = null!;
+    private CheckBox _batterySwitch = null!;
     private TextBlock _statusNote = null!;
     private Border _ultraSegmented = null!;
     private CheckBox _lightsSwitch = null!, _snowmanSwitch = null!, _santaSwitch = null!, _songsSwitch = null!;
@@ -73,6 +74,11 @@ public sealed class FestivePage : SettingsPage
             if (!_loading) SettingsService.Instance.UpdateSnow(c => c.FrostPod = on);
         }, "Frost and icicles on the pod");
 
+        _batterySwitch = SettingsUi.Switch(s.OnBattery, on =>
+        {
+            if (!_loading) SettingsService.Instance.UpdateSnow(c => c.OnBattery = on);
+        }, "Snow on battery");
+
         var preview = SettingsUi.Button("Preview for a minute", () => MainWindow.Instance?.PreviewSnow(TimeSpan.FromMinutes(1)),
             "Preview snow for a minute");
 
@@ -84,6 +90,7 @@ public sealed class FestivePage : SettingsPage
             SettingsUi.Row("Settle on the pod", "Snow piles up on the pod and slides off the ends", _settleSwitch),
             SettingsUi.Row("Settle on the taskbar", "Snow drifts along the taskbar and slowly melts", _taskbarSwitch),
             SettingsUi.Row("Frost and icicles", "The pod frosts over the longer it's up. During a Pomodoro, the frost is the timer", _frostSwitch),
+            SettingsUi.Row("Snow on battery", "Keep snowing on battery power or Energy Saver", _batterySwitch),
             SettingsUi.Row("Preview", "Snow falls for a minute, even outside December or when the pod is idle", preview));
 
         _statusNote = SettingsUi.Note("");
@@ -173,6 +180,7 @@ public sealed class FestivePage : SettingsPage
             if (_settleSwitch.IsChecked != s.SettleOnPod) _settleSwitch.IsChecked = s.SettleOnPod;
             if (_taskbarSwitch.IsChecked != s.SettleOnTaskbar) _taskbarSwitch.IsChecked = s.SettleOnTaskbar;
             if (_frostSwitch.IsChecked != s.FrostPod) _frostSwitch.IsChecked = s.FrostPod;
+            if (_batterySwitch.IsChecked != s.OnBattery) _batterySwitch.IsChecked = s.OnBattery;
             var f = SettingsService.Instance.Festive;
             SettingsUi.UpdateSegmented(_ultraSegmented, f.Schedule);
             if (_lightsSwitch.IsChecked != f.Lights) _lightsSwitch.IsChecked = f.Lights;

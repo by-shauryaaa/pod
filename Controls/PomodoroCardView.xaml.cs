@@ -41,6 +41,7 @@ public partial class PomodoroCardView : UserControl
     public const double LineGap = 2.0;
 
     private static double? _fittedFontSize;
+    private static double _fittedDpi;
     private static double _digitWidth;
     private static double _colonWidth;
 
@@ -91,9 +92,9 @@ public partial class PomodoroCardView : UserControl
     // Largest Geist SemiBold size at which "88:88" fits the 52-DIP column (14–20 DIP).
     private (double size, double digit, double colon) FitTime()
     {
-        if (_fittedFontSize is { } cached) return (cached, _digitWidth, _colonWidth);
-        var typeface = new Typeface(TimeFontFamily(), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        if (_fittedFontSize is { } cached && _fittedDpi == dpi) return (cached, _digitWidth, _colonWidth);
+        var typeface = new Typeface(TimeFontFamily(), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
         double Width(string s, double size) =>
             new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size, Brushes.Black, dpi).WidthIncludingTrailingWhitespace;
 
@@ -105,6 +106,7 @@ public partial class PomodoroCardView : UserControl
         double size = 20;
         while (size > 14 && 4 * DevicePixels(digitAt1 * size) + DevicePixels(colonAt1 * size) > TimeColumnWidth) size -= 0.5;
         _fittedFontSize = size;
+        _fittedDpi = dpi;
         _digitWidth = DevicePixels(digitAt1 * size);
         _colonWidth = DevicePixels(colonAt1 * size);
         return (size, _digitWidth, _colonWidth);

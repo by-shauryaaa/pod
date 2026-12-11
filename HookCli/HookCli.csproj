@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>agPod-hook</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- Ships its own runtime: agPod is self-contained, so a PC may have no .NET installed. -->
+    <SelfContained>true</SelfContained>
+    <PublishTrimmed>true</PublishTrimmed>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Hook\HookConfigReader.cs" Link="Hook\HookConfigReader.cs" />
+    <Compile Include="..\Hook\HookHandler.cs" Link="Hook\HookHandler.cs" />
+    <Compile Include="..\Ipc\NamedPipeClient.cs" Link="Ipc\NamedPipeClient.cs" />
+    <Compile Include="..\Ipc\NamedPipeConfig.cs" Link="Ipc\NamedPipeConfig.cs" />
+    <Compile Include="..\Models\IpcMessages.cs" Link="Models\IpcMessages.cs" />
+  </ItemGroup>
+</Project>
