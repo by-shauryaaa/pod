@@ -51,7 +51,7 @@ public static class ToastNotificationService
     {
         try
         {
-            var config = PetConfig.Load();
+            var config = SettingsService.Instance.CurrentConfig;
             if (!config.EnableToasts || config.ToastDoNotDisturb || !config.EnableAntigravity) return;
 
             // Deduplicate repeat triggers
@@ -109,7 +109,7 @@ public static class ToastNotificationService
     {
         try
         {
-            var config = PetConfig.Load();
+            var config = SettingsService.Instance.CurrentConfig;
             if (!config.EnableToasts || config.ToastDoNotDisturb || !moduleAllows(config)) return;
             Initialize();
 
@@ -182,8 +182,7 @@ public static class ToastNotificationService
 
     public static void NotifyTaskFinished(string project, string projectPath, string summary, TimeSpan duration, int windowPid = 0)
     {
-        var config = PetConfig.Load();
-        if (duration.TotalSeconds >= config.LongTaskToastThresholdSeconds)
+        if (duration.TotalSeconds >= SettingsService.Instance.LongTaskToastThresholdSeconds)
         {
             ShowToast("Task Finished · Pod", $"{project}: {summary}", $"finished:{project}:{DateTime.UtcNow.Ticks / TimeSpan.TicksPerMinute}", project, projectPath, windowPid);
         }

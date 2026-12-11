@@ -25,7 +25,6 @@ public static class SettingsIcons
     public static Geometry DragHandle => MaterialSymbols.DragIndicator;
     public static Geometry ExpandMore => MaterialSymbols.ExpandMore;
     public static Geometry ExpandLess => MaterialSymbols.ExpandLess;
-    public static Geometry ChevronRight => MaterialSymbols.ChevronRight;
     public static Geometry StatusOk => MaterialSymbols.CheckCircle;
     public static Geometry StatusProblem => MaterialSymbols.Error;
     public static Geometry OpenInNew => MaterialSymbols.OpenInNew;
@@ -33,10 +32,7 @@ public static class SettingsIcons
     public static Geometry RestartAlt => MaterialSymbols.RestartAlt;
     public static Geometry Settings => MaterialSymbols.Settings;
     public static Geometry PowerSettingsNew => MaterialSymbols.PowerSettingsNew;
-    public static Geometry Pause => MaterialSymbols.PauseCircle;
-    public static Geometry Resume => MaterialSymbols.PlayCircle;
     public static Geometry Apps => MaterialSymbols.Apps;
-    public static Geometry VisibilityOff => MaterialSymbols.VisibilityOffRounded;
     public static Geometry Folder => MaterialSymbols.Folder;
     public static Geometry Tune => MaterialSymbols.Tune;
     public static Geometry Shield => MaterialSymbols.Shield;

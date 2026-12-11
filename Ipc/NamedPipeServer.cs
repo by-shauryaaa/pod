@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using AgyPet.Hook;
 using AgyPet.Models;
 using AgyPet.State;
 
@@ -13,11 +14,10 @@ namespace AgyPet.Ipc;
 public class NamedPipeServer : IDisposable
 {
     private readonly CancellationTokenSource _cts = new();
-    private Task? _listenerTask;
 
     public void Start()
     {
-        _listenerTask = Task.Run(ListenLoopAsync);
+        _ = Task.Run(ListenLoopAsync);
     }
 
     private async Task ListenLoopAsync()
@@ -58,9 +58,9 @@ public class NamedPipeServer : IDisposable
             {
                 using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
                 var line = await reader.ReadLineAsync(ct);
-                if (string.IsNullOrWhiteSpace(line) || line.Length > MaxMessageSizeBytes) return;
+                if (string.IsNullOrWhiteSpace(line) || Encoding.UTF8.GetByteCount(line) > MaxMessageSizeBytes) return;
 
-                var msg = JsonSerializer.Deserialize<IpcMessage>(line);
+                var msg = JsonSerializer.Deserialize(line, HookJsonContext.Default.IpcMessage);
                 if (msg == null) return;
 
                 if (msg.Type == "pre-invocation")
@@ -97,7 +97,7 @@ public class NamedPipeServer : IDisposable
                     await using var writer = new StreamWriter(stream, Encoding.UTF8, leaveOpen: true);
                     var respJson = JsonSerializer.Serialize(decision);
                     await writer.WriteLineAsync(respJson);
-                    await writer.FlushAsync();
+                    await writer.FlushAsync(ct);
                 }
             }
             catch

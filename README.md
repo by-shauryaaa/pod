@@ -111,7 +111,6 @@ ISCC /DMyAppPublishDir=dist\x64 /DMyAppOutputBaseFilename=agPod-Setup-x64 /DMyAp
 - `agPod-hook.exe` is self-contained and trimmed (about 20 MB), so hooks work on PCs without .NET installed; its settings live in `HookCli.csproj`.
 - If `dotnet publish` fails with `MSB4216` or can't find the SDK, check that `DOTNET_ROOT` and `MSBuildSDKsPath` aren't pointing at a different SDK.
 - If `ISCC` isn't on your PATH, run `ISCC.exe` from the Inno Setup folder. Keep the script's `AppId` unchanged so new installers upgrade the existing app.
-- `installer.ps1` is an old helper that installs to `%LOCALAPPDATA%\AgyPet`; it isn't the release installer.
 
 ### Project layout
 | Folder | What's in it |

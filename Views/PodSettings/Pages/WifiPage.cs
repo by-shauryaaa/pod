@@ -24,7 +24,6 @@ public sealed class WifiPage : SettingsPage
     // Preview states
     private StackPanel? _previewSection;
 
-    private PropertyChangedEventHandler? _settingsHandler;
     private EventHandler? _statusHandler;
     private bool _loading;
 
@@ -152,16 +151,6 @@ public sealed class WifiPage : SettingsPage
 
     public override void Load()
     {
-        _settingsHandler = (_, e) =>
-        {
-            if (e.PropertyName is nameof(SettingsService.CaptivePortal) or nameof(SettingsService.CaptivePortalEnabled)
-                or nameof(SettingsService.DeveloperMode))
-            {
-                Dispatcher.BeginInvoke(OnSettingsReload);
-            }
-        };
-        SettingsService.Instance.PropertyChanged += _settingsHandler;
-
         if (CaptivePortalModule is { } module)
         {
             _statusHandler = (_, _) => Dispatcher.BeginInvoke(RefreshNetworkStatus);
@@ -199,7 +188,6 @@ public sealed class WifiPage : SettingsPage
 
     public override void Dispose()
     {
-        if (_settingsHandler != null) SettingsService.Instance.PropertyChanged -= _settingsHandler;
         if (_statusHandler != null && CaptivePortalModule is { } module) module.StatusChanged -= _statusHandler;
     }
 }

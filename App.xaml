@@ -13,9 +13,6 @@
         <!-- General Sans font family as fallback/legacy -->
         <FontFamily x:Key="GeneralSans">pack://application:,,,/Assets/Fonts/#General Sans, Segoe UI, sans-serif</FontFamily>
 
-        <!-- Azeret Mono font family as fallback/legacy -->
-        <FontFamily x:Key="AzeretMono">pack://application:,,,/Assets/Fonts/#Azeret Mono, Consolas, Courier New</FontFamily>
-
         <!-- Dynamic Menu Theme Brushes (updated at runtime to match Windows Light/Dark theme) -->
         <SolidColorBrush x:Key="MenuBackgroundBrush" Color="#F8F8F8" />
         <SolidColorBrush x:Key="MenuBorderBrush" Color="#DCDCDC" />

@@ -32,7 +32,6 @@ public sealed class PomodoroPage : SettingsPage
     // Preview states
     private StackPanel? _previewSection;
 
-    private PropertyChangedEventHandler? _settingsHandler;
     private EventHandler? _statusHandler;
     private bool _loading;
 
@@ -231,17 +230,6 @@ public sealed class PomodoroPage : SettingsPage
 
     public override void Load()
     {
-        _settingsHandler = (_, e) =>
-        {
-            if (e.PropertyName is nameof(SettingsService.Pomodoro) or nameof(SettingsService.PomodoroEnabled)
-                or nameof(SettingsService.EnableToasts) or nameof(SettingsService.ToastDoNotDisturb)
-                or nameof(SettingsService.DeveloperMode))
-            {
-                Dispatcher.BeginInvoke(OnSettingsReload);
-            }
-        };
-        SettingsService.Instance.PropertyChanged += _settingsHandler;
-
         if (PomodoroModule is { } module)
         {
             _statusHandler = (_, _) => Dispatcher.BeginInvoke(RefreshPomodoroStatus);
@@ -275,6 +263,7 @@ public sealed class PomodoroPage : SettingsPage
     public override void OnSettingsChanged(string? propertyName)
     {
         if (propertyName is nameof(SettingsService.Pomodoro) or nameof(SettingsService.PomodoroEnabled)
+            or nameof(SettingsService.EnableToasts) or nameof(SettingsService.ToastDoNotDisturb)
             or nameof(SettingsService.DeveloperMode) or null or "")
         {
             OnSettingsReload();
@@ -283,7 +272,6 @@ public sealed class PomodoroPage : SettingsPage
 
     public override void Dispose()
     {
-        if (_settingsHandler != null) SettingsService.Instance.PropertyChanged -= _settingsHandler;
         if (_statusHandler != null && PomodoroModule is { } module) module.PresentationChanged -= _statusHandler;
     }
 }

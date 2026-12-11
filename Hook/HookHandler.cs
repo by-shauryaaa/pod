@@ -94,7 +94,7 @@ public static class HookHandler
         string projectPath = payload?.WorkspacePaths != null && payload.WorkspacePaths.Length > 0 ? payload.WorkspacePaths[0] : "";
         string convId = payload?.ConversationId ?? Guid.NewGuid().ToString();
         string output = "{}";
-        LogMinimalDecision(flags.EnableDecisionLogging, subCommand, payload, output, "invoked");
+        LogMinimalDecision(flags.EnableDecisionLogging, subCommand, payload, "invoked");
 
         switch (subCommand)
         {
@@ -110,10 +110,6 @@ public static class HookHandler
                 await HandlePostStatusAsync(payload, project, projectPath, convId);
                 break;
 
-            case "approve":
-                await HandlePreStatusAsync(payload, project, projectPath, convId);
-                break;
-
             case "done":
                 await HandleDoneAsync(payload, project, projectPath, convId);
                 break;
@@ -123,7 +119,7 @@ public static class HookHandler
                 break;
         }
 
-        LogMinimalDecision(flags.EnableDecisionLogging, subCommand, payload, output, "completed");
+        LogMinimalDecision(flags.EnableDecisionLogging, subCommand, payload, "completed");
         await (outputOverride ?? Console.Out).WriteLineAsync(output);
         return 0;
     }
@@ -131,7 +127,7 @@ public static class HookHandler
     private static Task SendMessageAsync(IpcMessage msg) =>
         SendOverride != null ? SendOverride(msg) : NamedPipeClient.SendFireAndForgetAsync(msg);
 
-    private static void LogMinimalDecision(bool enableLogging, string subCommand, HookPayload? payload, string output, string phase)
+    private static void LogMinimalDecision(bool enableLogging, string subCommand, HookPayload? payload, string phase)
     {
         try
         {
@@ -147,7 +143,6 @@ public static class HookHandler
                 commandHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rawTarget)))[..16];
             }
 
-            using var result = JsonDocument.Parse(output);
             var entry = new HookDecisionLogEntry
             {
                 Timestamp = DateTime.UtcNow.ToString("o"),
@@ -157,7 +152,7 @@ public static class HookHandler
                 StepIdx = payload?.StepIdx,
                 Tool = payload?.ToolCall?.Name,
                 CommandHash = commandHash,
-                Decision = result.RootElement.TryGetProperty("decision", out var decision) ? decision.GetString() ?? "none" : "none"
+                Decision = "none"
             };
 
             using var mutex = new System.Threading.Mutex(false, @"Local\AgyPet_HookDecisionLog");
@@ -216,7 +211,6 @@ public static class HookHandler
     private static async Task HandlePostStatusAsync(HookPayload? payload, string project, string projectPath, string convId)
     {
         string toolName = payload?.ToolCall?.Name ?? "";
-        bool hasError = !string.IsNullOrWhiteSpace(payload?.Error);
         string detail = ExtractLiteralDetail(payload?.ToolCall);
 
         var msg = new IpcMessage

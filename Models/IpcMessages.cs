@@ -47,7 +47,7 @@ public class IpcMessage
     public string Detail { get; set; } = string.Empty;
 
     [JsonPropertyName("editCount")]
-    public int EditCount { get; set; }
+    public int EditCount { get; set; } = -1;
 
     [JsonPropertyName("chatName")]
     public string ChatName { get; set; } = string.Empty;

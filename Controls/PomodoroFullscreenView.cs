@@ -98,7 +98,6 @@ public sealed class PomodoroFullscreenView : Grid
     };
     private readonly Button _primary, _secondary, _exit;
     private readonly TextBlock _primaryText, _secondaryText;
-    private readonly Border _primaryBody;
 
     private PomodoroFullscreenModel? _model;
     private Color _color = PomodoroModule.FocusColor;
@@ -131,7 +130,7 @@ public sealed class PomodoroFullscreenView : Grid
         System.Windows.Automation.AutomationProperties.SetName(digits, "Time left");
         _frame.Children.Add(digits);
 
-        (_primary, _primaryBody, _primaryText) = CreatePill(filled: true);
+        (_primary, _, _primaryText) = CreatePill(filled: true);
         (_secondary, _, _secondaryText) = CreatePill(filled: false);
         _secondary.Margin = new Thickness(ButtonGap, 0, 0, 0);
         _primary.Click += (_, _) => PrimaryRequested?.Invoke(this, EventArgs.Empty);

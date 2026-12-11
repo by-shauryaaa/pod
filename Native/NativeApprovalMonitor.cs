@@ -624,10 +624,19 @@ public sealed class NativeApprovalMonitor : IDisposable
         _stop.Cancel();
         _ = Task.Run(async () =>
         {
-            if (_loop != null) await _loop;
-            await _gate.WaitAsync();
-            try { foreach (var server in _servers.Values) server.Dispose(); }
-            finally { _gate.Release(); }
+            try
+            {
+                if (_loop != null) await _loop;
+                await _gate.WaitAsync();
+                try { foreach (var server in _servers.Values) server.Dispose(); }
+                finally { _gate.Release(); }
+            }
+            catch { }
+            finally
+            {
+                _stop.Dispose();
+                _gate.Dispose();
+            }
         });
     }
 }

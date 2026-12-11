@@ -46,7 +46,6 @@ public partial class MainWindow
 
     public bool IsModuleDrawerOpen => _launcher.IsOpen;
     public string? SelectedDrawerModuleId => _launcher.SelectedModuleId;
-    private void MenuAllModules_Click(object sender, RoutedEventArgs e) => OpenModuleDrawer();
 
     private void InitializeLauncher()
     {
@@ -130,7 +129,9 @@ public partial class MainWindow
             or nameof(SettingsService.Calendar) or nameof(SettingsService.PomodoroEnabled)
             or nameof(SettingsService.Pomodoro) or nameof(SettingsService.DownloadsEnabled)
             or nameof(SettingsService.Downloads) or nameof(SettingsService.ScreenshotsEnabled)
-            or nameof(SettingsService.Screenshots)) DispatchLauncherRefresh();
+            or nameof(SettingsService.Screenshots) or nameof(SettingsService.MusicEnabled)
+            or nameof(SettingsService.Music) or nameof(SettingsService.CaptivePortalEnabled)
+            or nameof(SettingsService.CaptivePortal) or nameof(SettingsService.PrivacyHides)) DispatchLauncherRefresh();
     }
 
     private void LauncherPresentationChanged(object? sender, EventArgs e) => DispatchLauncherRefresh();
@@ -376,6 +377,7 @@ public partial class MainWindow
             _launcherHoverTimer.Stop();
         }
         bool ownedPopup = (PodHost.ContextMenu?.IsOpen == true) || _launcherTooltipOpen || _launcherView.HasTooltipOpen || _settingsWindow?.IsVisible == true
+            || _podSettingsWindow?.IsVisible == true
             || Application.Current.Windows.OfType<Views.EventDetailsWindow>().Any(w => w.IsVisible);
         if (IsPointOnPod(point) || ownedPopup || _launcherCornerPressed)
         {

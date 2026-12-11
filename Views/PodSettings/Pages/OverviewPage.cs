@@ -702,27 +702,7 @@ public sealed class OverviewPage : SettingsPage
 
 
 
-    private static Color ModColorFor(string modId) => modId switch
-
-    {
-
-        "calendar" => ModColors.Calendar,
-
-        "music" => ModColors.Music,
-
-        "pomodoro" => ModColors.Pomodoro,
-
-        "screenshots" => ModColors.Screenshots,
-
-        "downloads" => ModColors.Downloads,
-
-        "captiveportal" => ModColors.Wifi,
-
-        "antigravity" => ModColors.Antigravity,
-
-        _ => Colors.White
-
-    };
+    private static Color ModColorFor(string modId) => ModColors.Get(modId);
 
 
 

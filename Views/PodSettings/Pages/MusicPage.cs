@@ -57,7 +57,6 @@ public sealed class MusicPage : SettingsPage
     // Preview section
     private StackPanel? _previewSection;
 
-    private PropertyChangedEventHandler? _settingsHandler;
     private EventHandler? _musicStatusHandler;
     private EventHandler? _scrobblerStatusHandler;
     private bool _loading;
@@ -540,17 +539,6 @@ public sealed class MusicPage : SettingsPage
 
     public override void Load()
     {
-        _settingsHandler = (_, e) =>
-        {
-            if (e.PropertyName is nameof(SettingsService.Music) or nameof(SettingsService.MusicEnabled)
-                or nameof(SettingsService.Scrobbler) or nameof(SettingsService.ScrobblerEnabled)
-                or nameof(SettingsService.DeveloperMode))
-            {
-                Dispatcher.BeginInvoke(OnSettingsReload);
-            }
-        };
-        SettingsService.Instance.PropertyChanged += _settingsHandler;
-
         if (MusicModule is { } m)
         {
             _musicStatusHandler = (_, _) => Dispatcher.BeginInvoke(RefreshMusicApps);
@@ -589,6 +577,7 @@ public sealed class MusicPage : SettingsPage
     public override void OnSettingsChanged(string? propertyName)
     {
         if (propertyName is nameof(SettingsService.Music) or nameof(SettingsService.MusicEnabled)
+            or nameof(SettingsService.Scrobbler) or nameof(SettingsService.ScrobblerEnabled)
             or nameof(SettingsService.DeveloperMode) or null or "")
         {
             OnSettingsReload();
@@ -597,7 +586,6 @@ public sealed class MusicPage : SettingsPage
 
     public override void Dispose()
     {
-        if (_settingsHandler != null) SettingsService.Instance.PropertyChanged -= _settingsHandler;
         if (_musicStatusHandler != null && MusicModule is { } m) m.StatusChanged -= _musicStatusHandler;
         if (_scrobblerStatusHandler != null && ScrobblerModule is { } s) s.StatusChanged -= _scrobblerStatusHandler;
         _scrobblerConnectCts?.Cancel();

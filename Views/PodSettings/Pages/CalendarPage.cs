@@ -61,7 +61,6 @@ public sealed class CalendarPage : SettingsPage
     // Preview states container
     private StackPanel? _previewSection;
 
-    private PropertyChangedEventHandler? _settingsHandler;
     private EventHandler? _statusHandler;
     private bool _loading;
 
@@ -742,17 +741,6 @@ public sealed class CalendarPage : SettingsPage
 
     public override void Load()
     {
-        _settingsHandler = (_, e) =>
-        {
-            if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.CalendarEnabled)
-                or nameof(SettingsService.EnableToasts) or nameof(SettingsService.ToastDoNotDisturb)
-                or nameof(SettingsService.DeveloperMode))
-            {
-                Dispatcher.BeginInvoke(OnSettingsReload);
-            }
-        };
-        SettingsService.Instance.PropertyChanged += _settingsHandler;
-
         if (CalendarModule is { } module)
         {
             _statusHandler = (_, _) => Dispatcher.BeginInvoke(RefreshCalendarStatus);
@@ -792,6 +780,7 @@ public sealed class CalendarPage : SettingsPage
     public override void OnSettingsChanged(string? propertyName)
     {
         if (propertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.CalendarEnabled)
+            or nameof(SettingsService.EnableToasts) or nameof(SettingsService.ToastDoNotDisturb)
             or nameof(SettingsService.DeveloperMode) or null or "")
         {
             OnSettingsReload();
@@ -800,7 +789,6 @@ public sealed class CalendarPage : SettingsPage
 
     public override void Dispose()
     {
-        if (_settingsHandler != null) SettingsService.Instance.PropertyChanged -= _settingsHandler;
         if (_statusHandler != null && CalendarModule is { } module) module.StatusChanged -= _statusHandler;
         _connectCts?.Cancel();
     }

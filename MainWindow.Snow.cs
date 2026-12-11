@@ -62,7 +62,7 @@ public partial class MainWindow
     }
 
     private void SnowSettingsChanged(object? sender, PropertyChangedEventArgs e) =>
-        Dispatcher.BeginInvoke(() => { if (!_snowDisposed) SnowWatchTick(); });
+        Dispatcher.BeginInvoke(() => { if (!_snowDisposed) { EvaluateAod(); SnowWatchTick(); } });
 
     // Settings → Festive → Preview: snow falls for a while whatever the date or the pod is doing.
     public void PreviewSnow(TimeSpan duration)

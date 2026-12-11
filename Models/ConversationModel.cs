@@ -8,19 +8,27 @@ namespace AgyPet.Models;
 
 public class StepItem : INotifyPropertyChanged
 {
+    private string _status = string.Empty;
+    private string _title = string.Empty;
+    private string _detail = string.Empty;
+    private string? _shell;
+    private int? _exitCode;
+    private bool _isError;
+    private double? _thinkingDurationSeconds;
+
     public int StepIndex { get; set; }
     public string Type { get; set; } = string.Empty;
-    public string Status { get; set; } = string.Empty;
+    public string Status { get => _status; set => SetField(ref _status, value); }
     public DateTime Timestamp { get; set; } = DateTime.UtcNow;
     
     // Display properties for 6-step feed
-    public string Title { get; set; } = string.Empty;
-    public string Detail { get; set; } = string.Empty;
-    public string? Shell { get; set; }
-    public int? ExitCode { get; set; }
-    public bool IsError { get; set; }
+    public string Title { get => _title; set => SetField(ref _title, value); }
+    public string Detail { get => _detail; set => SetField(ref _detail, value); }
+    public string? Shell { get => _shell; set => SetField(ref _shell, value); }
+    public int? ExitCode { get => _exitCode; set => SetField(ref _exitCode, value); }
+    public bool IsError { get => _isError; set => SetField(ref _isError, value); }
     public bool IsThinking { get; set; }
-    public double? ThinkingDurationSeconds { get; set; }
+    public double? ThinkingDurationSeconds { get => _thinkingDurationSeconds; set => SetField(ref _thinkingDurationSeconds, value); }
     public int Additions { get; set; }
     public int Deletions { get; set; }
     public string? CommandHash { get; set; }
@@ -28,6 +36,14 @@ public class StepItem : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     protected void OnPropertyChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    protected bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (Equals(field, value)) return false;
+        field = value;
+        OnPropertyChanged(name);
+        return true;
+    }
 }
 
 public class FileDiffItem

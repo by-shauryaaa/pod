@@ -483,45 +483,63 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
                 null, _snowStops, out _pileBrush);
         }
 
-        _d2dFactory!.CreatePathGeometry(out ID2D1PathGeometry geo);
-        geo.Open(out var sink);
-        sink.BeginFigure(new D2D_POINT_2F { x = a, y = fl[a] }, D2D1_FIGURE_BEGIN.D2D1_FIGURE_BEGIN_FILLED);
-        var pts = new D2D_POINT_2F[(b - a) * 2 + 1];
-        int n = 0;
-        for (int x = a; x < b; x++) pts[n++] = new D2D_POINT_2F { x = x + .5f, y = (float)(fl[x] - Smooth(x)) };
-        pts[n++] = new D2D_POINT_2F { x = b, y = fl[b - 1] };
-        for (int x = b - 1; x >= a; x--) pts[n++] = new D2D_POINT_2F { x = x + .5f, y = fl[x] };
-        fixed (D2D_POINT_2F* pPts = pts) sink.AddLines(pPts, (uint)pts.Length);
-        sink.EndFigure(D2D1_FIGURE_END.D2D1_FIGURE_END_CLOSED);
-        sink.Close();
-        ctx.FillGeometry(geo, _pileBrush, null);
-        Marshal.FinalReleaseComObject(sink);
-        Marshal.FinalReleaseComObject(geo);
+        ID2D1PathGeometry? geo = null;
+        ID2D1GeometrySink? sink = null;
+        try
+        {
+            _d2dFactory!.CreatePathGeometry(out ID2D1PathGeometry createdGeo);
+            geo = createdGeo;
+            geo.Open(out sink);
+            sink.BeginFigure(new D2D_POINT_2F { x = a, y = fl[a] }, D2D1_FIGURE_BEGIN.D2D1_FIGURE_BEGIN_FILLED);
+            var pts = new D2D_POINT_2F[(b - a) * 2 + 1];
+            int n = 0;
+            for (int x = a; x < b; x++) pts[n++] = new D2D_POINT_2F { x = x + .5f, y = (float)(fl[x] - Smooth(x)) };
+            pts[n++] = new D2D_POINT_2F { x = b, y = fl[b - 1] };
+            for (int x = b - 1; x >= a; x--) pts[n++] = new D2D_POINT_2F { x = x + .5f, y = fl[x] };
+            fixed (D2D_POINT_2F* pPts = pts) sink.AddLines(pPts, (uint)pts.Length);
+            sink.EndFigure(D2D1_FIGURE_END.D2D1_FIGURE_END_CLOSED);
+            sink.Close();
+            ctx.FillGeometry(geo, _pileBrush, null);
+        }
+        finally
+        {
+            Release(ref sink);
+            Release(ref geo);
+        }
 
         // Edge only where there's snow.
-        _d2dFactory.CreatePathGeometry(out ID2D1PathGeometry edge);
-        edge.Open(out var esink);
-        bool open = false;
-        for (int x = a; x < b; x++)
+        ID2D1PathGeometry? edge = null;
+        ID2D1GeometrySink? esink = null;
+        try
         {
-            double s = Smooth(x);
-            var pt = new D2D_POINT_2F { x = x + .5f, y = (float)(fl[x] - s) };
-            if (s > .3)
+            _d2dFactory.CreatePathGeometry(out ID2D1PathGeometry createdEdge);
+            edge = createdEdge;
+            edge.Open(out esink);
+            bool open = false;
+            for (int x = a; x < b; x++)
             {
-                if (!open) { esink.BeginFigure(pt, D2D1_FIGURE_BEGIN.D2D1_FIGURE_BEGIN_HOLLOW); open = true; }
-                else esink.AddLine(pt);
+                double s = Smooth(x);
+                var pt = new D2D_POINT_2F { x = x + .5f, y = (float)(fl[x] - s) };
+                if (s > .3)
+                {
+                    if (!open) { esink.BeginFigure(pt, D2D1_FIGURE_BEGIN.D2D1_FIGURE_BEGIN_HOLLOW); open = true; }
+                    else esink.AddLine(pt);
+                }
+                else if (open)
+                {
+                    esink.EndFigure(D2D1_FIGURE_END.D2D1_FIGURE_END_OPEN);
+                    open = false;
+                }
             }
-            else if (open)
-            {
-                esink.EndFigure(D2D1_FIGURE_END.D2D1_FIGURE_END_OPEN);
-                open = false;
-            }
+            if (open) esink.EndFigure(D2D1_FIGURE_END.D2D1_FIGURE_END_OPEN);
+            esink.Close();
+            ctx.DrawGeometry(edge, _edgeBrush, 0.75f, null);
         }
-        if (open) esink.EndFigure(D2D1_FIGURE_END.D2D1_FIGURE_END_OPEN);
-        esink.Close();
-        ctx.DrawGeometry(edge, _edgeBrush, 0.75f, null);
-        Marshal.FinalReleaseComObject(esink);
-        Marshal.FinalReleaseComObject(edge);
+        finally
+        {
+            Release(ref esink);
+            Release(ref edge);
+        }
     }
 
     private void DrawIcicles(ID2D1DeviceContext ctx, SnowSimulation sim)
@@ -548,41 +566,49 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
         const int steps = 7;
         double Half(double t) => w / 2 * Math.Pow(1 - t, 1.15) * (1 + .07 * Math.Sin(t * 13 + x)) + w * .45 * Math.Exp(-t * len / 1.1);
 
-        _d2dFactory!.CreatePathGeometry(out ID2D1PathGeometry geo);
-        geo.Open(out var sink);
-        sink.BeginFigure(new D2D_POINT_2F { x = (float)(x - Half(0)), y = (float)y }, D2D1_FIGURE_BEGIN.D2D1_FIGURE_BEGIN_FILLED);
-        for (int k = 1; k <= steps; k++)
-            sink.AddLine(new D2D_POINT_2F { x = (float)(x - Half(k / (double)steps)), y = (float)(y + len * k / steps) });
-        for (int k = steps; k >= 0; k--)
-            sink.AddLine(new D2D_POINT_2F { x = (float)(x + Half(k / (double)steps)), y = (float)(y + len * k / steps) });
-        sink.EndFigure(D2D1_FIGURE_END.D2D1_FIGURE_END_CLOSED);
-        sink.Close();
-
-        if (angle != 0)
+        ID2D1PathGeometry? geo = null;
+        ID2D1GeometrySink? sink = null;
+        try
         {
-            var mat = Matrix3x2(System.Numerics.Matrix3x2.CreateRotation((float)angle, new System.Numerics.Vector2((float)x, (float)(y + len))));
-            ctx.SetTransform(&mat);
-        }
+            _d2dFactory!.CreatePathGeometry(out ID2D1PathGeometry createdGeo);
+            geo = createdGeo;
+            geo.Open(out sink);
+            sink.BeginFigure(new D2D_POINT_2F { x = (float)(x - Half(0)), y = (float)y }, D2D1_FIGURE_BEGIN.D2D1_FIGURE_BEGIN_FILLED);
+            for (int k = 1; k <= steps; k++)
+                sink.AddLine(new D2D_POINT_2F { x = (float)(x - Half(k / (double)steps)), y = (float)(y + len * k / steps) });
+            for (int k = steps; k >= 0; k--)
+                sink.AddLine(new D2D_POINT_2F { x = (float)(x + Half(k / (double)steps)), y = (float)(y + len * k / steps) });
+            sink.EndFigure(D2D1_FIGURE_END.D2D1_FIGURE_END_CLOSED);
+            sink.Close();
 
-        _iceBrush!.SetStartPoint(new D2D_POINT_2F { x = 0, y = (float)y });
-        _iceBrush.SetEndPoint(new D2D_POINT_2F { x = 0, y = (float)(y + len) });
-        ctx.FillGeometry(geo, _iceBrush, null);
-        ctx.DrawGeometry(geo, _edgeBrush, 0.75f, null);
-        if (len > 4)
-        {
-            ctx.DrawLine(
-                new D2D_POINT_2F { x = (float)(x - w * .16), y = (float)(y + len * .12) },
-                new D2D_POINT_2F { x = (float)(x - w * .07), y = (float)(y + len * .62) },
-                _iceShineBrush, 0.6f, _roundStroke);
-        }
-        if (angle != 0)
-        {
-            var id = Matrix3x2(System.Numerics.Matrix3x2.Identity);
-            ctx.SetTransform(&id);
-        }
+            if (angle != 0)
+            {
+                var mat = Matrix3x2(System.Numerics.Matrix3x2.CreateRotation((float)angle, new System.Numerics.Vector2((float)x, (float)(y + len))));
+                ctx.SetTransform(&mat);
+            }
 
-        Marshal.FinalReleaseComObject(sink);
-        Marshal.FinalReleaseComObject(geo);
+            _iceBrush!.SetStartPoint(new D2D_POINT_2F { x = 0, y = (float)y });
+            _iceBrush.SetEndPoint(new D2D_POINT_2F { x = 0, y = (float)(y + len) });
+            ctx.FillGeometry(geo, _iceBrush, null);
+            ctx.DrawGeometry(geo, _edgeBrush, 0.75f, null);
+            if (len > 4)
+            {
+                ctx.DrawLine(
+                    new D2D_POINT_2F { x = (float)(x - w * .16), y = (float)(y + len * .12) },
+                    new D2D_POINT_2F { x = (float)(x - w * .07), y = (float)(y + len * .62) },
+                    _iceShineBrush, 0.6f, _roundStroke);
+            }
+            if (angle != 0)
+            {
+                var id = Matrix3x2(System.Numerics.Matrix3x2.Identity);
+                ctx.SetTransform(&id);
+            }
+        }
+        finally
+        {
+            Release(ref sink);
+            Release(ref geo);
+        }
     }
 
     private void DrawGround(ID2D1DeviceContext ctx, SnowSimulation sim)
@@ -608,45 +634,63 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
                 null, _snowStops, out _groundBrush);
         }
 
-        _d2dFactory!.CreatePathGeometry(out ID2D1PathGeometry geo);
-        geo.Open(out var sink);
-        sink.BeginFigure(new D2D_POINT_2F { x = 0, y = (float)baseY }, D2D1_FIGURE_BEGIN.D2D1_FIGURE_BEGIN_FILLED);
-        var pts = new D2D_POINT_2F[g.Length + 3];
-        pts[0] = new D2D_POINT_2F { x = 0, y = (float)(baseY - GroundHeight(g, 0)) };
-        for (int i = 0; i < g.Length; i++)
-            pts[i + 1] = new D2D_POINT_2F { x = (float)(i * cell + cell / 2), y = (float)(baseY - GroundHeight(g, i)) };
-        pts[g.Length + 1] = new D2D_POINT_2F { x = sim.Width, y = (float)(baseY - GroundHeight(g, g.Length - 1)) };
-        pts[g.Length + 2] = new D2D_POINT_2F { x = sim.Width, y = (float)baseY };
-        fixed (D2D_POINT_2F* pPts = pts) sink.AddLines(pPts, (uint)pts.Length);
-        sink.EndFigure(D2D1_FIGURE_END.D2D1_FIGURE_END_CLOSED);
-        sink.Close();
-        ctx.FillGeometry(geo, _groundBrush, null);
-        Marshal.FinalReleaseComObject(sink);
-        Marshal.FinalReleaseComObject(geo);
-
-        _d2dFactory.CreatePathGeometry(out ID2D1PathGeometry edge);
-        edge.Open(out var esink);
-        bool open = false;
-        for (int i = 0; i < g.Length; i++)
+        ID2D1PathGeometry? geo = null;
+        ID2D1GeometrySink? sink = null;
+        try
         {
-            double s = GroundHeight(g, i);
-            var pt = new D2D_POINT_2F { x = (float)(i * cell + cell / 2), y = (float)(baseY - s) };
-            if (s > .4)
-            {
-                if (!open) { esink.BeginFigure(pt, D2D1_FIGURE_BEGIN.D2D1_FIGURE_BEGIN_HOLLOW); open = true; }
-                else esink.AddLine(pt);
-            }
-            else if (open)
-            {
-                esink.EndFigure(D2D1_FIGURE_END.D2D1_FIGURE_END_OPEN);
-                open = false;
-            }
+            _d2dFactory!.CreatePathGeometry(out ID2D1PathGeometry createdGeo);
+            geo = createdGeo;
+            geo.Open(out sink);
+            sink.BeginFigure(new D2D_POINT_2F { x = 0, y = (float)baseY }, D2D1_FIGURE_BEGIN.D2D1_FIGURE_BEGIN_FILLED);
+            var pts = new D2D_POINT_2F[g.Length + 3];
+            pts[0] = new D2D_POINT_2F { x = 0, y = (float)(baseY - GroundHeight(g, 0)) };
+            for (int i = 0; i < g.Length; i++)
+                pts[i + 1] = new D2D_POINT_2F { x = (float)(i * cell + cell / 2), y = (float)(baseY - GroundHeight(g, i)) };
+            pts[g.Length + 1] = new D2D_POINT_2F { x = sim.Width, y = (float)(baseY - GroundHeight(g, g.Length - 1)) };
+            pts[g.Length + 2] = new D2D_POINT_2F { x = sim.Width, y = (float)baseY };
+            fixed (D2D_POINT_2F* pPts = pts) sink.AddLines(pPts, (uint)pts.Length);
+            sink.EndFigure(D2D1_FIGURE_END.D2D1_FIGURE_END_CLOSED);
+            sink.Close();
+            ctx.FillGeometry(geo, _groundBrush, null);
         }
-        if (open) esink.EndFigure(D2D1_FIGURE_END.D2D1_FIGURE_END_OPEN);
-        esink.Close();
-        ctx.DrawGeometry(edge, _edgeBrush, 0.75f, null);
-        Marshal.FinalReleaseComObject(esink);
-        Marshal.FinalReleaseComObject(edge);
+        finally
+        {
+            Release(ref sink);
+            Release(ref geo);
+        }
+
+        ID2D1PathGeometry? edge = null;
+        ID2D1GeometrySink? esink = null;
+        try
+        {
+            _d2dFactory.CreatePathGeometry(out ID2D1PathGeometry createdEdge);
+            edge = createdEdge;
+            edge.Open(out esink);
+            bool open = false;
+            for (int i = 0; i < g.Length; i++)
+            {
+                double s = GroundHeight(g, i);
+                var pt = new D2D_POINT_2F { x = (float)(i * cell + cell / 2), y = (float)(baseY - s) };
+                if (s > .4)
+                {
+                    if (!open) { esink.BeginFigure(pt, D2D1_FIGURE_BEGIN.D2D1_FIGURE_BEGIN_HOLLOW); open = true; }
+                    else esink.AddLine(pt);
+                }
+                else if (open)
+                {
+                    esink.EndFigure(D2D1_FIGURE_END.D2D1_FIGURE_END_OPEN);
+                    open = false;
+                }
+            }
+            if (open) esink.EndFigure(D2D1_FIGURE_END.D2D1_FIGURE_END_OPEN);
+            esink.Close();
+            ctx.DrawGeometry(edge, _edgeBrush, 0.75f, null);
+        }
+        finally
+        {
+            Release(ref esink);
+            Release(ref edge);
+        }
     }
 
     private void RecreateDeviceResources()
