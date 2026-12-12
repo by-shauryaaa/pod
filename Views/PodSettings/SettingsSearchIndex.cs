@@ -79,6 +79,7 @@ public static class SettingsSearchIndex
         ("festive", "ultra", "Snowman"),
         ("festive", "ultra", "Santa"),
         ("festive", "ultra", "Lights for Christmas songs"),
+        ("festive", "ultra", "Dune & Doomsday"),
         ("festive", "ultra", "New Year fireworks"),
 
         // Calendar

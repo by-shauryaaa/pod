@@ -21,7 +21,7 @@ public sealed class FestivePage : SettingsPage
     private CheckBox _batterySwitch = null!;
     private TextBlock _statusNote = null!;
     private Border _ultraSegmented = null!;
-    private CheckBox _lightsSwitch = null!, _snowmanSwitch = null!, _santaSwitch = null!, _songsSwitch = null!;
+    private CheckBox _lightsSwitch = null!, _snowmanSwitch = null!, _santaSwitch = null!, _songsSwitch = null!, _cinemaSwitch = null!;
     private TextBlock _ultraNote = null!;
     private bool _loading;
 
@@ -115,13 +115,17 @@ public sealed class FestivePage : SettingsPage
         _snowmanSwitch = Toggle(f.Snowman, (c, v) => c.Snowman = v, "Snowman");
         _santaSwitch = Toggle(f.Santa, (c, v) => c.Santa = v, "Santa");
         _songsSwitch = Toggle(f.LightsForSongs, (c, v) => c.LightsForSongs = v, "Lights for Christmas songs");
+        _cinemaSwitch = Toggle(f.CinemaThemes, (c, v) => c.CinemaThemes = v, "Dune and Doomsday modes");
 
         var all = SettingsUi.Button("For a minute", () => MainWindow.Instance?.PreviewFestive(TimeSpan.FromMinutes(1)), "Preview Ultra Festive for a minute");
         var santa = SettingsUi.Button("Santa", () => MainWindow.Instance?.PreviewSanta(), "Preview Santa");
         var newYear = SettingsUi.Button("New Year", () => MainWindow.Instance?.PreviewNewYear(), "Preview New Year");
-        santa.Margin = newYear.Margin = new Thickness(6, 0, 0, 0);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        var dune = SettingsUi.Button("Dune", () => MainWindow.Instance?.PreviewDune(TimeSpan.FromMinutes(1)), "Preview Dune spice storm");
+        var doomsday = SettingsUi.Button("Doomsday", () => MainWindow.Instance?.PreviewDoomsday(TimeSpan.FromMinutes(1)), "Preview Doomsday aurora and runes");
+        santa.Margin = newYear.Margin = dune.Margin = doomsday.Margin = new Thickness(6, 0, 0, 0);
+        var buttons = new WrapPanel { Orientation = Orientation.Horizontal };
         buttons.Children.Add(all); buttons.Children.Add(santa); buttons.Children.Add(newYear);
+        buttons.Children.Add(dune); buttons.Children.Add(doomsday);
 
         _ultraNote = SettingsUi.Note("");
         var section = SettingsUi.Section("ULTRA FESTIVE", SettingsUi.Card(
@@ -130,7 +134,8 @@ public sealed class FestivePage : SettingsPage
             SettingsUi.Row("Snowman", "Builds himself on the taskbar. Mind your pointer", _snowmanSwitch),
             SettingsUi.Row("Santa", "Flies past when a long Antigravity task finishes, and hourly on Christmas Eve", _santaSwitch),
             SettingsUi.Row("Lights for Christmas songs", "Any day of the year, until the song ends. Needs the Music mod", _songsSwitch),
-            SettingsUi.Row("Preview", "The lot, a fly-past, or the countdown", buttons)), _ultraNote);
+            SettingsUi.Row("Dune & Doomsday", "Triggers on matching music, all day 17 December (Doomsday), and rare cameos until New Year", _cinemaSwitch),
+            SettingsUi.Row("Preview", "Festive, a fly-past, countdown, or movie themes", buttons)), _ultraNote);
         section.Tag = "ultra";
         _mainStack.Children.Add(section);
     }
@@ -187,6 +192,7 @@ public sealed class FestivePage : SettingsPage
             if (_snowmanSwitch.IsChecked != f.Snowman) _snowmanSwitch.IsChecked = f.Snowman;
             if (_santaSwitch.IsChecked != f.Santa) _santaSwitch.IsChecked = f.Santa;
             if (_songsSwitch.IsChecked != f.LightsForSongs) _songsSwitch.IsChecked = f.LightsForSongs;
+            if (_cinemaSwitch.IsChecked != f.CinemaThemes) _cinemaSwitch.IsChecked = f.CinemaThemes;
         }
         finally { _loading = false; }
         RefreshStatus();

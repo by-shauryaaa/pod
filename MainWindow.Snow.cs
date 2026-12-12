@@ -74,9 +74,14 @@ public partial class MainWindow
     private bool SnowPreviewing => DateTime.Now < _snowPreviewUntil;
 
     private bool SnowEnabled =>
-        (SettingsService.Instance.Snow.IsOnAt(DateTime.Now) || SnowPreviewing)
+        _activeCinema == AgyPet.Controls.Festive.CinemaTheme.Christmas
+        && (SettingsService.Instance.Snow.IsOnAt(DateTime.Now) || SnowPreviewing)
         && SettingsService.Instance.CurrentConfig.AnimationMode != AnimationMode.Off
         && !SnowUnavailable;
+
+    private bool SpiceAllowed =>
+        SettingsService.Instance.CurrentConfig.AnimationMode != AnimationMode.Off
+        && !SnowUnavailable && !SnowBlocked;
 
     // Never over a full-screen app or game, or on the lock screen.
     private bool SnowBlocked => _aodFullscreen || UserActivity.Instance.IsLocked;
@@ -99,9 +104,23 @@ public partial class MainWindow
     {
         if (_snowDisposed) return;
         bool enabled = SnowEnabled;
+        bool spiceActive = (_spiceWanted || !_spiceStorm.IsGone) && SpiceAllowed;
         // Out of season the date only needs checking now and then.
-        _snowWatch.Interval = enabled ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(30);
-        if (!enabled || SnowBlocked) { StopSnow(clear: true); TickFrost(); return; }
+        _snowWatch.Interval = enabled || spiceActive ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(30);
+        if ((!enabled && !spiceActive) || SnowBlocked)
+        {
+            _spiceStorm.Clear();
+            StopSnow(clear: true);
+            TickFrost();
+            return;
+        }
+        if (spiceActive)
+        {
+            if (!_snow.IsIdle) _snow.Clear();
+            TickFrost();
+            StartSnowRendering();
+            return;
+        }
         if (SnowBatteryBlocked)
         {
             if (_snowWindow is { IsVisible: true } && !_snow.IsIdle)
@@ -167,6 +186,7 @@ public partial class MainWindow
                 return;
             }
             _snowWindow.Simulation = _snow;
+            _snowWindow.SpiceStorm = _spiceStorm;
             _snowWindow.Closed += (_, _) => { _snowWindow = null; StopSnowFrames(); };
         }
         _snowWindow.Place(_workArea);
@@ -190,7 +210,7 @@ public partial class MainWindow
         _snowFadingOut = false;
         _snowFadeOpacity = 1.0;
         if (_snowWindow != null) _snowWindow.Opacity = 1.0;
-        if (clear) _snow.Clear();
+        if (clear) { _snow.Clear(); _spiceStorm.Clear(); }
         if (_snowWindow is { IsVisible: true })
         {
             _snowWindow.InvalidateVisual();
@@ -204,8 +224,9 @@ public partial class MainWindow
         _snowClock.Restart();
         if (_snowWindow == null || _snowDisposed) { StopSnowFrames(); return; }
         if (_snowWindow.Failed) { DisableSnow(_snowWindow.FailureReason); return; }
-        if (!SnowEnabled || SnowBlocked) { StopSnow(clear: true); return; }
-        if (SnowBatteryBlocked) _snowFadingOut = true;
+        bool spiceActive = (_spiceWanted || !_spiceStorm.IsGone) && SpiceAllowed;
+        if ((!SnowEnabled && !spiceActive) || SnowBlocked) { StopSnow(clear: true); return; }
+        if (!spiceActive && SnowBatteryBlocked) _snowFadingOut = true;
         if (_snowFadingOut)
         {
             _snowFadeOpacity = Math.Max(0, _snowFadeOpacity - Math.Min(dt, 0.25) / 0.5);
@@ -217,7 +238,21 @@ public partial class MainWindow
 
         var area = _workArea;
         _snowWindow.Place(area);
-        _snow.Resize((int)Math.Round(area.Width), (int)Math.Round(area.Height));
+        int w = (int)Math.Round(area.Width), h = (int)Math.Round(area.Height);
+        _snow.Resize(w, h);
+        _spiceStorm.Resize(w, h);
+
+        if (spiceActive)
+        {
+            if (!_snow.IsIdle) _snow.Clear();
+            TickFrost();
+            _spiceStorm.Step(dt, _spiceWanted);
+            _snowWindow.InvalidateVisual();
+            _snowZClock += dt;
+            if (_snowZClock > 2) { _snowZClock = 0; _snowWindow.PlaceBelow(new WindowInteropHelper(this).Handle); }
+            if (!_spiceWanted && _spiceStorm.IsGone) StopSnow(clear: false);
+            return;
+        }
 
         var s = SettingsService.Instance.Snow;
         bool falling = SnowFalling;
@@ -240,8 +275,8 @@ public partial class MainWindow
         if (_snowZClock > 2) { _snowZClock = 0; _snowWindow.PlaceBelow(new WindowInteropHelper(this).Handle); }
 
         if (falling) return;
-        if (_snow.IsIdle) StopSnow(clear: false);
-        else if (_snow.IsStill && _frostShown <= 0) StopSnowFrames();
+        if (_snow.IsIdle && _spiceStorm.IsGone) StopSnow(clear: false);
+        else if (_snow.IsStill && _frostShown <= 0 && _spiceStorm.IsGone) StopSnowFrames();
     }
 
     // Freezes or thaws the pod by however long it's been, and redraws its frost.

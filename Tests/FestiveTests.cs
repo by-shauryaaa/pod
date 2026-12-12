@@ -19,7 +19,8 @@ static class FestiveTests
         SnowmanTests();
         TaskbarFestiveTests();
         SkyTests();
-        Console.WriteLine("Ultra Festive: dates, long tasks, Christmas songs, lights, snowman, taskbar trees, gifts, Santa and fireworks tests passed.");
+        CinemaTests();
+        Console.WriteLine("Ultra Festive: dates, long tasks, Christmas songs, lights, snowman, taskbar trees, gifts, Santa, cinema modes and fireworks tests passed.");
     }
 
     static DateTime At(int month, int day, int h = 12, int m = 0, int s = 0) => new(month == 1 ? 2027 : 2026, month, day, h, m, s);
@@ -29,7 +30,7 @@ static class FestiveTests
         Check(!FestiveRules.IsSeason(At(12, 21, 23, 59)) && FestiveRules.IsSeason(At(12, 22)) && FestiveRules.IsSeason(At(12, 31, 23, 59)), "22 to 31 December");
         Check(FestiveRules.IsSeason(At(1, 1, 0, 5)) && !FestiveRules.IsSeason(At(1, 1, 0, 11)), "and a little of the new year");
         var f = new FestiveSettings();
-        Check(f.Schedule == FestiveSchedule.ChristmasWeek && f.Lights && f.Snowman && f.Santa && f.LightsForSongs, "defaults");
+        Check(f.Schedule == FestiveSchedule.ChristmasWeek && f.Lights && f.Snowman && f.Santa && f.LightsForSongs && f.CinemaThemes, "defaults");
         Check(!f.IsOnAt(At(12, 8)) && f.IsOnAt(At(12, 25)) && new FestiveSettings { Schedule = FestiveSchedule.Always }.IsOnAt(At(7, 1)), "schedules");
         var bad = new FestiveSettings { Schedule = (FestiveSchedule)9 };
         bad.Normalize();
@@ -222,5 +223,44 @@ static class FestiveTests
             Check(s.Sparks.Count <= SkyShow.MaxSparks, "within budget");
         }
         Check(s.IsIdle, "the fireworks end");
+    }
+
+    static void CinemaTests()
+    {
+        Check(CinemaSongs.MatchesDune("Dream of Arrakis", "Hans Zimmer", "Dune"), "Dune title matches");
+        Check(CinemaSongs.MatchesDune("Kiss the Ring", "Hans Zimmer", "Dune: Part Two"), "Dune contextual track matches");
+        Check(!CinemaSongs.MatchesDune("Cornfield Chase", "Hans Zimmer", "Interstellar"), "Interstellar does not trigger Dune");
+
+        Check(CinemaSongs.MatchesDoomsday("Doctor Doom", "Alan Silvestri", "Avengers: Doomsday"), "Doomsday title matches");
+        Check(CinemaSongs.MatchesDoomsday("The End Of The World", "Sienna Spiro", "Avengers: Doomsday"), "Doomsday End of the World matches with context");
+        Check(!CinemaSongs.MatchesDoomsday("The End Of The World", "Skeeter Davis", "The End of the World"), "1962 original does not trigger Doomsday");
+
+        Check(CinemaRules.IsDoomsdayDay(At(12, 17, 0, 1)) && CinemaRules.IsDoomsdayDay(At(12, 17, 23, 59)), "Dec 17 is all-day Doomsday");
+        Check(!CinemaRules.IsDoomsdayDay(At(12, 16)) && !CinemaRules.IsDoomsdayDay(At(12, 18)), "only Dec 17");
+        Check(CinemaRules.CameoAt(At(12, 16, 12)) == CinemaTheme.None && CinemaRules.CameoAt(At(12, 17, 12)) == CinemaTheme.None, "no cameo before Dec 18");
+        Check(CinemaRules.CameoAt(At(12, 31, 23, 57)) == CinemaTheme.None, "no cameo right before New Year midnight");
+
+        int cameosOnDec20 = 0;
+        for (int m = 0; m < 24 * 60; m++)
+        {
+            var t = At(12, 20, 0, 0).AddMinutes(m);
+            if (CinemaRules.CameoAt(t) != CinemaTheme.None && CinemaRules.CameoAt(t.AddMinutes(-1)) == CinemaTheme.None)
+                cameosOnDec20++;
+        }
+        Check(cameosOnDec20 == 8, $"one rare cameo per 3-hour window on Dec 20 ({cameosOnDec20})");
+
+        var spice = new SpiceStormModel(1);
+        spice.Resize(1280, 720);
+        for (int i = 0; i < 60; i++) spice.Step(Dt, true);
+        Check(spice.Opacity > 0.9 && spice.Streaks.Length > 50 && spice.Motes.Length > 30, "spice storm fades in and moves");
+        for (int i = 0; i < 60; i++) spice.Step(Dt, false);
+        Check(spice.IsGone, "spice storm fades out");
+
+        var aurora = new AuroraModel();
+        aurora.Resize(1280);
+        for (int i = 0; i < 60; i++) aurora.Step(Dt, true, (300, 40));
+        Check(aurora.Opacity > 0.9 && aurora.PointerX == 300, "aurora fades in and tracks top pointer");
+        for (int i = 0; i < 60; i++) aurora.Step(Dt, false, null);
+        Check(aurora.IsGone, "aurora fades out");
     }
 }

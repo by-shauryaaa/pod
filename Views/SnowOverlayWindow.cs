@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Windows;
+using AgyPet.Controls.Festive;
 using AgyPet.Controls.Snow;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -68,8 +69,15 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
     private ID2D1LinearGradientBrush? _groundBrush;
     private double _groundBrushHeight = double.NaN;
     private ID2D1LinearGradientBrush? _iceBrush;
+    private ID2D1SolidColorBrush? _spiceDustBrush;
+    private ID2D1SolidColorBrush? _spiceGoldBrush;
+    private ID2D1SolidColorBrush? _spiceBlueBrush;
+    private ID2D1GradientStopCollection? _spiceHazeStops;
+    private ID2D1LinearGradientBrush? _spiceHazeBrush;
+    private double _spiceHazeHeight = double.NaN;
 
     public SnowSimulation? Simulation { get; set; }
+    public SpiceStormModel? SpiceStorm { get; set; }
     public bool Crystals { get; set; }
     public double Opacity { get; set; } = 1.0;
     public bool IsVisible { get; private set; }
@@ -170,6 +178,15 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
         _dropBrush = Solid(215, 205, 228, 250);
         _iceShineBrush = Solid(200, 255, 255, 255);
         _glintBrush = Solid(255, 255, 255, 255);
+        _spiceDustBrush = Solid(255, 232, 176, 102);
+        _spiceGoldBrush = Solid(255, 255, 212, 118);
+        _spiceBlueBrush = Solid(255, 76, 176, 255);
+
+        var spiceHazeStops = stackalloc D2D1_GRADIENT_STOP[3];
+        spiceHazeStops[0] = new D2D1_GRADIENT_STOP { position = 0f, color = Col(0, 212, 148, 66) };
+        spiceHazeStops[1] = new D2D1_GRADIENT_STOP { position = 0.6f, color = Col(4, 218, 144, 58) };
+        spiceHazeStops[2] = new D2D1_GRADIENT_STOP { position = 1.0f, color = Col(10, 224, 146, 56) };
+        _d2dCtx!.CreateGradientStopCollection(spiceHazeStops, 3, D2D1_GAMMA.D2D1_GAMMA_2_2, D2D1_EXTEND_MODE.D2D1_EXTEND_MODE_CLAMP, out _spiceHazeStops);
 
         var strokeProps = new D2D1_STROKE_STYLE_PROPERTIES
         {
@@ -386,15 +403,18 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
         ctx.Clear(default(D2D1_COLOR_F));
 
         var sim = Simulation;
+        var spice = SpiceStorm;
         double alpha = Math.Clamp(Opacity, 0.0, 1.0);
-        if (sim != null && sim.Width > 1 && alpha > 0.001)
+        if (((sim != null && sim.Width > 1) || (spice != null && !spice.IsGone)) && alpha > 0.001)
         {
             bool pushedLayer = false;
+            float boundsW = sim != null && sim.Width > 1 ? sim.Width : spice!.Width;
+            float boundsH = sim != null && sim.Height > 1 ? sim.Height : spice!.Height;
             if (alpha < 0.999)
             {
                 var lp = new D2D1_LAYER_PARAMETERS
                 {
-                    contentBounds = new D2D_RECT_F { left = 0, top = 0, right = sim.Width, bottom = sim.Height },
+                    contentBounds = new D2D_RECT_F { left = 0, top = 0, right = boundsW, bottom = boundsH },
                     geometricMask = null,
                     maskAntialiasMode = D2D1_ANTIALIAS_MODE.D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
                     maskTransform = Matrix3x2(System.Numerics.Matrix3x2.Identity),
@@ -406,37 +426,82 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
                 pushedLayer = true;
             }
 
-            foreach (var s in sim.Shards) DrawIcicle(ctx, s.X, s.Y, s.Len, s.W, s.Angle);
-            DrawGround(ctx, sim);
-            DrawPile(ctx, sim);
-            DrawIcicles(ctx, sim);
+            if (sim != null && sim.Width > 1)
+            {
+                foreach (var s in sim.Shards) DrawIcicle(ctx, s.X, s.Y, s.Len, s.W, s.Angle);
+                DrawGround(ctx, sim);
+                DrawPile(ctx, sim);
+                DrawIcicles(ctx, sim);
 
-            foreach (var f in sim.Flakes)
-            {
-                float r = (float)(f.Size / 2.0);
-                if (Crystals && f.Size > 2.6) { DrawCrystal(ctx, f); continue; }
-                ctx.FillEllipse(new D2D1_ELLIPSE { point = new D2D_POINT_2F { x = (float)f.X, y = (float)f.Y }, radiusX = r, radiusY = r }, _flakeBrush);
+                foreach (var f in sim.Flakes)
+                {
+                    float r = (float)(f.Size / 2.0);
+                    if (Crystals && f.Size > 2.6) { DrawCrystal(ctx, f); continue; }
+                    ctx.FillEllipse(new D2D1_ELLIPSE { point = new D2D_POINT_2F { x = (float)f.X, y = (float)f.Y }, radiusX = r, radiusY = r }, _flakeBrush);
+                }
+                foreach (var g in sim.Grains)
+                {
+                    float r = (float)(g.Size / 2.0);
+                    ctx.FillEllipse(new D2D1_ELLIPSE { point = new D2D_POINT_2F { x = (float)g.X, y = (float)g.Y }, radiusX = r, radiusY = r }, _grainBrush);
+                }
+                foreach (var gl in sim.Glints)
+                {
+                    double k = Math.Sin(Math.PI * gl.T / gl.Life);
+                    if (k <= 0) continue;
+                    float r = (float)(2.2 * k);
+                    _glintBrush!.SetOpacity((float)k);
+                    ctx.DrawLine(new D2D_POINT_2F { x = (float)gl.X - r, y = (float)gl.Y }, new D2D_POINT_2F { x = (float)gl.X + r, y = (float)gl.Y }, _glintBrush, 0.6f, _roundStroke);
+                    ctx.DrawLine(new D2D_POINT_2F { x = (float)gl.X, y = (float)gl.Y - r }, new D2D_POINT_2F { x = (float)gl.X, y = (float)gl.Y + r }, _glintBrush, 0.6f, _roundStroke);
+                }
             }
-            foreach (var g in sim.Grains)
-            {
-                float r = (float)(g.Size / 2.0);
-                ctx.FillEllipse(new D2D1_ELLIPSE { point = new D2D_POINT_2F { x = (float)g.X, y = (float)g.Y }, radiusX = r, radiusY = r }, _grainBrush);
-            }
-            foreach (var gl in sim.Glints)
-            {
-                double k = Math.Sin(Math.PI * gl.T / gl.Life);
-                if (k <= 0) continue;
-                float r = (float)(2.2 * k);
-                _glintBrush!.SetOpacity((float)k);
-                ctx.DrawLine(new D2D_POINT_2F { x = (float)gl.X - r, y = (float)gl.Y }, new D2D_POINT_2F { x = (float)gl.X + r, y = (float)gl.Y }, _glintBrush, 0.6f, _roundStroke);
-                ctx.DrawLine(new D2D_POINT_2F { x = (float)gl.X, y = (float)gl.Y - r }, new D2D_POINT_2F { x = (float)gl.X, y = (float)gl.Y + r }, _glintBrush, 0.6f, _roundStroke);
-            }
+
+            if (spice != null && !spice.IsGone) DrawSpiceStorm(ctx, spice);
 
             if (pushedLayer) ctx.PopLayer();
         }
 
         ctx.EndDraw(null, null);
         _swapChain!.Present(0, 0);
+    }
+
+    private void DrawSpiceStorm(ID2D1DeviceContext ctx, SpiceStormModel spice)
+    {
+        float op = (float)Math.Clamp(spice.Opacity, 0, 1);
+        if (op <= 0.001f) return;
+
+        if (_spiceHazeBrush == null || _spiceHazeHeight != spice.Height)
+        {
+            _spiceHazeHeight = spice.Height;
+            Release(ref _spiceHazeBrush);
+            ctx.CreateLinearGradientBrush(
+                new D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES
+                {
+                    startPoint = new D2D_POINT_2F { x = 0, y = 0 },
+                    endPoint = new D2D_POINT_2F { x = 0, y = spice.Height }
+                },
+                null, _spiceHazeStops, out _spiceHazeBrush);
+        }
+        _spiceHazeBrush!.SetOpacity(op);
+        ctx.FillRectangle(new D2D_RECT_F { left = 0, top = 0, right = spice.Width, bottom = spice.Height }, _spiceHazeBrush);
+
+        foreach (var s in spice.Streaks)
+        {
+            double slope = s.Near ? 0.14 : 0.11;
+            _spiceDustBrush!.SetOpacity((float)(s.Alpha * op));
+            ctx.DrawLine(
+                new D2D_POINT_2F { x = (float)(s.X - s.Len), y = (float)(s.Y - s.Len * slope) },
+                new D2D_POINT_2F { x = (float)s.X, y = (float)s.Y },
+                _spiceDustBrush, s.Near ? 1.0f : 1.4f, _roundStroke);
+        }
+
+        foreach (var m in spice.Motes)
+        {
+            if (m.Glint < 0.15) continue;
+            var brush = m.Sapphire ? _spiceBlueBrush! : _spiceGoldBrush!;
+            brush.SetOpacity((float)(m.Glint * (m.Sapphire ? 0.80 : 0.68) * op));
+            float r = (float)m.Size;
+            ctx.FillEllipse(new D2D1_ELLIPSE { point = new D2D_POINT_2F { x = (float)m.X, y = (float)m.Y }, radiusX = r, radiusY = r }, brush);
+        }
     }
 
     private void DrawCrystal(ID2D1DeviceContext ctx, SnowSimulation.Flake f)
@@ -722,11 +787,14 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
     {
         _pileBrushTop = double.NaN;
         _groundBrushHeight = double.NaN;
+        _spiceHazeHeight = double.NaN;
         Release(ref _pileBrush);
         Release(ref _groundBrush);
         Release(ref _iceBrush);
+        Release(ref _spiceHazeBrush);
         Release(ref _snowStops);
         Release(ref _iceStops);
+        Release(ref _spiceHazeStops);
         Release(ref _roundStroke);
         Release(ref _flakeBrush);
         Release(ref _grainBrush);
@@ -735,6 +803,9 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
         Release(ref _dropBrush);
         Release(ref _iceShineBrush);
         Release(ref _glintBrush);
+        Release(ref _spiceDustBrush);
+        Release(ref _spiceGoldBrush);
+        Release(ref _spiceBlueBrush);
         Release(ref _targetBitmap);
         Release(ref _d2dCtx);
         Release(ref _d2dDevice);

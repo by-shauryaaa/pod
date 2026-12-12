@@ -33,20 +33,28 @@ public partial class MainWindow
     private readonly SnowmanModel _snowman = new();
     private readonly TaskbarFestiveModel _taskbarFestive = new();
     private readonly SkyShow _sky = new();
+    private readonly AuroraModel _aurora = new();
+    private readonly SpiceStormModel _spiceStorm = new();
     private readonly LightsLayer _lightsLayer = new();
     private readonly SnowmanLayer _snowmanLayer = new();
     private readonly TaskbarFestiveLayer _taskbarFestiveLayer = new();
     private readonly System.Windows.Controls.Grid _bottomFestiveRoot = new();
     private readonly SkyLayer _skyLayer = new();
+    private readonly AuroraLayer _auroraLayer = new();
+    private readonly DoomRunesLayer _doomRunesLayer = new();
     private readonly LongTaskWatch _longTask = new();
-    private FestiveOverlayWindow? _lightsWindow, _snowmanWindow, _skyWindow;
-    private bool _festiveDisposed, _lightsWanted, _snowmanWanted, _treesWanted, _skyRendering, _driftTouched;
-    private DateTime _festivePreviewUntil, _newYearPreviewAt, _songSeen, _festiveLastTick;
+    private FestiveOverlayWindow? _lightsWindow, _snowmanWindow, _skyWindow, _auroraWindow;
+    private bool _festiveDisposed, _lightsWanted, _snowmanWanted, _treesWanted, _auroraWanted, _doomRunesWanted, _spiceWanted, _skyRendering, _driftTouched;
+    private DateTime _festivePreviewUntil, _dunePreviewUntil, _doomsdayPreviewUntil, _newYearPreviewAt, _songSeen, _cinemaSongSeen, _festiveLastTick;
+    private CinemaTheme _activeCinema = CinemaTheme.Christmas, _cinemaSongTheme = CinemaTheme.None;
     private int _newYearPreviewYear;
     private Point? _festivePointer;
 
     public LightString Lights => _lights;
     public SnowmanModel Snowman => _snowman;
+    public AuroraModel Aurora => _aurora;
+    public SpiceStormModel SpiceStorm => _spiceStorm;
+    public CinemaTheme ActiveCinema => _activeCinema;
     public SkyShow Sky => _sky;
     // For tests: what the festive clock reads, and what's playing.
     public Func<DateTime> FestiveNow { get; set; } = () => DateTime.Now;
@@ -57,9 +65,14 @@ public partial class MainWindow
         _lightsLayer.Lights = _lights;
         _snowmanLayer.Model = _snowman;
         _taskbarFestiveLayer.Model = _taskbarFestive;
+        _auroraLayer.Model = _aurora;
         _bottomFestiveRoot.Children.Add(_taskbarFestiveLayer);
         _bottomFestiveRoot.Children.Add(_snowmanLayer);
         _skyLayer.Show = _sky;
+
+        System.Windows.Controls.Panel.SetZIndex(_doomRunesLayer, -1);
+        System.Windows.Controls.Canvas.SetTop(_doomRunesLayer, -8);
+        PodCanvas.Children.Add(_doomRunesLayer);
 
         Action<double, double> dropSnow = (x, v) =>
         {
@@ -102,11 +115,26 @@ public partial class MainWindow
     // ---- Previews (Settings → Festive) ----
     public void PreviewFestive(TimeSpan duration)
     {
+        _dunePreviewUntil = _doomsdayPreviewUntil = DateTime.MinValue;
         _festivePreviewUntil = FestiveNow() + duration;
         FestiveTick();
     }
 
-    public void PreviewSanta() { if (FestiveAllowed) FlySanta(); }
+    public void PreviewDune(TimeSpan duration)
+    {
+        _festivePreviewUntil = _doomsdayPreviewUntil = DateTime.MinValue;
+        _dunePreviewUntil = FestiveNow() + duration;
+        FestiveTick();
+    }
+
+    public void PreviewDoomsday(TimeSpan duration)
+    {
+        _festivePreviewUntil = _dunePreviewUntil = DateTime.MinValue;
+        _doomsdayPreviewUntil = FestiveNow() + duration;
+        FestiveTick();
+    }
+
+    public void PreviewSanta() { if (FestiveAllowed && _activeCinema == CinemaTheme.Christmas) FlySanta(); }
 
     public void PreviewNewYear()
     {
@@ -123,20 +151,49 @@ public partial class MainWindow
         SettingsService.Instance.CurrentConfig.AnimationMode != AnimationMode.Off && !UserActivity.Instance.IsLocked
         && (SuppressFullscreenCheck || !FullscreenState.IsActive());
 
+    private MediaTrack? CurrentMusicTrack()
+    {
+        if (FestiveSongOverride != null) return FestiveSongOverride();
+        var music = ModuleRegistry.Modules.OfType<MusicModule>().FirstOrDefault(m => m.IsEnabled);
+        var state = music?.State;
+        return state?.Form switch { NowPlayingForm.Playing => state.Track, NowPlayingForm.Next => state.NextTrack ?? state.Track, _ => null };
+    }
+
     private bool ChristmasSongPlaying()
     {
-        MediaTrack? track;
-        if (FestiveSongOverride != null) track = FestiveSongOverride();
-        else
-        {
-            var music = ModuleRegistry.Modules.OfType<MusicModule>().FirstOrDefault(m => m.IsEnabled);
-            var state = music?.State;
-            track = state?.Form switch { NowPlayingForm.Playing => state.Track, NowPlayingForm.Next => state.NextTrack ?? state.Track, _ => null };
-        }
+        var track = CurrentMusicTrack();
         var now = FestiveNow();
         if (track != null && ChristmasSongs.Matches(track)) _songSeen = now;
         // Between one carol and the next the lights stay on.
         return now - _songSeen < SongGrace && now >= _songSeen;
+    }
+
+    private CinemaTheme CinemaSongPlaying(DateTime now)
+    {
+        var track = CurrentMusicTrack();
+        if (track != null)
+        {
+            if (CinemaSongs.MatchesDune(track)) { _cinemaSongTheme = CinemaTheme.Dune; _cinemaSongSeen = now; }
+            else if (CinemaSongs.MatchesDoomsday(track)) { _cinemaSongTheme = CinemaTheme.Doomsday; _cinemaSongSeen = now; }
+        }
+        return now - _cinemaSongSeen < SongGrace && now >= _cinemaSongSeen ? _cinemaSongTheme : CinemaTheme.None;
+    }
+
+    private CinemaTheme ResolveCinemaTheme(FestiveSettings s, DateTime now, bool allowed)
+    {
+        if (!allowed) return CinemaTheme.None;
+        if (now < _dunePreviewUntil) return CinemaTheme.Dune;
+        if (now < _doomsdayPreviewUntil) return CinemaTheme.Doomsday;
+        if (FestivePreviewing) return CinemaTheme.Christmas;
+        if (s.CinemaThemes)
+        {
+            var song = CinemaSongPlaying(now);
+            if (song != CinemaTheme.None) return song;
+            if (CinemaRules.IsDoomsdayDay(now)) return CinemaTheme.Doomsday;
+            var cameo = CinemaRules.CameoAt(now);
+            if (cameo != CinemaTheme.None) return cameo;
+        }
+        return CinemaTheme.Christmas;
     }
 
     private void FestiveTick()
@@ -145,13 +202,30 @@ public partial class MainWindow
         var s = SettingsService.Instance.Festive;
         DateTime now = FestiveNow(), before = _festiveLastTick;
         _festiveLastTick = now;
-        bool allowed = FestiveAllowed, ultra = allowed && (s.IsOnAt(now) || FestivePreviewing);
+        bool allowed = FestiveAllowed;
+        var prevCinema = _activeCinema;
+        _activeCinema = ResolveCinemaTheme(s, now, allowed);
+
+        bool xmasActive = _activeCinema == CinemaTheme.Christmas;
+        bool ultra = xmasActive && (s.IsOnAt(now) || FestivePreviewing);
         bool longTask = _longTask.Update(PetStateManager.Instance.CurrentState, now);
 
-        _lightsWanted = allowed && ((ultra && (s.Lights || _newYearPreviewAt > now)) || (s.LightsForSongs && ChristmasSongPlaying()));
+        _auroraWanted = _activeCinema == CinemaTheme.Doomsday;
+        _doomRunesWanted = _auroraWanted && IsVisible && !IsPodHidden()
+            && ShellBorder.Visibility == Visibility.Visible
+            && !_launcher.IsOpen && !_aodOverCards && _aodProgress <= .001;
+        _spiceWanted = _activeCinema == CinemaTheme.Dune && !SnowBlocked && !SnowUnavailable;
+
+        _lightsWanted = xmasActive && ((ultra && (s.Lights || _newYearPreviewAt > now)) || (s.LightsForSongs && ChristmasSongPlaying()));
         _snowmanWanted = ultra && s.Snowman;
         _treesWanted = ultra && SettingsService.Instance.Snow.SettleOnTaskbar;
         if (_snowWindow != null) _snowWindow.Crystals = ultra;
+
+        if (_activeCinema != prevCinema)
+        {
+            if (!xmasActive) StopSky();
+            SnowWatchTick();
+        }
 
         if (ultra)
         {
@@ -168,12 +242,17 @@ public partial class MainWindow
             // Straight away, not with a farewell: something full-screen is up.
             StopSky();
             _taskbarFestive.Clear();
+            _aurora.Clear();
+            _doomRunesLayer.Clear();
             _lightsWindow?.Hide();
             _snowmanWindow?.Hide();
+            _auroraWindow?.Hide();
             _festiveFrame.Stop();
             return;
         }
-        if ((_lightsWanted || _snowmanWanted || _treesWanted || !_lights.IsGone || !_snowman.IsAway || _taskbarFestive.IsActive) && !_festiveFrame.IsEnabled)
+        if ((_lightsWanted || _snowmanWanted || _treesWanted || _auroraWanted || _doomRunesWanted
+            || !_lights.IsGone || !_snowman.IsAway || !_aurora.IsGone || _doomRunesLayer.Visibility == Visibility.Visible || _taskbarFestive.IsActive)
+            && !_festiveFrame.IsEnabled)
         {
             _festiveClock.Restart();
             _festivePointer = null;
@@ -181,7 +260,7 @@ public partial class MainWindow
         }
         // Other topmost windows can come between; keep these under the pod.
         var pod = new WindowInteropHelper(this).Handle;
-        foreach (var w in new[] { _lightsWindow, _snowmanWindow, _skyWindow })
+        foreach (var w in new[] { _lightsWindow, _snowmanWindow, _skyWindow, _auroraWindow })
             if (w is { IsVisible: true }) w.PlaceBelow(pod);
     }
 
@@ -209,6 +288,25 @@ public partial class MainWindow
         Point? at = FestivePointer(area);
         Vector v = at is Point p && _festivePointer is Point q ? (p - q) / dt : default;
         _festivePointer = at;
+
+        if (_auroraWanted || !_aurora.IsGone)
+        {
+            _aurora.Resize(width);
+            Overlay(ref _auroraWindow, "agPod aurora", _auroraLayer, new Rect(area.Left, area.Top, area.Width, AuroraModel.StripHeight));
+            if (_aurora.Step(dt, _auroraWanted, at is Point ap ? (ap.X, ap.Y) : null, !PodMotion.Decorative)) _auroraLayer.Refresh();
+        }
+        else if (_auroraWindow is { IsVisible: true }) _auroraWindow.Hide();
+
+        if (_doomRunesWanted || _doomRunesLayer.Visibility == Visibility.Visible)
+        {
+            double sLeft = System.Windows.Controls.Canvas.GetLeft(ShellBorder);
+            double sWidth = ShellBorder.Width;
+            if (!double.IsNaN(sLeft) && !double.IsNaN(sWidth))
+            {
+                bool podNear = at is Point rp && rp.X >= Left - area.Left + sLeft - 30 && rp.X <= Left - area.Left + sLeft + sWidth + 30 && rp.Y < PodVisualSpec.ShellHeight + 28;
+                _doomRunesLayer.Update(dt, _doomRunesWanted, sLeft, sWidth, podNear, !PodMotion.Decorative);
+            }
+        }
 
         if (_lightsWanted || !_lights.IsGone)
         {
@@ -238,14 +336,17 @@ public partial class MainWindow
 
         // Smooth while something moves or the pointer might touch it; otherwise ten times a second will do.
         bool close = at is Point c && (c.Y < LightString.StripHeight + 60 || c.Y > area.Height - SnowmanModel.StripHeight - 60);
-        var pace = TimeSpan.FromMilliseconds(close || _lights.IsMoving || _snowman.IsMoving || _taskbarFestive.IsMoving ? 33 : 100);
+        int ms = _auroraWanted || !_aurora.IsGone ? 40 : (close || _lights.IsMoving || _snowman.IsMoving || _taskbarFestive.IsMoving ? 33 : 100);
+        var pace = TimeSpan.FromMilliseconds(ms);
         if (_festiveFrame.Interval != pace) _festiveFrame.Interval = pace;
 
-        if (!_lightsWanted && !_snowmanWanted && !_treesWanted && _lights.IsGone && _snowman.IsAway && !_taskbarFestive.IsActive)
+        if (!_lightsWanted && !_snowmanWanted && !_treesWanted && !_auroraWanted && !_doomRunesWanted
+            && _lights.IsGone && _snowman.IsAway && _aurora.IsGone && _doomRunesLayer.Visibility != Visibility.Visible && !_taskbarFestive.IsActive)
         {
             _festiveFrame.Stop();
             _lightsWindow?.Hide();
             _snowmanWindow?.Hide();
+            _auroraWindow?.Hide();
         }
     }
 
@@ -313,6 +414,8 @@ public partial class MainWindow
         _festiveFrame.Stop();
         SettingsService.Instance.PropertyChanged -= FestiveSettingsChanged;
         StopSky();
+        _auroraWindow?.Close();
+        _auroraWindow = null;
         _lightsWindow?.Close();
         _lightsWindow = null;
         _snowmanWindow?.Close();

@@ -80,11 +80,20 @@ static partial class Program
                     case 8 when t > 8.5:
                         Check(Showing("agPod sky") && window.Sky.Sparks.Count > 100, "fireworks at midnight");
                         if (shots) SaveVisual(Overlay("agPod sky")!, "fireworks-live.png");
+                        playing = MediaTrack.Create("Doctor Doom", "Alan Silvestri", "Avengers: Doomsday");
+                        Next(20); break;
+                    case 20 when t > 3:
+                        Check(window.ActiveCinema == CinemaTheme.Doomsday && Showing("agPod aurora") && !Showing("agPod lights"), "Doomsday song switches exclusively to aurora + pod runes");
+                        playing = MediaTrack.Create("Dream of Arrakis", "Hans Zimmer", "Dune");
+                        Next(21); break;
+                    case 21 when t > 3:
+                        Check(window.ActiveCinema == CinemaTheme.Dune && !Showing("agPod aurora") && window.SpiceStorm.Opacity > .4, "Dune song switches exclusively to spice storm");
+                        playing = null;
                         settings.UpdateFestive(f => { f.Schedule = FestiveSchedule.Off; });
                         settings.CurrentConfig.AnimationMode = AnimationMode.Off;
                         Next(9); break;
                     case 9 when t > 2:
-                        Check(!Showing("agPod sky") && !Showing("agPod lights") && !Showing("agPod snowman"), "animations off clears the lot");
+                        Check(!Showing("agPod sky") && !Showing("agPod lights") && !Showing("agPod snowman") && !Showing("agPod aurora"), "animations off clears the lot");
                         Console.WriteLine("--ui-festive passed.");
                         timer.Stop(); window.Close(); app.Shutdown(); break;
                 }
@@ -172,6 +181,25 @@ static partial class Program
             if (parent is ContentControl c) c.Content = null; else if (parent is ContentPresenter cp) cp.Content = null; else if (parent is Panel pa) pa.Children.Remove(page); else if (parent is Decorator d) d.Child = null;
         host.Child = page;
         SavePng(host, 730, 1250, 1, System.IO.Path.Combine(dir, "settings.png"));
+
+        // Doomsday preview still: volumetric aurora + pod circular runes on dark desktop.
+        var doomHost = new Grid { Background = new SolidColorBrush(Color.FromRgb(0x0B, 0x11, 0x1C)), Width = 900, Height = 200 };
+        var aurModel = new AuroraModel();
+        aurModel.Resize(900);
+        for (int i = 0; i < 60; i++) aurModel.Step(1 / 30.0, true, null);
+        var aurLayer = new AuroraLayer { Model = aurModel, Width = 900, Height = AuroraModel.StripHeight, VerticalAlignment = VerticalAlignment.Top };
+        aurLayer.Refresh();
+        doomHost.Children.Add(aurLayer);
+        var podCanvas = new Canvas { Width = 900, Height = 100, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 22, 0, 0) };
+        var runes = new DoomRunesLayer();
+        runes.Update(1.0, true, 340, 220, false, false);
+        Canvas.SetTop(runes, -8);
+        podCanvas.Children.Add(runes);
+        var shell = new Border { Width = 220, Height = 46, CornerRadius = new CornerRadius(23), Background = new SolidColorBrush(Color.FromRgb(0x15, 0x17, 0x1B)) };
+        Canvas.SetLeft(shell, 340);
+        podCanvas.Children.Add(shell);
+        doomHost.Children.Add(podCanvas);
+        SavePng(doomHost, 900, 200, 2, System.IO.Path.Combine(dir, "doomsday.png"));
         Console.WriteLine("Festive stills saved to " + dir);
     }
 }

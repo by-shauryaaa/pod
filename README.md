@@ -10,7 +10,7 @@ A pod for the top of your Windows screen that shows what's happening on your PC 
 ![Architectures](https://img.shields.io/badge/arch-x64%20%7C%20ARM64-555555)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
 ![WPF](https://img.shields.io/badge/UI-WPF-68217A)
-![Release](https://img.shields.io/badge/release-v0.9.0%20preview-orange)
+![Release](https://img.shields.io/badge/release-v0.9.1%20preview-orange)
 
 **[Download the latest installer](https://github.com/by-shauryaaa/pod/releases)** (x64 and ARM64 · Runs on your PC · No account needed)
 
@@ -46,7 +46,7 @@ Everything beyond the pod itself is a *mod* you can switch on or off, and it run
 
 ### Extras
 - **Edge light.** A soft ring of light around the screen to light your face on video calls, either always or only while a camera is in use. Clicks pass through it. **Settings → Edge light**. [Plan](docs/edge-light-plan.md)
-- **Festive.** From 1 December to 6 January, snow falls over the desktop, settles on the pod and taskbar, and frosts the pod with icicles. *Ultra Festive* adds Christmas lights, a snowman, Santa, and lights that dance to Christmas songs. Snow is drawn on the GPU and pauses on battery unless you allow it. **Settings → Festive**. [Plan](docs/snow-plan.md), [Ultra Festive](docs/ultra-festive-plan.md)
+- **Festive.** From 1 December to 6 January, snow falls over the desktop, settles on the pod and taskbar, and frosts the pod with icicles. *Ultra Festive* adds Christmas lights, a snowman, Santa, and lights that dance to Christmas songs, plus minimal *Dune* (spice storm) and *Avengers: Doomsday* (top aurora and pod runes) modes triggered by matching music, on 17 December, and in rare cameos. Snow is drawn on the GPU and pauses on battery unless you allow it. **Settings → Festive**. [Plan](docs/snow-plan.md), [Ultra Festive](docs/ultra-festive-plan.md)
 
 ### Antigravity
 Turn it on or off in **Settings → Antigravity**.

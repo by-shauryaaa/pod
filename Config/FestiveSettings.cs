@@ -16,6 +16,8 @@ public class FestiveSettings
     public bool Santa { get; set; } = true;
     // The lights come on for a Christmas song on any day of the year, whatever the schedule.
     public bool LightsForSongs { get; set; } = true;
+    // Dune (Arrakis spice storm) and Avengers: Doomsday (aurora + pod runes) on music match, Dec 17, and rare cameos.
+    public bool CinemaThemes { get; set; } = true;
 
     public bool IsOnAt(DateTime local) => Schedule switch
     {
