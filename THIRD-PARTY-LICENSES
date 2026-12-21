@@ -49,8 +49,8 @@ THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
 This software also embeds the following third-party icons:
 
 --------------------------------------------------------------------------------
-2. Material Symbols (Outlined): event_upcoming, today, cake, location_on, group,
-   meeting_room, globe_clock, play_arrow, pause, add, remove, timer
+2. Material Symbols Rounded (weight 400, grade 0, fill on): every icon in pod's
+   interface, drawn from its path data
    Copyright Google LLC (https://github.com/google/material-design-icons)
    License: Apache License, Version 2.0
 
