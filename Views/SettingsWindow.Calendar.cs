@@ -93,8 +93,8 @@ public partial class SettingsWindow
             SwitchShowBirthdays.IsChecked = c.ShowBirthdays;
             SwitchHideDeclined.IsChecked = c.HideDeclined;
             SwitchCalendarToasts.IsChecked = c.ToastsEnabled;
-            SwitchPrivacy.IsChecked = c.PrivacyMode;
-            TextHotkey.Text = string.IsNullOrEmpty(c.PrivacyHotkey) ? "Not set" : c.PrivacyHotkey;
+            SwitchPrivacy.IsChecked = settings.PrivacyMode;
+            TextHotkey.Text = string.IsNullOrEmpty(settings.PrivacyHotkey) ? "Not set" : settings.PrivacyHotkey;
             TextToastNote.Text = !settings.EnableToasts || settings.ToastDoNotDisturb
                 ? "Notifications are off for agPod (General settings or Do not disturb), so reminders won't appear."
                 : "A Windows notification with Join at each of the event's Google Calendar reminders";
@@ -144,7 +144,8 @@ public partial class SettingsWindow
         TextSyncStatus.Text = status;
         BtnSyncNow.IsEnabled = c.Enabled && !module.IsSyncing && c.Accounts.Count > 0;
 
-        TextHotkeyStatus.Text = string.IsNullOrEmpty(c.PrivacyHotkey) ? "No shortcut. Click the box and press a key combination."
+        string hotkey = SettingsService.Instance.PrivacyHotkey;
+        TextHotkeyStatus.Text = string.IsNullOrEmpty(hotkey) ? "No shortcut. Click the box and press a key combination."
             : module.HotkeyFailed && c.Enabled ? "That shortcut is used by another app. Choose a different one."
             : "Click the box and press a key combination to change it";
     }
@@ -392,6 +393,11 @@ public partial class SettingsWindow
     {
         if (_calendarLoading) return;
         bool on = (sender as CheckBox)?.IsChecked == true;
+        if (sender == SwitchPrivacy)
+        {
+            SettingsService.Instance.PrivacyMode = on;
+            return;
+        }
         SettingsService.Instance.UpdateCalendar(c =>
         {
             if (sender == SwitchAutoExpand) c.AutoExpandEnabled = on;
@@ -400,7 +406,6 @@ public partial class SettingsWindow
             else if (sender == SwitchShowBirthdays) c.ShowBirthdays = on;
             else if (sender == SwitchHideDeclined) c.HideDeclined = on;
             else if (sender == SwitchCalendarToasts) c.ToastsEnabled = on;
-            else if (sender == SwitchPrivacy) c.PrivacyMode = on;
         });
         // Declined events are filtered at sync time, so resync to apply the change.
         if (sender == SwitchHideDeclined && CalendarModule is { } module) _ = module.SyncNowAsync();
@@ -417,11 +422,11 @@ public partial class SettingsWindow
             TextHotkeyStatus.Text = "Use at least one of Ctrl, Alt, Shift or Win with a key.";
             return;
         }
-        SettingsService.Instance.UpdateCalendar(c => c.PrivacyHotkey = gesture);
+        SettingsService.Instance.PrivacyHotkey = gesture;
     }
 
     private void BtnClearHotkey_Click(object sender, RoutedEventArgs e) =>
-        SettingsService.Instance.UpdateCalendar(c => c.PrivacyHotkey = "");
+        SettingsService.Instance.PrivacyHotkey = "";
 
     private async void BtnSaveClient_Click(object sender, RoutedEventArgs e)
     {

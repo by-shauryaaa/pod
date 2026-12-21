@@ -28,25 +28,25 @@ Everything beyond the pod itself is a *mod* you can switch on or off, and it run
 
 ### The pod
 - **Cards that come and go.** Each mod shows a card in the pod when it has something to say, then steps aside. Hover a card for controls; several cards share the pod.
-- **Always-on display (AOD).** When nothing is happening, the pod can stay as a slim row of *minis* (date & time, battery, music, Wi-Fi, recent downloads and more) instead of disappearing. Choose when it shows and which minis appear in **Settings → Always-on display**. See [docs/aod-plan.md](docs/aod-plan.md).
+- **Always-on display (AOD).** When nothing is happening, the pod can stay as a slim row of *minis* (date & time, battery, music, Wi-Fi, recent downloads and more) instead of disappearing. Choose when it shows and which minis appear in **Settings → Always-on display**.
 - **All modules.** Hover a bottom corner of the pod and click to browse every enabled mod, then click one to open it. Also in the pod and tray menus.
 - **Position.** Top left, centre or right, or drag it along the top edge (**Settings → Pod & tray**). Choose which display it lives on; it returns there when displays change.
 - **Pause and hiding.** *Pause the pod* from the menus, or hide it automatically during full-screen apps.
 - **Privacy mode** (`Ctrl+Alt+Shift+B`, changeable in **Settings → Privacy & data**) hides names, titles and images while you share your screen.
 
 ### Mods (each optional, in Settings → Mods)
-- **Music.** Shows what's playing in any app in the Windows media controls (Spotify, browsers, Apple Music…), with album art in a progress ring and colours taken from the art. Hover for playback controls, a seek bar and volume (scroll over it). Switch between apps when several are playing. Nothing leaves your PC. [Plan](docs/music-module-plan.md)
-- **Scrobbler (Last.fm).** Scrobbles what plays in the media controls to your Last.fm account through your own API key. Credentials are kept in Windows Credential Manager. [Plan](docs/scrobbler-module-plan.md)
-- **Downloads.** Shows the file, size and speed of browser downloads in your Downloads folder, then flashes when done. Drag the finished file into any app, or click to reveal it. It never opens downloaded files. [Plan](docs/downloads-module-plan.md)
-- **Screenshots.** When Win+PrtScn or Snipping Tool saves a screenshot, the pod shows it for five seconds. Drag it into a chat, open it, or copy its text with on-device OCR. [Plan](docs/screenshots-module-plan.md)
-- **Pomodoro.** A focus timer with focus and break lengths and repeats; its card stays in the pod while a session runs. [Plan](docs/pomodoro-module-plan.md)
-- **Wi-Fi sign-in.** When your network needs a browser sign-in (captive portal), one click opens it. [Plan](docs/captive-portal-module-plan.md)
+- **Music.** Shows what's playing in any app in the Windows media controls (Spotify, browsers, Apple Music…), with album art in a progress ring and colours taken from the art. Hover for playback controls, a seek bar and volume (scroll over it). Switch between apps when several are playing. Nothing leaves your PC.
+- **Scrobbler (Last.fm).** Scrobbles what plays in the media controls to your Last.fm account through your own API key. Credentials are kept in Windows Credential Manager.
+- **Downloads.** Shows the file, size and speed of browser downloads in your Downloads folder, then flashes when done. Drag the finished file into any app, or click to reveal it. It never opens downloaded files.
+- **Screenshots.** When Win+PrtScn or Snipping Tool saves a screenshot, the pod shows it for five seconds. Drag it into a chat, open it, or copy its text with on-device OCR.
+- **Pomodoro.** A focus timer with focus and break lengths and repeats; its card stays in the pod while a session runs.
+- **Wi-Fi sign-in.** When your network needs a browser sign-in (captive portal), one click opens it.
 - **Antigravity.** For Google Antigravity users: see what your agent is doing and answer its requests from the pod. [More below](#antigravity).
 - **Calendar (Google) and Weather** are marked *Soon* and aren't part of v1. Calendar can be tried with Developer mode.
 
 ### Extras
-- **Edge light.** A soft ring of light around the screen to light your face on video calls, either always or only while a camera is in use. Clicks pass through it. **Settings → Edge light**. [Plan](docs/edge-light-plan.md)
-- **Festive.** From 1 December to 6 January, snow falls over the desktop, settles on the pod and taskbar, and frosts the pod with icicles. *Ultra Festive* adds Christmas lights, a snowman, Santa, and lights that dance to Christmas songs, plus minimal *Dune* (spice storm) and *Avengers: Doomsday* (top aurora and pod runes) modes triggered by matching music, on 17 December, and in rare cameos. Snow is drawn on the GPU and pauses on battery unless you allow it. **Settings → Festive**. [Plan](docs/snow-plan.md), [Ultra Festive](docs/ultra-festive-plan.md)
+- **Edge light.** A soft ring of light around the screen to light your face on video calls, either always or only while a camera is in use. Clicks pass through it. **Settings → Edge light**.
+- **Festive.** From 1 December to 6 January, snow falls over the desktop, settles on the pod and taskbar, and frosts the pod with icicles. *Ultra Festive* adds Christmas lights, a snowman, Santa, and lights that dance to Christmas songs, plus minimal *Dune* (spice storm) and *Avengers: Doomsday* (top aurora and pod runes) modes triggered by matching music, on 17 December, and in rare cameos. Snow is drawn on the GPU and pauses on battery unless you allow it. **Settings → Festive**.
 
 ### Antigravity
 Turn it on or off in **Settings → Antigravity**.
@@ -75,6 +75,7 @@ It installs to `%LOCALAPPDATA%\agPod`, adds the Antigravity hooks (harmless if y
 & "$env:LOCALAPPDATA\agPod\AgyPet.exe" uninstall             # remove them
 & "$env:LOCALAPPDATA\agPod\AgyPet.exe" purge-calendar-data   # remove Google sign-ins and cached events
 & "$env:LOCALAPPDATA\agPod\AgyPet.exe" purge-scrobbler-data  # remove the stored Last.fm key, secret and session
+& "$env:LOCALAPPDATA\agPod\AgyPet.exe" purge-all-data        # remove all stored credentials, settings, caches and logs
 ```
 
 ### Where things are stored
@@ -122,4 +123,3 @@ ISCC /DMyAppPublishDir=dist\x64 /DMyAppOutputBaseFilename=agPod-Setup-x64 /DMyAp
 | `Hook/`, `HookCli/`, `Install/`, `Ipc/` | Hook handler, the `agPod-hook.exe` program, hook installation, named-pipe messaging |
 | `State/`, `Config/` | Pod state and settings |
 | `Tests/` | Test runner (`ApprovalTests.csproj`) with unit and on-screen tests |
-| `docs/` | Plans and design notes for each feature |

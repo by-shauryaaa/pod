@@ -102,9 +102,9 @@ public sealed class ScreenshotsPage : SettingsPage
 
     private static string GetPrivacyText()
     {
-        string hotkey = string.IsNullOrEmpty(SettingsService.Instance.Calendar.PrivacyHotkey)
+        string hotkey = string.IsNullOrEmpty(SettingsService.Instance.PrivacyHotkey)
             ? "Privacy shortcut"
-            : SettingsService.Instance.Calendar.PrivacyHotkey;
+            : SettingsService.Instance.PrivacyHotkey;
 
         return $"Screenshots stay on this device and are never uploaded. Privacy mode ({hotkey}) hides images and file names in the pod. Snips that are only copied, not saved, aren't shown.";
     }

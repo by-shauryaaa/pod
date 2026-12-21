@@ -114,13 +114,13 @@ static partial class Program
                     SetEvents(); module.Evaluate();
                     Check(!module.CurrentResult!.Others.Any(p => p.Event.InstanceKey == "extra-14"),
                         "Rescheduled events leave the hovered list immediately");
-                    SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = true); module.Evaluate();
+                    SettingsService.Instance.PrivacyMode = true; module.Evaluate();
                     break;
                 case 5:
                     Check(Element<TextBlock>("ExpandedTitle").Text == "Busy" && Element<TextBlock>("AlsoText").Text == ""
                         && Element<ScrollViewer>("AdditionalEventsScroll").Visibility == Visibility.Collapsed,
                         "Privacy immediately clears all additional titles");
-                    SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = false);
+                    SettingsService.Instance.PrivacyMode = false;
                     now = starts + TimeSpan.FromMinutes(50); module.Evaluate();
                     break;
                 case 6:

@@ -96,13 +96,13 @@ public static class PodMenus
             Header = "_Privacy mode",
             Icon = SettingsIcons.Shield,
             IsCheckable = true,
-            IsChecked = SettingsService.Instance.Calendar.PrivacyMode,
-            InputGestureText = SettingsService.Instance.Calendar.PrivacyHotkey ?? ""
+            IsChecked = SettingsService.Instance.PrivacyMode,
+            InputGestureText = SettingsService.Instance.PrivacyHotkey ?? ""
         };
         privacyItem.SetResourceReference(FrameworkElement.StyleProperty, "PodMenuItemStyle");
         privacyItem.Click += (_, _) =>
         {
-            SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = !c.PrivacyMode);
+            SettingsService.Instance.PrivacyMode = !SettingsService.Instance.PrivacyMode;
         };
         menu.Items.Add(privacyItem);
 
@@ -388,13 +388,13 @@ public static class PodMenus
             Header = "_Privacy mode",
             Icon = SettingsIcons.Shield,
             IsCheckable = true,
-            IsChecked = SettingsService.Instance.Calendar.PrivacyMode,
-            InputGestureText = SettingsService.Instance.Calendar.PrivacyHotkey ?? ""
+            IsChecked = SettingsService.Instance.PrivacyMode,
+            InputGestureText = SettingsService.Instance.PrivacyHotkey ?? ""
         };
         privacyItem.SetResourceReference(FrameworkElement.StyleProperty, "PodMenuItemStyle");
         privacyItem.Click += (_, _) =>
         {
-            SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = !c.PrivacyMode);
+            SettingsService.Instance.PrivacyMode = !SettingsService.Instance.PrivacyMode;
         };
         menu.Items.Add(privacyItem);
 

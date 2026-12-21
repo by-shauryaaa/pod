@@ -97,6 +97,16 @@ public partial class App : Application
                 return;
             }
 
+            if (command == "purge-all-data")
+            {
+                // Uninstall cleanup: remove stored credentials, settings, caches, logs and Windows startup entry.
+                try { await AgyPet.Utils.AppDataStore.PurgeForUninstallAsync(); }
+                catch (Exception) { }
+                Console.WriteLine("All agPod data removed.");
+                Environment.Exit(0);
+                return;
+            }
+
             if (command == "help" || command == "--help" || command == "-h")
             {
                 Console.WriteLine("agPod - Desktop Companion for Google Antigravity");
@@ -107,32 +117,17 @@ public partial class App : Application
                 Console.WriteLine("  agPod.exe hook <kind>      Execute hook handler (status|approve|done)");
                 Console.WriteLine("  agPod.exe purge-calendar-data  Remove Google Calendar sign-ins and cached events");
                 Console.WriteLine("  agPod.exe purge-scrobbler-data Remove the stored Last.fm key, secret and session");
+                Console.WriteLine("  agPod.exe purge-all-data       Remove all stored credentials, settings, caches and logs");
                 Environment.Exit(0);
                 return;
             }
         }
 
         AppDomain.CurrentDomain.UnhandledException += (s, ev) =>
-        {
-            try
-            {
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "agPod");
-                Directory.CreateDirectory(dir);
-                File.WriteAllText(Path.Combine(dir, "crash.log"), ev.ExceptionObject?.ToString() ?? "Unknown exception");
-            }
-            catch { }
-        };
+            AgyPet.Utils.CrashLog.Write("AppDomain.UnhandledException", ev.ExceptionObject as Exception, ev.ExceptionObject?.ToString());
 
         DispatcherUnhandledException += (s, ev) =>
-        {
-            try
-            {
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "agPod");
-                Directory.CreateDirectory(dir);
-                File.WriteAllText(Path.Combine(dir, "dispatcher_crash.log"), ev.Exception.ToString());
-            }
-            catch { }
-        };
+            AgyPet.Utils.CrashLog.Write("DispatcherUnhandledException", ev.Exception);
 
         // GUI Mode: Ensure single instance
         const string mutexName = @"Local\agPod_SingleInstance_Mutex";

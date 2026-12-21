@@ -359,6 +359,18 @@ public class SettingsService : INotifyPropertyChanged
         set { if (_currentConfig.CheckForUpdates != value) { _currentConfig.CheckForUpdates = value; SaveAndNotify(); } }
     }
 
+    public bool PrivacyMode
+    {
+        get => _currentConfig.PrivacyMode;
+        set { if (_currentConfig.PrivacyMode != value) { _currentConfig.PrivacyMode = value; SaveAndNotify(); } }
+    }
+
+    public string PrivacyHotkey
+    {
+        get => _currentConfig.PrivacyHotkey;
+        set { string v = value ?? ""; if (_currentConfig.PrivacyHotkey != v) { _currentConfig.PrivacyHotkey = v; SaveAndNotify(); } }
+    }
+
     public IReadOnlyDictionary<string, bool> PrivacyHides => _currentConfig.PrivacyHides;
 
     public void SetPrivacyHide(string area, bool hide)
@@ -440,6 +452,8 @@ public class SettingsService : INotifyPropertyChanged
         OnPropertyChanged(nameof(AntigravityHideWhenIdle));
         OnPropertyChanged(nameof(AntigravityApprovalToasts));
         OnPropertyChanged(nameof(CheckForUpdates));
+        OnPropertyChanged(nameof(PrivacyMode));
+        OnPropertyChanged(nameof(PrivacyHotkey));
         OnPropertyChanged(nameof(PrivacyHides));
         OnPropertyChanged(nameof(LatestVersion));
         OnPropertyChanged(nameof(CaptivePortalEnabled));

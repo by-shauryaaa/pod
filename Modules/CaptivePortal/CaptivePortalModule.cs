@@ -152,7 +152,7 @@ public sealed class CaptivePortalModule : IPodCardModule, IPodModuleAccess, IMod
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEnabled)));
             Evaluate();
         }
-        else if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyHides))
+        else if (e.PropertyName is nameof(SettingsService.PrivacyMode) or nameof(SettingsService.PrivacyHides))
         {
             Publish(true);
         }

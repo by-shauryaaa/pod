@@ -401,14 +401,14 @@ static class CaptivePortalTests
         Check(openedUri == "ms-availablenetworks:", "Connected click opens ms-availablenetworks:");
 
         // Mini: Privacy mode displays "Connected" when connected
-        SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = true);
+        SettingsService.Instance.PrivacyMode = true;
         try
         {
             Check(mini.MiniPresentation.Text == "Connected", "Privacy mode mini text is Connected");
         }
         finally
         {
-            SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = false);
+            SettingsService.Instance.PrivacyMode = false;
         }
 
         // Mini: Not connected state with portal URL

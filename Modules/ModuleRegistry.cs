@@ -74,7 +74,7 @@ public class AntigravityModule : IPodCardModule, IPodModuleAccess
                 e.PropertyName == nameof(SettingsService.AntigravityAnimatedGradient) ||
                 e.PropertyName == nameof(SettingsService.AntigravityHideWhenIdle) ||
                 e.PropertyName == nameof(SettingsService.AnimationMode) ||
-                e.PropertyName == nameof(SettingsService.Calendar) ||   // privacy mode's flag
+                e.PropertyName == nameof(SettingsService.PrivacyMode) ||
                 e.PropertyName == nameof(SettingsService.PrivacyHides))
             {
                 if (e.PropertyName == nameof(SettingsService.EnableAntigravity))

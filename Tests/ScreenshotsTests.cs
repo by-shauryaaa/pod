@@ -166,9 +166,9 @@ static class ScreenshotsTests
             module.CopyText().Wait(); Check(clipboard.Count == 1, "Copy text is offered for one screenshot only");
 
             int changed = 0; module.PresentationChanged += (_, _) => changed++;
-            settings.UpdateCalendar(c => c.PrivacyMode = true);
+            settings.PrivacyMode = true;
             Check(changed > 0 && module.Presentation.ContentKey.Contains("|True|"), "privacy mode refreshes the card");
-            settings.UpdateCalendar(c => c.PrivacyMode = false);
+            settings.PrivacyMode = false;
 
             var view = (ScreenshotsCardView)module.CreateContentView();
             var drag = view.DragData!(module.Snapshot.Items[0].Id)!;
@@ -206,7 +206,7 @@ static class ScreenshotsTests
             Check(module.Presentation.Visibility == CardVisibility.Hidden && !module.IsTimerRunning && module.ThumbnailCount == 0, "disable clears everything");
             settings.ScreenshotsEnabled = true; settings.ResetToDefaults(); Check(settings.ScreenshotsEnabled, "reset keeps the Screenshots setting");
         }
-        finally { module.Stop(); settings.ScreenshotsEnabled = false; settings.UpdateCalendar(c => c.PrivacyMode = false); }
+        finally { module.Stop(); settings.ScreenshotsEnabled = false; settings.PrivacyMode = false; }
     }
 
     private static void CaptureMini()

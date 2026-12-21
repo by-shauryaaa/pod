@@ -110,9 +110,8 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
 
     private void SettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyHides))
+        if (e.PropertyName is nameof(SettingsService.PrivacyMode) or nameof(SettingsService.PrivacyHides))
         {
-            // Privacy mode (its flag lives in Calendar settings) may now hide or show the song.
             _musicMini.NotifyChanged();
             Evaluate();
             return;

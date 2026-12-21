@@ -130,7 +130,7 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
             else if (!IsEnabled) { Deactivate(); StopDemo(); }
             PropertyChanged?.Invoke(this, new(nameof(IsEnabled)));
         }
-        else if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyHides)) Publish(true);
+        else if (e.PropertyName is nameof(SettingsService.PrivacyMode) or nameof(SettingsService.PrivacyHides)) Publish(true);
     }
     private void PowerChanged(object sender, PowerModeChangedEventArgs e)
     {

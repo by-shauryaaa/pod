@@ -238,7 +238,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
             if (IsEnabled) Activate(); else Deactivate();
             OnPropertyChanged(nameof(IsEnabled));
         }
-        else if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyHides) && _active)
+        else if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyMode) or nameof(SettingsService.PrivacyHides) && _active)
         {
             string signature = SelectionSignature();
             if (signature != _selectionSignature)

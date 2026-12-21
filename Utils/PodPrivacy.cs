@@ -19,7 +19,7 @@ public static class PodPrivacy
         (Antigravity, "Antigravity task text", true)
     };
 
-    public static bool IsOn => SettingsService.Instance.Calendar.PrivacyMode;
+    public static bool IsOn => SettingsService.Instance.PrivacyMode;
 
     public static bool HidesByChoice(string area) =>
         SettingsService.Instance.PrivacyHides.TryGetValue(area, out bool hide) ? hide : DefaultFor(area);

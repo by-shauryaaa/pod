@@ -199,8 +199,8 @@ public sealed class AboutPage : SettingsPage
         privacyBtn.Margin = new Thickness(0, 0, 10, 8);
         wrap.Children.Add(privacyBtn);
 
-        var reportBtn = SettingsUi.Soon(SettingsUi.Button("Report a problem", () => { }, "Report a problem", SettingsIcons.OpenInNew));
-        reportBtn.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 10, 8));
+        var reportBtn = SettingsUi.Button("Report a problem", () => OpenUrl(GoogleSetupGuide.ReportProblemUrl), "Report a problem", SettingsIcons.OpenInNew);
+        reportBtn.Margin = new Thickness(0, 0, 10, 8);
         wrap.Children.Add(reportBtn);
 
         string licensesPath = System.IO.Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-LICENSES");

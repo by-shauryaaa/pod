@@ -70,11 +70,9 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "install"; Flags: runhidden
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-; Revoke Google Calendar access and delete its stored credentials and event cache.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "purge-calendar-data"; Flags: runhidden waituntilterminated; RunOnceId: "PurgeCalendarData"
-; Delete the Last.fm key, secret and session from Credential Manager.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "purge-scrobbler-data"; Flags: runhidden waituntilterminated; RunOnceId: "PurgeScrobblerData"
-Filename: "{app}\{#MyAppExeName}"; Parameters: "uninstall"; Flags: runhidden; RunOnceId: "UninstallHooks"
+; Remove stored credentials, settings (config.json, AOD, Pomodoro), caches, logs and startup entry.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "purge-all-data"; Flags: runhidden waituntilterminated; RunOnceId: "PurgeAllData"
+Filename: "{app}\{#MyAppExeName}"; Parameters: "uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "UninstallHooks"
 
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;

@@ -118,7 +118,7 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
             PropertyChanged?.Invoke(this, new(nameof(IsEnabled)));
             Evaluate();
         }
-        else if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyHides))
+        else if (e.PropertyName is nameof(SettingsService.PrivacyMode) or nameof(SettingsService.PrivacyHides))
         {
             if (Privacy) foreach (string key in _toastKeys) Services.RemoveToast(key);
             Publish(true);

@@ -131,7 +131,8 @@ public partial class MainWindow
             or nameof(SettingsService.Downloads) or nameof(SettingsService.ScreenshotsEnabled)
             or nameof(SettingsService.Screenshots) or nameof(SettingsService.MusicEnabled)
             or nameof(SettingsService.Music) or nameof(SettingsService.CaptivePortalEnabled)
-            or nameof(SettingsService.CaptivePortal) or nameof(SettingsService.PrivacyHides)) DispatchLauncherRefresh();
+            or nameof(SettingsService.CaptivePortal) or nameof(SettingsService.PrivacyMode)
+            or nameof(SettingsService.PrivacyHides)) DispatchLauncherRefresh();
     }
 
     private void LauncherPresentationChanged(object? sender, EventArgs e) => DispatchLauncherRefresh();

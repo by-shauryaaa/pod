@@ -64,7 +64,11 @@ public class AppConfigData
     public bool AntigravityHideWhenIdle { get; set; } = true;
     public bool AntigravityApprovalToasts { get; set; } = false;
 
-    // Settings → Privacy & data: what privacy mode hides, by area (see Utils/PodPrivacy).
+    // Settings → Privacy & data: app-wide privacy mode and what it hides, by area (see Utils/PodPrivacy).
+    public bool PrivacyMode { get; set; } = false;
+    public string PrivacyHotkey { get; set; } = "Ctrl+Alt+Shift+B";
+    // 1 = privacy mode and shortcut live at top level rather than under Calendar.
+    public int PrivacyDefaults { get; set; } = 1;
     public Dictionary<string, bool> PrivacyHides { get; set; } = new();
 
     // Settings → About & updates.
@@ -158,7 +162,9 @@ public static class PetConfig
                     if (!Enum.IsDefined(data.TrayClickAction)) data.TrayClickAction = TrayClickAction.Aod;
                     if (!Enum.IsDefined(data.AnimationMode)) data.AnimationMode = AnimationMode.FollowWindows;
                     data.Display ??= "";
+                    data.PrivacyHotkey ??= "";
                     data.PrivacyHides ??= new();
+                    bool saveNeeded = false;
                     if (!json.Contains("\"NotificationDefaults\"", StringComparison.Ordinal))
                     {
                         // Notifications used to be on by default; turn them all off once, then keep whatever the user picks.
@@ -167,8 +173,23 @@ public static class PetConfig
                         (data.Pomodoro ??= new()).NotificationsEnabled = false;
                         data.Downloads.NotificationsEnabled = false;
                         data.NotificationDefaults = 1;
-                        Save(data);
+                        saveNeeded = true;
                     }
+                    if (!json.Contains("\"PrivacyDefaults\"", StringComparison.Ordinal))
+                    {
+                        // Privacy mode and its shortcut used to live inside CalendarSettings; migrate them once.
+                        var calExt = data.Calendar?.ExtensionData;
+                        if (calExt != null)
+                        {
+                            if (calExt.Remove("PrivacyMode", out var pm) && pm.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                                data.PrivacyMode = pm.GetBoolean();
+                            if (calExt.Remove("PrivacyHotkey", out var ph) && ph.ValueKind == JsonValueKind.String)
+                                data.PrivacyHotkey = ph.GetString() ?? "";
+                        }
+                        data.PrivacyDefaults = 1;
+                        saveNeeded = true;
+                    }
+                    if (saveNeeded) Save(data);
                     return data;
                 }
             }

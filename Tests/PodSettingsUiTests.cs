@@ -406,11 +406,11 @@ public static class PodSettingsUiTests
 
 
 
-            // 4. Greyed checks: what's still "Soon" (About's Report a problem, Weather) is disabled and writes nothing.
+            // 4. Report a problem opens the issue tracker; Weather still has Soon tags.
             window.NavigateTo("about");
             window.UpdateLayout();
-            Check(FindVisualChildren<Button>(window.CurrentPage).Any(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Report a problem") && !b.IsEnabled),
-                "Report a problem is greyed until it has somewhere to go");
+            Check(FindVisualChildren<Button>(window.CurrentPage).Any(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Report a problem") && b.IsEnabled),
+                "Report a problem is enabled");
             foreach (var page in new[] { "weather" })
 
             {

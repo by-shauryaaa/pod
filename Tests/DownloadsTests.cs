@@ -142,7 +142,7 @@ static class DownloadsTests
             now = S(2); sizes[temp] = 8192; module.Evaluate(); Check(module.Presentation.ContentKey == key, "bytes and ring excluded from ContentKey");
             module.SetHovered(true); Check(module.Presentation.Visibility == CardVisibility.Expanded, "hover expands"); module.SetHovered(false);
             int changed = 0; module.PresentationChanged += (_, _) => changed++;
-            settings.UpdateCalendar(c => c.PrivacyMode = true); Check(changed > 0, "shared privacy refresh");
+            settings.PrivacyMode = true; Check(changed > 0, "shared privacy refresh");
             Check(module.Presentation.CardColor == DownloadsModule.DownloadingSurface, "white active surface");
             sizes.Remove(temp); sizes[final] = 8192; module.ProcessChange(new(FolderChangeKind.Renamed, final, temp));
             Check(module.Presentation.CardColor == DownloadsModule.FinishedSurface, "chartreuse completion flash");
@@ -162,7 +162,7 @@ static class DownloadsTests
             Check(module.Presentation.Visibility == CardVisibility.Hidden && changed > beforeHiddenCompletion,
                 "drawer data refreshes after a completion even when the finished flash is disabled");
         }
-        finally { module.Stop(); settings.DownloadsEnabled = false; settings.UpdateCalendar(c => c.PrivacyMode = false); }
+        finally { module.Stop(); settings.DownloadsEnabled = false; settings.PrivacyMode = false; }
     }
     private static void RecentMini()
     {

@@ -6,6 +6,7 @@ public static class GoogleSetupGuide
 {
     public const string HomepageUrl = "https://by-shauryaaa.github.io/pod/";
     public const string PrivacyPolicyUrl = "https://by-shauryaaa.github.io/pod/privacy.html";
+    public const string ReportProblemUrl = "https://github.com/by-shauryaaa/pod/issues/new/choose";
     public const string AuthorizedDomain = "by-shauryaaa.github.io";
     public const string CalendarListScopeName = ".../auth/calendar.calendarlist.readonly";
     public const string EventsScopeName = ".../auth/calendar.events.readonly";
