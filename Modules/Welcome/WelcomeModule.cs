@@ -3,7 +3,9 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Linq;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using AgyPet.Controls;
 
@@ -14,8 +16,10 @@ namespace AgyPet.Modules.Welcome;
 public sealed class WelcomeModule : IPodCardModule, IPodDrawerHidden
 {
     public const string ModuleId = "welcome";
-    public static readonly TimeSpan HiFor = TimeSpan.FromSeconds(1.4);
-    public static readonly TimeSpan NameFor = TimeSpan.FromSeconds(2.2);
+    public static readonly TimeSpan HiFor = TimeSpan.FromSeconds(1.6);
+    public static readonly TimeSpan NameFor = TimeSpan.FromSeconds(2.6);
+    // Every colour of the Antigravity gradient at once, drifting.
+    public static readonly MeshPalette Mesh = new(AntigravityMeshPalettes.Blue, 1.00, 0.95, 0.90, 0.90, 0.00, true);
 
     private enum Step { Off, Hi, Name }
     private Step _step;
@@ -43,7 +47,7 @@ public sealed class WelcomeModule : IPodCardModule, IPodDrawerHidden
 
     public CardPresentation Presentation => _step == Step.Off
         ? CardPresentation.Hidden
-        : new CardPresentation(CardVisibility.Normal, PodVisualSpec.White, _step == Step.Hi ? "hi" : "name");
+        : new CardPresentation(CardVisibility.Normal, AntigravityMeshPalettes.Blue, "hello", Mesh: Mesh, MeshMotion: PodMotion.Decorative);
 
     public void Greet()
     {
@@ -87,29 +91,88 @@ public sealed class WelcomeModule : IPodCardModule, IPodDrawerHidden
     public void OnCardClicked() => Stop();
 }
 
+// The hello's text, one letter at a time: old letters lift away, new ones rise into place.
 public sealed class WelcomeCardView : Grid
 {
-    private readonly TextBlock _text = new()
+    private const double FontSize = 22;
+    private static readonly TimeSpan InFor = TimeSpan.FromMilliseconds(420), OutFor = TimeSpan.FromMilliseconds(200);
+    private const double InStaggerMs = 45, OutStaggerMs = 22, Rise = 12;
+
+    private readonly StackPanel _letters = new()
     {
-        FontSize = 22,
-        FontWeight = FontWeights.Black,
-        Foreground = Brushes.Black,
+        Orientation = Orientation.Horizontal,
         HorizontalAlignment = HorizontalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center,
-        TextTrimming = TextTrimming.None,
     };
+    private string _text = "";
 
     public WelcomeCardView()
     {
-        _text.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
-        Children.Add(_text);
+        ClipToBounds = true;
+        Children.Add(_letters);
     }
 
-    public string Text => _text.Text;
+    public string Text => _text;
 
     public void Apply(string text)
     {
-        _text.Text = text;
+        if (text == _text) return;
+        _text = text;
         AutomationProperties.SetName(this, text);
+        if (!PodMotion.Decorative || _letters.Children.Count == 0 && !IsLoaded)
+        {
+            Show(text, animate: PodMotion.Decorative);
+            return;
+        }
+
+        // Lift the old word away, then bring the new one in.
+        var old = _letters.Children.OfType<TextBlock>().ToList();
+        for (int i = 0; i < old.Count; i++)
+        {
+            var begin = TimeSpan.FromMilliseconds(i * OutStaggerMs);
+            Animate(old[i], 1, 0, 0, -Rise, OutFor, begin, new QuadraticEase { EasingMode = EasingMode.EaseIn });
+        }
+        var timer = new DispatcherTimer { Interval = OutFor + TimeSpan.FromMilliseconds(old.Count * OutStaggerMs) };
+        timer.Tick += (_, _) => { timer.Stop(); if (_text == text) Show(text, animate: true); };
+        timer.Start();
+    }
+
+    private void Show(string text, bool animate)
+    {
+        _letters.Children.Clear();
+        int i = 0;
+        foreach (char c in text)
+        {
+            var letter = new TextBlock
+            {
+                Text = c.ToString(),
+                FontSize = FontSize,
+                FontWeight = FontWeights.Black,
+                Foreground = Brushes.Black,
+                RenderTransform = new TranslateTransform(),
+            };
+            letter.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
+            _letters.Children.Add(letter);
+            if (animate)
+            {
+                letter.Opacity = 0;
+                Animate(letter, 0, 1, Rise, 0, InFor, TimeSpan.FromMilliseconds(i * InStaggerMs),
+                    new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 });
+            }
+            i++;
+        }
+    }
+
+    private static void Animate(TextBlock letter, double fromOpacity, double toOpacity, double fromY, double toY,
+        TimeSpan duration, TimeSpan begin, IEasingFunction ease)
+    {
+        letter.BeginAnimation(OpacityProperty, new DoubleAnimation(fromOpacity, toOpacity, duration)
+        {
+            BeginTime = begin,
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.HoldEnd,
+        });
+        ((TranslateTransform)letter.RenderTransform).BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(fromY, toY, duration) { BeginTime = begin, EasingFunction = ease, FillBehavior = FillBehavior.HoldEnd });
     }
 }

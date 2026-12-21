@@ -133,7 +133,7 @@ public sealed class SetupWindow : Window
     {
         var card = new Border
         {
-            Background = Brushes.White,
+            Background = HelloBrush(),
             CornerRadius = new CornerRadius(40),
             Width = 300,
             Height = 80,
@@ -168,6 +168,19 @@ public sealed class SetupWindow : Window
         shell.VerticalAlignment = VerticalAlignment.Top;
         AutomationProperties.SetName(desk, "The pod at the top of your screen");
         return desk;
+    }
+
+    // The pod's hello colours: the Antigravity gradient, as a still picture.
+    private static Brush HelloBrush()
+    {
+        var b = new RadialGradientBrush { Center = new Point(.2, .1), GradientOrigin = new Point(.2, .1), RadiusX = 1.1, RadiusY = 1.6 };
+        b.GradientStops.Add(new GradientStop(Controls.AntigravityMeshPalettes.Orange, 0));
+        b.GradientStops.Add(new GradientStop(Controls.AntigravityMeshPalettes.Yellow, .25));
+        b.GradientStops.Add(new GradientStop(Controls.AntigravityMeshPalettes.Green, .5));
+        b.GradientStops.Add(new GradientStop(Controls.AntigravityMeshPalettes.Pink, .72));
+        b.GradientStops.Add(new GradientStop(Controls.AntigravityMeshPalettes.Blue, 1));
+        b.Freeze();
+        return b;
     }
 
     private FrameworkElement WelcomeStep()
