@@ -181,7 +181,8 @@ public static class ModuleRegistry
         new Downloads.DownloadsModule(),
         new Music.MusicModule(),
         new Screenshots.ScreenshotsModule(),
-        new Scrobbler.ScrobblerModule()
+        new Scrobbler.ScrobblerModule(),
+        new Welcome.WelcomeModule()
     };
 
     public static IModule? Get(string id) => Modules.FirstOrDefault(m => m.Id == id);

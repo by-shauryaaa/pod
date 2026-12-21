@@ -53,6 +53,10 @@ public class AppConfigData
     public TrayClickAction TrayClickAction { get; set; } = TrayClickAction.Aod;
     public bool DeveloperMode { get; set; } = false;
 
+    // 0 until the first-run setup (the pod's hello and the setup window) has finished; configs from before it existed count as done.
+    public int SetupVersion { get; set; }
+    public const int CurrentSetupVersion = 1;
+
     // Settings → Pod & tray.
     public bool HideInFullscreen { get; set; } = true;
     [JsonConverter(typeof(JsonStringEnumConverter<AnimationMode>))]
@@ -165,6 +169,12 @@ public static class PetConfig
                     data.PrivacyHotkey ??= "";
                     data.PrivacyHides ??= new();
                     bool saveNeeded = false;
+                    if (!json.Contains("\"SetupVersion\"", StringComparison.Ordinal))
+                    {
+                        // Someone already using agPod: don't show them the first-run setup.
+                        data.SetupVersion = AppConfigData.CurrentSetupVersion;
+                        saveNeeded = true;
+                    }
                     if (!json.Contains("\"NotificationDefaults\"", StringComparison.Ordinal))
                     {
                         // Notifications used to be on by default; turn them all off once, then keep whatever the user picks.

@@ -828,6 +828,7 @@ public partial class MainWindow : Window
 
 
         foreach (var module in ModuleRegistry.Modules.OfType<IModuleLifecycle>()) module.Start();
+        StartFirstRunIfNeeded();
 
     }
 

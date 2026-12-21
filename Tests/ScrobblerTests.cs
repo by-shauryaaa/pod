@@ -756,7 +756,8 @@ static class ScrobblerTests
             controller.Refresh(AgyPet.Modules.ModuleRegistry.Modules);
             Check(!controller.EnabledModules.Any(m => m.Id == ScrobblerModule.ModuleId), "the Scrobbler stays out of the drawer");
             Check(AgyPet.Modules.ModuleRegistry.Get(ScrobblerModule.ModuleId) is ScrobblerModule, "registered");
-            Check(AgyPet.Modules.ModuleRegistry.Modules.Last().Id == ScrobblerModule.ModuleId, "registered after Music");
+            var mods = AgyPet.Modules.ModuleRegistry.Modules.Select(m => m.Id).ToList();
+            Check(mods.IndexOf(ScrobblerModule.ModuleId) > mods.IndexOf(AgyPet.Modules.Music.MusicModule.ModuleId), "registered after Music");
         }
         finally { AgyPet.Config.SettingsService.Instance.ScrobblerEnabled = previous; }
     }

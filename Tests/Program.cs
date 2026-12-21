@@ -25,6 +25,7 @@ static partial class Program
         bool live = args.Contains("--ui-probe") || args.Contains("--live") || args.Contains("--deny-probe");
         string? tempConfig = live ? null : Path.Combine(Path.GetTempPath(), $"agpod-test-config-{Guid.NewGuid():N}.json");
         AgyPet.Config.PetConfig.PathOverride = tempConfig;
+        AgyPet.MainWindow.AutoStartFirstRun = false;
         try
         {
             RunMode(args);
@@ -59,6 +60,7 @@ static partial class Program
         if (args.Contains("--ui-captiveportal")) { RunUiCaptivePortalTest(); return; }
         if (args.Contains("--ui-aod")) { RunUiAodTest(); return; }
         if (args.Contains("--ui-snow")) { RunUiSnowTest(args); return; }
+        if (args.Contains("--ui-firstrun")) { RunUiFirstRunTest(args); return; }
         if (args.Contains("--render-festive")) { RenderFestiveStills(args[Array.IndexOf(args, "--render-festive") + 1]); return; }
         if (args.Contains("--ui-festive")) { RunUiFestiveTest(args); return; }
         if (args.Contains("--render-snow")) { RenderSnowStills(args[Array.IndexOf(args, "--render-snow") + 1]); return; }
@@ -82,6 +84,7 @@ static partial class Program
         FestiveTests.Run();
         EdgeLightTests.Run();
         AgyPet.Tests.PodSettingsTests.Run();
+        RunFirstRunTests();
         AgyPet.Tests.NativeDiscoveryTests.RunAsync(Check).GetAwaiter().GetResult();
         AgyPet.Tests.HookCliTests.RunAsync(Check).GetAwaiter().GetResult();
     }

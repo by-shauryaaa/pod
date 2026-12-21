@@ -205,6 +205,16 @@ public class SettingsService : INotifyPropertyChanged
         if (wasEnabled != _currentConfig.Calendar.Enabled) { OnPropertyChanged(nameof(CalendarEnabled)); OnPropertyChanged(nameof(CalendarActive)); }
     }
 
+    public bool SetupDone
+    {
+        get => _currentConfig.SetupVersion >= AppConfigData.CurrentSetupVersion;
+        set
+        {
+            int v = value ? AppConfigData.CurrentSetupVersion : 0;
+            if (_currentConfig.SetupVersion != v) { _currentConfig.SetupVersion = v; SaveAndNotify(); }
+        }
+    }
+
     public bool PomodoroEnabled
     {
         get => _currentConfig.Pomodoro.Enabled;
