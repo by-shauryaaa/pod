@@ -20,7 +20,7 @@ static partial class Program
             string existing = Path.Combine(dir, "existing.json");
             File.WriteAllText(existing, "{\"EnableAntigravity\": true}");
             PetConfig.PathOverride = existing;
-            Check(PetConfig.Load().SetupVersion == AppConfigData.CurrentSetupVersion, "First run: someone already using agPod skips setup");
+            Check(PetConfig.Load().SetupVersion == AppConfigData.CurrentSetupVersion, "First run: someone already using pod skips setup");
             Check(File.ReadAllText(existing).Contains("\"SetupVersion\""), "First run: that's saved, so it's decided once");
 
             string fresh = Path.Combine(dir, "fresh.json");
@@ -80,7 +80,7 @@ static partial class Program
             Check(AgyPet.Install.HookInstaller.IsInstalled(), "Antigravity: test hooks are in place");
             var (offOk, _) = AgyPet.Install.HookSync.Apply(enabled: false);
             string after = File.ReadAllText(hooks);
-            Check(offOk && !AgyPet.Install.HookInstaller.IsInstalled() && after.Contains("\"other\""), "Antigravity: switching off removes only agPod's hooks");
+            Check(offOk && !AgyPet.Install.HookInstaller.IsInstalled() && after.Contains("\"other\""), "Antigravity: switching off removes only pod's hooks");
 
             // Someone already using agPod keeps Antigravity as it was.
             string cfg = Path.Combine(home, "existing.json");
@@ -149,12 +149,12 @@ static partial class Program
                         if (args.Contains("--shots")) SaveVisual(window, "firstrun-hi.png");
                         phase = 1; clock.Restart(); break;
                     case 1 when t > 1.8:
-                        Check(welcome.CurrentText == "i'm agPod.", $"then says i'm agPod. ({welcome.CurrentText})");
+                        Check(welcome.CurrentText == "i'm pod.", $"then says i'm pod. ({welcome.CurrentText})");
                         if (args.Contains("--shots")) SaveVisual(window, "firstrun-name.png");
                         phase = 2; clock.Restart(); break;
                     case 2 when t > 3.2:
                         Check(!welcome.IsGreeting && welcome.Presentation.Visibility == AgyPet.Modules.CardVisibility.Hidden, "and steps aside");
-                        Check(seen.SequenceEqual(new[] { "hi.", "i'm agPod." }), "in that order");
+                        Check(seen.SequenceEqual(new[] { "hi.", "i'm pod." }), "in that order");
                         var setup = window.Setup;
                         Check(setup != null && setup.IsVisible && setup.Step == 0, "the setup window opens on its first page");
                         for (int i = 0; i < setup!.StepCount; i++)

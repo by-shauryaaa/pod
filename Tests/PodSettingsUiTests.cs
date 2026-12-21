@@ -791,7 +791,7 @@ public static class PodSettingsUiTests
             Check(menuItems[7] is Separator, "Item 8 is separator");
             Check(menuItems[8] is MenuItem mi8 && (mi8.Header as string) == "_Reset position", "Item 9 is Reset position");
             Check(menuItems[9] is MenuItem mi9 && (mi9.Header as string) == "_Settings", "Item 10 is Settings");
-            Check(menuItems[10] is MenuItem mi10 && (mi10.Header as string) == "_Quit agPod", "Item 11 is Quit agPod");
+            Check(menuItems[10] is MenuItem mi10 && (mi10.Header as string) == "_Quit pod", "Item 11 is Quit pod");
 
             // Render pod menu to obj/menu-pod-{theme}.png
             string podMenuPng = $"obj/menu-pod-{theme.ToLowerInvariant()}.png";
@@ -822,7 +822,7 @@ public static class PodSettingsUiTests
             Check(trayItems[6] is MenuItem tmi6 && (tmi6.Header as string) == "_Pause the pod", "Item 7 is Pause the pod");
             Check(trayItems[7] is Separator, "Item 8 is separator");
             Check(trayItems[8] is MenuItem tmi8 && (tmi8.Header as string) == "_Settings", "Item 9 is Settings");
-            Check(trayItems[9] is MenuItem tmi9 && (tmi9.Header as string) == "_Quit agPod", "Item 10 is Quit agPod");
+            Check(trayItems[9] is MenuItem tmi9 && (tmi9.Header as string) == "_Quit pod", "Item 10 is Quit pod");
 
             string trayMenuPng = $"obj/menu-tray-{theme.ToLowerInvariant()}.png";
             RenderElement(trayMenu, trayMenuPng, (Brush)Application.Current.Resources["PodMenu.Bg"]);

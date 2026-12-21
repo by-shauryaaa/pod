@@ -370,7 +370,7 @@ public sealed class PodTrayPage : SettingsPage
 
         var showTrayRow = SettingsUi.Row(
             "Show the tray icon",
-            "If it's hidden, open agPod again from Start to reach Settings",
+            "If it's hidden, open pod again from Start to reach Settings",
             _showTraySwitch);
 
         // Clicking the tray icon
@@ -428,7 +428,7 @@ public sealed class PodTrayPage : SettingsPage
 
         var launchRow = SettingsUi.Row(
             "Launch at startup",
-            "Start agPod when you sign in to Windows",
+            "Start pod when you sign in to Windows",
             _launchStartupSwitch);
 
         var card = SettingsUi.Card(showTrayRow, trayActionContainer, launchRow);

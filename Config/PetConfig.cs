@@ -31,7 +31,7 @@ public class AppConfigData
     public int InactiveConversationRetentionMinutes { get; set; } = 10;
     public int DecisionLogRetentionDays { get; set; } = 7;
     public bool EnableDecisionLogging { get; set; } = true;
-    // agPod shows things in the pod; Windows notifications are opt-in (master switch and each mod's own).
+    // pod shows things in the pod; Windows notifications are opt-in (master switch and each mod's own).
     public bool EnableToasts { get; set; } = false;
     public bool ToastDoNotDisturb { get; set; } = false;
     // 1 = notifications default to off. Configs saved before it existed are moved to off once (see PetConfig.Load).
@@ -171,7 +171,7 @@ public static class PetConfig
                     bool saveNeeded = false;
                     if (!json.Contains("\"SetupVersion\"", StringComparison.Ordinal))
                     {
-                        // Someone already using agPod: don't show them the first-run setup.
+                        // Someone already using pod: don't show them the first-run setup.
                         data.SetupVersion = AppConfigData.CurrentSetupVersion;
                         saveNeeded = true;
                     }

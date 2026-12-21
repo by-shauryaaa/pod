@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:controls="clr-namespace:AgyPet.Controls"
         mc:Ignorable="d"
-        Title="agPod"
+        Title="pod"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="{x:Null}"

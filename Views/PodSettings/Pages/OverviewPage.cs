@@ -978,7 +978,7 @@ public sealed class OverviewPage : SettingsPage
 
             "Launch at startup",
 
-            "Start agPod when you sign in to Windows",
+            "Start pod when you sign in to Windows",
 
             startupSwitch);
 

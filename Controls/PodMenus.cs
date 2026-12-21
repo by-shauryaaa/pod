@@ -172,10 +172,10 @@ public static class PodMenus
         settingsItem.Click += (_, _) => mainWindow.OpenSettingsWindow();
         menu.Items.Add(settingsItem);
 
-        // 11. Quit agPod
+        // 11. Quit pod
         var quitItem = new MenuItem
         {
-            Header = "_Quit agPod",
+            Header = "_Quit pod",
             Icon = SettingsIcons.PowerSettingsNew
         };
         quitItem.SetResourceReference(FrameworkElement.StyleProperty, "PodMenuItemStyle");
@@ -237,7 +237,7 @@ public static class PodMenus
         var headerStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var titleTb = new TextBlock
         {
-            Text = "agPod",
+            Text = "pod",
             FontSize = 14,
             FontWeight = FontWeights.Bold,
             FontFamily = GeistFont
@@ -463,10 +463,10 @@ public static class PodMenus
         settingsItem.Click += (_, _) => openSettings();
         menu.Items.Add(settingsItem);
 
-        // 9. Quit agPod
+        // 9. Quit pod
         var quitItem = new MenuItem
         {
-            Header = "_Quit agPod",
+            Header = "_Quit pod",
             Icon = SettingsIcons.PowerSettingsNew
         };
         quitItem.SetResourceReference(FrameworkElement.StyleProperty, "PodMenuItemStyle");

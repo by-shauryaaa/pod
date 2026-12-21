@@ -8,7 +8,7 @@ using AgyPet.Views.Setup;
 
 namespace AgyPet;
 
-// First launch: the pod says "hi." then "i'm agPod.", and the setup window opens to pick mods.
+// First launch: the pod says "hi." then "i'm pod.", and the setup window opens to pick mods.
 public partial class MainWindow
 {
     private SetupWindow? _setupWindow;

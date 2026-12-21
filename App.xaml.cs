@@ -27,7 +27,7 @@ public partial class App : Application
 
         // Check for CLI Subcommands. A toast launches the app with -ToastActivated: that's a GUI start.
         bool toastLaunch = args.Length > 0 && args[0].StartsWith("-ToastActivated", StringComparison.OrdinalIgnoreCase);
-        // Settings → Privacy & data → Erase everything restarts agPod: wait for the old copy to exit first.
+        // Settings → Privacy & data → Erase everything restarts pod: wait for the old copy to exit first.
         bool restart = args.Length > 1 && args[0] == "--restart-after";
         if (restart && int.TryParse(args[1], out int oldPid))
         {
@@ -61,7 +61,7 @@ public partial class App : Application
                 }
                 var (ok, msg) = PetConfig.Load().EnableAntigravity
                     ? HookInstaller.Install()
-                    : (true, "Antigravity is switched off in agPod; hooks not added.");
+                    : (true, "Antigravity is switched off in pod; hooks not added.");
                 Console.WriteLine(msg);
                 Environment.Exit(ok ? 0 : 1);
                 return;
@@ -112,22 +112,22 @@ public partial class App : Application
                 // Uninstall cleanup: remove stored credentials, settings, caches, logs and Windows startup entry.
                 try { await AgyPet.Utils.AppDataStore.PurgeForUninstallAsync(); }
                 catch (Exception) { }
-                Console.WriteLine("All agPod data removed.");
+                Console.WriteLine("All pod data removed.");
                 Environment.Exit(0);
                 return;
             }
 
             if (command == "help" || command == "--help" || command == "-h")
             {
-                Console.WriteLine("agPod - a pod at the top of your screen for music, downloads, screenshots and more");
+                Console.WriteLine("pod - lives at the top of your screen: music, downloads, screenshots and more");
                 Console.WriteLine("Usage:");
-                Console.WriteLine("  agPod.exe                  Launch the floating pod overlay");
-                Console.WriteLine("  agPod.exe install          Connect to Antigravity, if it is installed and switched on");
-                Console.WriteLine("  agPod.exe uninstall        Disconnect from Antigravity (remove its hooks)");
-                Console.WriteLine("  agPod.exe hook <kind>      Run an Antigravity hook (pre-invocation|post-status|done)");
-                Console.WriteLine("  agPod.exe purge-calendar-data  Remove Google Calendar sign-ins and cached events");
-                Console.WriteLine("  agPod.exe purge-scrobbler-data Remove the stored Last.fm key, secret and session");
-                Console.WriteLine("  agPod.exe purge-all-data       Remove all stored credentials, settings, caches and logs");
+                Console.WriteLine("  AgyPet.exe                  Launch the floating pod overlay");
+                Console.WriteLine("  AgyPet.exe install          Connect to Antigravity, if it is installed and switched on");
+                Console.WriteLine("  AgyPet.exe uninstall        Disconnect from Antigravity (remove its hooks)");
+                Console.WriteLine("  AgyPet.exe hook <kind>      Run an Antigravity hook (pre-invocation|post-status|done)");
+                Console.WriteLine("  AgyPet.exe purge-calendar-data  Remove Google Calendar sign-ins and cached events");
+                Console.WriteLine("  AgyPet.exe purge-scrobbler-data Remove the stored Last.fm key, secret and session");
+                Console.WriteLine("  AgyPet.exe purge-all-data       Remove all stored credentials, settings, caches and logs");
                 Environment.Exit(0);
                 return;
             }

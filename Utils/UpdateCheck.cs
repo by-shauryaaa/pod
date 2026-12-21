@@ -5,7 +5,7 @@ using AgyPet.Modules.Calendar;
 
 namespace AgyPet.Utils;
 
-// Settings → About & updates. Reads {"version": "1.0.1", "url": "https://…"} from the agPod website and compares it
+// Settings → About & updates. Reads {"version": "1.0.1", "url": "https://…"} from the pod website and compares it
 // with this build. It never downloads or installs anything: "Download" opens the page in the browser.
 public static class UpdateCheck
 {
@@ -28,7 +28,7 @@ public static class UpdateCheck
         try { result = Parse(await Fetch(ct), Current); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
-            result = new Result(Outcome.Failed, Problem: "Couldn't reach the agPod website.");
+            result = new Result(Outcome.Failed, Problem: "Couldn't reach the pod website.");
         }
         if (result.Outcome != Outcome.Failed)
             SettingsService.Instance.SetUpdateCheck(DateTime.UtcNow, result.Outcome == Outcome.Available ? result.Version : null,

@@ -229,8 +229,8 @@ public sealed class GoogleAuthService
 
             bool ok = query.ContainsKey("code");
             await WriteResponseAsync(stream, 200, ok
-                ? "agPod is connected to Google Calendar. You can close this tab."
-                : "Google sign-in didn't complete. You can close this tab and return to agPod.", cancel).ConfigureAwait(false);
+                ? "pod is connected to Google Calendar. You can close this tab."
+                : "Google sign-in didn't complete. You can close this tab and return to pod.", cancel).ConfigureAwait(false);
             return query;
         }
     }
@@ -272,7 +272,7 @@ public sealed class GoogleAuthService
 
     private static async Task WriteResponseAsync(NetworkStream stream, int status, string message, CancellationToken cancel)
     {
-        string html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>agPod</title></head>" +
+        string html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>pod</title></head>" +
             "<body style=\"font-family:Segoe UI,sans-serif;margin:48px;color:#1f1f1f\"><p>" +
             WebUtility.HtmlEncode(message) + "</p></body></html>";
         byte[] body = Encoding.UTF8.GetBytes(html);

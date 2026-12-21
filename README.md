@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="Assets/Logo/icon%20-%20complete.svg" alt="agPod logo" width="120" />
+<img src="Assets/Logo/icon%20-%20complete.svg" alt="pod logo" width="120" />
 
-# agPod
+# pod
 
 A pod for the top of your Windows screen that shows what's happening on your PC the moment it matters, then gets out of the way.
 
@@ -18,7 +18,7 @@ A pod for the top of your Windows screen that shows what's happening on your PC 
 
 ---
 
-agPod is a small, animated pill docked to the top edge of your display. It shows the song that's playing, a download finishing, a screenshot you just took, a focus timer, a Wi-Fi sign-in page, or an AI agent waiting for your OK. When nothing is happening it gets out of the way, or stays as a slim always-on display.
+pod is a small, animated pill docked to the top edge of your display. It shows the song that's playing, a download finishing, a screenshot you just took, a focus timer, a Wi-Fi sign-in page, or an AI agent waiting for your OK. When nothing is happening it gets out of the way, or stays as a slim always-on display.
 
 Everything beyond the pod itself is a *mod* you can switch on or off, and it runs natively on both x64 and ARM64 Windows.
 
@@ -51,25 +51,25 @@ Everything beyond the pod itself is a *mod* you can switch on or off, and it run
 ### Antigravity
 Turn it on or off in **Settings → Antigravity**.
 - **Live status.** While an agent works, the pod shows the project and what it is doing, over an animated mesh gradient. Click it to expand the detail. When the task ends it shows **Task finished** (with the number of files edited) or **Task failed**, and a notice when you reach your model quota.
-- **Approvals from the pod.** When an agent asks permission (for example, to run a command), the pod shows the request with **Allow** and **Deny**, even while the pod is paused or hidden. agPod reads these requests from Antigravity's own local server on `127.0.0.1` and only ever answers *once*; it never grants lasting permission. On an Antigravity version where answering hasn't been verified, the pod shows *Waiting for approval in Antigravity* instead, and clicking it brings Antigravity forward. Details: [Native/README.md](Native/README.md).
-- **Hooks.** agPod adds lifecycle hooks to `~/.gemini/config/hooks.json` so it works in every workspace. They run the small `agPod-hook.exe` (about 60 ms per call), only record progress, and never decide anything for the agent.
+- **Approvals from the pod.** When an agent asks permission (for example, to run a command), the pod shows the request with **Allow** and **Deny**, even while the pod is paused or hidden. pod reads these requests from Antigravity's own local server on `127.0.0.1` and only ever answers *once*; it never grants lasting permission. On an Antigravity version where answering hasn't been verified, the pod shows *Waiting for approval in Antigravity* instead, and clicking it brings Antigravity forward. Details: [Native/README.md](Native/README.md).
+- **Hooks.** pod adds lifecycle hooks to `~/.gemini/config/hooks.json` so it works in every workspace. They run the small `agPod-hook.exe` (about 60 ms per call), only record progress, and never decide anything for the agent.
 
 ### Menus
-Right-click the pod or the tray icon for **Settings**, **All modules**, **Show always-on display**, **Edge light**, **Privacy mode**, **Pause the pod**, **Reset position**, each module's settings, and **Quit agPod**.
+Right-click the pod or the tray icon for **Settings**, **All modules**, **Show always-on display**, **Edge light**, **Privacy mode**, **Pause the pod**, **Reset position**, each module's settings, and **Quit pod**.
 
 ---
 
 ## 🚀 Install
 
 Download the installer for your PC and run it:
-- **ARM64** (Windows on ARM): `agPod-Setup-arm64.exe`
-- **x64** (Intel / AMD): `agPod-Setup-x64.exe`. This one refuses to install on ARM64, where it would run slowly under emulation.
+- **ARM64** (Windows on ARM): `pod-Setup-arm64.exe`
+- **x64** (Intel / AMD): `pod-Setup-x64.exe`. This one refuses to install on ARM64, where it would run slowly under emulation.
 
-It installs to `%LOCALAPPDATA%\agPod`, adds the Antigravity hooks (harmless if you don't use Antigravity), and can optionally start agPod with Windows. Uninstalling removes the hooks and any stored Calendar and Last.fm credentials.
+It installs to `%LOCALAPPDATA%\agPod` (the folders keep their old name, so updates keep your settings) and can optionally start pod with Windows. It connects to Antigravity only if Antigravity is installed. Uninstalling removes the hooks and everything pod stored.
 
 ### Command line
 ```powershell
-& "$env:LOCALAPPDATA\agPod\AgyPet.exe"                       # start agPod
+& "$env:LOCALAPPDATA\agPod\AgyPet.exe"                       # start pod
 & "$env:LOCALAPPDATA\agPod\AgyPet.exe" --demo                # cycle through the Antigravity card's states
 & "$env:LOCALAPPDATA\agPod\AgyPet.exe" install               # add the Antigravity hooks
 & "$env:LOCALAPPDATA\agPod\AgyPet.exe" uninstall             # remove them
@@ -101,12 +101,12 @@ To build the installers, publish each architecture, then compile `installer.iss`
 # ARM64 (Windows on ARM)
 dotnet publish AgyPet.csproj -c Release -r win-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist\arm64
 dotnet publish HookCli\HookCli.csproj -c Release -r win-arm64 -o dist\arm64
-ISCC /DMyAppPublishDir=dist\arm64 /DMyAppOutputBaseFilename=agPod-Setup-arm64 /DMyAppArchAllowed=arm64 /DMyAppArchInstall64=arm64 installer.iss
+ISCC /DMyAppPublishDir=dist\arm64 /DMyAppOutputBaseFilename=pod-Setup-arm64 /DMyAppArchAllowed=arm64 /DMyAppArchInstall64=arm64 installer.iss
 
 # x64 (Intel / AMD)
 dotnet publish AgyPet.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist\x64
 dotnet publish HookCli\HookCli.csproj -c Release -r win-x64 -o dist\x64
-ISCC /DMyAppPublishDir=dist\x64 /DMyAppOutputBaseFilename=agPod-Setup-x64 /DMyAppArchAllowed=x64os /DMyAppArchInstall64=x64os installer.iss
+ISCC /DMyAppPublishDir=dist\x64 /DMyAppOutputBaseFilename=pod-Setup-x64 /DMyAppArchAllowed=x64os /DMyAppArchInstall64=x64os installer.iss
 ```
 
 - `agPod-hook.exe` is self-contained and trimmed (about 20 MB), so hooks work on PCs without .NET installed; its settings live in `HookCli.csproj`.

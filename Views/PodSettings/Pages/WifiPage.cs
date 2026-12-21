@@ -101,7 +101,7 @@ public sealed class WifiPage : SettingsPage
 
     private void BuildPrivacySection()
     {
-        var note = SettingsUi.Note("agPod doesn't store or fill in your portal password. Let your browser save it.");
+        var note = SettingsUi.Note("pod doesn't store or fill in your portal password. Let your browser save it.");
         var card = SettingsUi.Card(SettingsUi.Row("Privacy", note));
         _mainStack.Children.Add(SettingsUi.Section("PRIVACY", card));
     }

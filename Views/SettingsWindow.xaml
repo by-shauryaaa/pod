@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="agPod Settings"
+        Title="pod Settings"
         Width="740" Height="560"
         MinWidth="640" MinHeight="480"
         WindowStartupLocation="CenterScreen"
@@ -18,7 +18,7 @@
         Background="{DynamicResource SettingsWindowBackground}">
 
     <Window.Resources>
-        <!-- agPod Logo Vector Mark -->
+        <!-- pod Logo Vector Mark -->
         <Geometry x:Key="SettingsLogoMark">F0 M397.281,0 C434.95,0 469.758,20.1011 488.592,52.7313 L585.874,221.269 C604.709,253.899 604.709,294.101 585.874,326.731 L488.592,495.269 C469.758,527.899 434.95,548 397.281,548 H202.719 C165.05,548 130.242,527.899 111.408,495.269 L14.1258,326.731 C-4.7086,294.101 -4.7086,253.899 14.1258,221.269 L111.408,52.7313 C130.242,20.1012 165.05,0 202.719,0 H397.281 Z M168.204,142.172 C95.4148,142.172 36.4076,201.193 36.4076,274 C36.4076,346.807 95.4148,405.828 168.204,405.828 H431.796 C504.585,405.828 563.592,346.807 563.592,274 C563.592,201.193 504.585,142.172 431.796,142.172 H168.204 Z M273.641,274 C273.641,215.755 226.435,168.537 168.204,168.537 C109.973,168.537 62.7668,215.755 62.7668,274 C62.7668,332.245 109.973,379.463 168.204,379.463 C226.435,379.463 273.641,332.245 273.641,274 Z</Geometry>
 
         <!-- Light Theme Fallbacks (overridden dynamically by ThemeHelper) -->
@@ -227,7 +227,7 @@
                                   Data="{StaticResource SettingsLogoMark}" />
                         </Border>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="agPod" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource SettingsTextPrimary}" />
+                            <TextBlock Text="pod" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource SettingsTextPrimary}" />
                             <TextBlock Text="Desktop Companion" FontSize="10" Foreground="{DynamicResource SettingsTextSecondary}" />
                         </StackPanel>
                     </StackPanel>
@@ -251,7 +251,7 @@
                                  AutomationProperties.Name="Demo modes" />
                     <RadioButton x:Name="NavAbout" Content="About" GroupName="NavGroup"
                                  Style="{StaticResource NavItemBtnStyle}" Click="NavAbout_Click"
-                                 AutomationProperties.Name="About agPod" />
+                                 AutomationProperties.Name="About pod" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -272,7 +272,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                 <TextBlock Text="Launch at startup" FontWeight="SemiBold" Foreground="{DynamicResource SettingsTextPrimary}" />
-                                <TextBlock Text="Start agPod automatically when logging in to Windows" FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 0" />
+                                <TextBlock Text="Start pod automatically when logging in to Windows" FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 0" />
                             </StackPanel>
                             <CheckBox x:Name="SwitchLaunchStartup" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}"
                                       VerticalAlignment="Center" Click="SwitchLaunchStartup_Click"
@@ -289,7 +289,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                 <TextBlock Text="Show system tray icon" FontWeight="SemiBold" Foreground="{DynamicResource SettingsTextPrimary}" />
-                                <TextBlock Text="Display agPod in the taskbar notification area" FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 0" />
+                                <TextBlock Text="Display pod in the taskbar notification area" FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 0" />
                             </StackPanel>
                             <CheckBox x:Name="SwitchShowTray" Grid.Column="1" Style="{StaticResource ToggleSwitchStyle}"
                                       VerticalAlignment="Center" Click="SwitchShowTray_Click"
@@ -387,7 +387,7 @@
                 <!-- 3. MODULES PAGE -->
                 <StackPanel x:Name="PageModules" Visibility="Collapsed">
                     <TextBlock Text="Modules" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SettingsTextPrimary}" Margin="0, 0, 0, 4" />
-                    <TextBlock Text="Configure extensions and integrations available in agPod." FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 16" />
+                    <TextBlock Text="Configure extensions and integrations available in pod." FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 16" />
 
                     <!-- Antigravity Module Card -->
                     <Border Style="{StaticResource SettingCardBorderStyle}">
@@ -461,7 +461,7 @@
                     </Border>
                     <TextBlock x:Name="TextPodHiddenNote" FontSize="11" TextWrapping="Wrap" Margin="2, 4, 0, 0" Visibility="Collapsed"
                                Foreground="{DynamicResource SettingsTextSecondary}"
-                               Text="When there's nothing to show, the pod hides. Launch agPod again to open Settings." />
+                               Text="When there's nothing to show, the pod hides. Launch pod again to open Settings." />
                 </StackPanel>
 
                 <!-- 4c. MODULES > POMODORO PAGE -->
@@ -684,7 +684,7 @@
                             AutomationProperties.Name="Back to modules list" />
 
                     <TextBlock Text="Calendar Module" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SettingsTextPrimary}" Margin="0, 0, 0, 4" />
-                    <TextBlock Text="Read-only: agPod never creates, edits or deletes events." FontSize="11"
+                    <TextBlock Text="Read-only: pod never creates, edits or deletes events." FontSize="11"
                                Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 4" />
                     <TextBlock Text="Turn on Today's events in Settings → AOD to see the whole day from the AOD." FontSize="11"
                                Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 16" />
@@ -727,7 +727,7 @@
 
                             <StackPanel x:Name="PanelSetupGuide" Margin="0, 12, 0, 0">
                                 <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 0, 0, 8"
-                                           Text="agPod connects through your own Google Cloud project, so your calendar data goes only between your PC and Google. These credentials belong to your project; agPod sends them only to Google." />
+                                           Text="pod connects through your own Google Cloud project, so your calendar data goes only between your PC and Google. These credentials belong to your project; pod sends them only to Google." />
                                 <StackPanel x:Name="PanelGuideSteps" />
 
                                 <!-- Values to copy into Google -->
@@ -1028,7 +1028,7 @@
                                   Data="{StaticResource SettingsLogoMark}" />
                         </Border>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="agPod" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource SettingsTextPrimary}" />
+                            <TextBlock Text="pod" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource SettingsTextPrimary}" />
                             <TextBlock Text="Autonomous Agent Desktop Companion for Antigravity" FontSize="12" Foreground="{DynamicResource SettingsTextSecondary}" Margin="0, 2, 0, 0" />
                         </StackPanel>
                     </StackPanel>

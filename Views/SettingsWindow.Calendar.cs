@@ -96,7 +96,7 @@ public partial class SettingsWindow
             SwitchPrivacy.IsChecked = settings.PrivacyMode;
             TextHotkey.Text = string.IsNullOrEmpty(settings.PrivacyHotkey) ? "Not set" : settings.PrivacyHotkey;
             TextToastNote.Text = !settings.EnableToasts || settings.ToastDoNotDisturb
-                ? "Notifications are off for agPod (General settings or Do not disturb), so reminders won't appear."
+                ? "Notifications are off for pod (General settings or Do not disturb), so reminders won't appear."
                 : "A Windows notification with Join at each of the event's Google Calendar reminders";
 
             RenderAccounts();
@@ -135,7 +135,7 @@ public partial class SettingsWindow
             status = module.LastProblem switch
             {
                 SyncProblem.Network => $"{last}. Couldn't reach Google; showing saved events.",
-                SyncProblem.RateLimited => $"{last}. Google asked agPod to slow down; retrying shortly.",
+                SyncProblem.RateLimited => $"{last}. Google asked pod to slow down; retrying shortly.",
                 SyncProblem.ServerError => $"{last}. Google had a problem; retrying shortly.",
                 SyncProblem.NotConfigured => "Set up Google access to sync.",
                 _ => last
@@ -487,7 +487,7 @@ public partial class SettingsWindow
     {
         if (CalendarModule is not { } module) return;
         if (MessageBox.Show(this,
-                "Remove the Google client from agPod? This also disconnects every account and deletes saved calendar events.",
+                "Remove the Google client from pod? This also disconnects every account and deletes saved calendar events.",
                 "Remove Google client", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         await module.RemoveClientAsync();
         TextClientId.Clear();
@@ -526,7 +526,7 @@ public partial class SettingsWindow
     {
         if (CalendarModule is not { } module || sender is not Button { Tag: string accountId }) return;
         string label = SettingsService.Instance.Calendar.Accounts.FirstOrDefault(a => a.Id == accountId)?.Label ?? "this account";
-        if (MessageBox.Show(this, $"Disconnect {label}? agPod's access is revoked and its saved events are deleted.",
+        if (MessageBox.Show(this, $"Disconnect {label}? pod's access is revoked and its saved events are deleted.",
                 "Disconnect account", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         await module.DisconnectAccountAsync(accountId);
         LoadCalendarSettings();

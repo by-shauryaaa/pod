@@ -28,7 +28,7 @@ public static class CrashLog
 
             string version = typeof(CrashLog).Assembly.GetName().Version?.ToString(3) ?? "unknown";
             var sb = new StringBuilder();
-            sb.AppendLine($"agPod {version} ({RuntimeInformation.OSArchitecture}, {Environment.OSVersion.VersionString})");
+            sb.AppendLine($"pod {version} ({RuntimeInformation.OSArchitecture}, {Environment.OSVersion.VersionString})");
             sb.AppendLine($"Time (UTC): {now:O}");
             sb.AppendLine($"Source: {source}");
             sb.AppendLine();

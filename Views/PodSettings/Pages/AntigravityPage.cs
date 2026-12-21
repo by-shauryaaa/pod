@@ -71,7 +71,7 @@ public sealed class AntigravityPage : SettingsPage
         var modInfo = new ModInfo(
             "antigravity",
             "Antigravity",
-            "Agent progress, approvals and results. Optional: nothing else in agPod needs it.",
+            "Agent progress, approvals and results. Optional: nothing else in pod needs it.",
             ModColors.Antigravity,
             SettingsIcons.Antigravity);
 
@@ -206,7 +206,7 @@ public sealed class AntigravityPage : SettingsPage
         if (HookInstaller.IsInstalled())
         {
             if (MessageBox.Show(win, "Remove the hooks? This switches the Antigravity mod off; switch it back on to reconnect.",
-                    "agPod", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                    "pod", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             SettingsService.Instance.EnableAntigravity = false;
             if (HookInstaller.IsInstalled()) HookInstaller.Uninstall();
         }
@@ -214,7 +214,7 @@ public sealed class AntigravityPage : SettingsPage
         {
             SettingsService.Instance.EnableAntigravity = true;
             var (ok, msg) = HookInstaller.IsInstalled() ? (true, "Connected to Antigravity.") : HookInstaller.Install();
-            MessageBox.Show(win, msg, "agPod", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            MessageBox.Show(win, msg, "pod", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
         RefreshHookStatus();
     }

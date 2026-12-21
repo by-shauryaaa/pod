@@ -12,7 +12,7 @@ using AgyPet.Views.PodSettings;
 
 namespace AgyPet.Views.Setup;
 
-// First run: after the pod says hello, this window introduces agPod and lets you pick your mods and the
+// First run: after the pod says hello, this window introduces pod and lets you pick your mods and the
 // always-on display. Choices apply as you make them, so closing early keeps whatever is chosen so far.
 public sealed class SetupWindow : Window
 {
@@ -34,7 +34,7 @@ public sealed class SetupWindow : Window
 
     public SetupWindow()
     {
-        Title = "Welcome to agPod";
+        Title = "Welcome to pod";
         Width = 640;
         Height = 600;
         ResizeMode = ResizeMode.NoResize;
@@ -188,7 +188,7 @@ public sealed class SetupWindow : Window
     private FrameworkElement WelcomeStep()
     {
         var page = Page("Meet your pod.",
-            "agPod lives at the top of your screen and shows what's happening on your PC the moment it matters: the song " +
+            "pod lives at the top of your screen and shows what's happening on your PC the moment it matters: the song " +
             "that's playing, a download finishing, a screenshot you just took. Then it gets out of the way.");
         page.Children.Insert(0, PodPicture("hi."));
         page.Children.Add(Bullet("Each thing it can show is a mod. You choose which ones are on."));
@@ -261,7 +261,7 @@ public sealed class SetupWindow : Window
     {
         var page = Page("Your pod is ready.", "A few things worth knowing:");
         page.Children.Insert(0, PodPicture("ready ✓"));
-        page.Children.Add(Bullet("Right-click the pod, or the agPod icon in the taskbar tray, for Settings and more."));
+        page.Children.Add(Bullet("Right-click the pod, or its icon in the taskbar tray, for Settings and more."));
         page.Children.Add(Bullet("Hover a bottom corner of the pod to browse all your mods."));
         page.Children.Add(Bullet("Drag the pod along the top edge to move it."));
         var open = SettingsUi.Button("Open Settings", () => { OpenSettingsAfter = true; Close(); }, "Open Settings");

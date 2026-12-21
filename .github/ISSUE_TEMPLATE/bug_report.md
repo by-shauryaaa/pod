@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a bug or unexpected behaviour in agPod
+description: Report a bug or unexpected behaviour in pod
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -21,7 +21,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: agPod version
+      label: pod version
       placeholder: e.g. 0.9.1
     validations:
       required: true

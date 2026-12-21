@@ -83,7 +83,7 @@ public sealed class SettingsSidebar : Border
         var titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var agPodTb = new TextBlock
         {
-            Text = "agPod",
+            Text = "pod",
             FontSize = 15,
             FontWeight = FontWeights.Bold,
             FontFamily = GeistFont

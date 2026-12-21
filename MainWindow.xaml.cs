@@ -1654,7 +1654,7 @@ public partial class MainWindow : Window
         }
 
         string desc = PodPause.Describe();
-        string tip = string.IsNullOrEmpty(desc) ? "agPod" : $"agPod · {desc}";
+        string tip = string.IsNullOrEmpty(desc) ? "pod" : $"pod · {desc}";
         _trayIconManager?.SetTooltip(tip);
 
         UpdateWindowVisibility();

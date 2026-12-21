@@ -66,7 +66,7 @@ public partial class SettingsWindow
         _musicPage.Children.Add(pausedCard);
 
         var appsTitle = DownloadsLabel("Apps", true); appsTitle.Margin = new Thickness(0, 16, 0, 2); _musicPage.Children.Add(appsTitle);
-        var appsBrief = DownloadsLabel("Apps that showed media since agPod started. Turn one off to keep it out of the pod, for example a browser playing videos.");
+        var appsBrief = DownloadsLabel("Apps that showed media since pod started. Turn one off to keep it out of the pod, for example a browser playing videos.");
         appsBrief.Margin = new Thickness(0, 0, 0, 6); _musicPage.Children.Add(appsBrief);
         _musicPage.Children.Add(_musicApps);
 

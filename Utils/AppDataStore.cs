@@ -8,7 +8,7 @@ using AgyPet.Security;
 
 namespace AgyPet.Utils;
 
-// What agPod keeps on this PC, for Settings → Privacy & data: clearing the cache and logs, and erasing everything.
+// What pod keeps on this PC, for Settings → Privacy & data: clearing the cache and logs, and erasing everything.
 public static class AppDataStore
 {
     private static string Roaming => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);

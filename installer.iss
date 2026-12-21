@@ -1,14 +1,14 @@
 ; Canonical Windows installer. Publish the release to dist\arm64 or dist\x64 before compiling.
 ; Keep this AppId stable for upgrades.
-#define MyAppName "agPod"
+#define MyAppName "pod"
 #define MyAppVersion "0.9.1"
-#define MyAppPublisher "Google Antigravity Community"
+#define MyAppPublisher "pod"
 #define MyAppExeName "AgyPet.exe"
 #ifndef MyAppPublishDir
   #define MyAppPublishDir "dist"
 #endif
 #ifndef MyAppOutputBaseFilename
-  #define MyAppOutputBaseFilename "agPod-Setup"
+  #define MyAppOutputBaseFilename "pod-Setup"
 #endif
 #ifndef MyAppArchAllowed
   #define MyAppArchAllowed "x64compatible arm64"
@@ -50,6 +50,9 @@ Type: files; Name: "{app}\D3DCompiler_47_cor3.dll"
 Type: files; Name: "{app}\vcruntime140_cor3.dll"
 Type: files; Name: "{app}\AgyPet.deps.json"
 Type: files; Name: "{app}\AgyPet.runtimeconfig.json"
+; Shortcuts from when the app was called agPod.
+Type: files; Name: "{autoprograms}\agPod.lnk"
+Type: files; Name: "{autodesktop}\agPod.lnk"
 
 [Files]
 Source: "{#MyAppPublishDir}\AgyPet.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -61,7 +64,7 @@ Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Classes\AppUserModelId\Google.Antigravity.Pod"; ValueType: string; ValueName: "DisplayName"; ValueData: "agPod"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\Google.Antigravity.Pod"; ValueType: string; ValueName: "DisplayName"; ValueData: "pod"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\Google.Antigravity.Pod"; ValueType: string; ValueName: "IconUri"; ValueData: """{app}\{#MyAppExeName}"",0"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "AgyPet"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue; Tasks: startupicon
 

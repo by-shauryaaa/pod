@@ -70,7 +70,7 @@ public partial class SettingsWindow
             + "or 4 minutes, whichever comes first, and only if it's longer than 30 seconds. A small card shows \"Scrobbled\" for 2 seconds after each one.");
         brief.Margin = new Thickness(0, 0, 0, 16); _scrobblerPage.Children.Add(brief);
 
-        _scrobblerPage.Children.Add(DownloadsSetting("Enable Scrobbler", "Scrobble while agPod is running", _scrobblerEnable,
+        _scrobblerPage.Children.Add(DownloadsSetting("Enable Scrobbler", "Scrobble while pod is running", _scrobblerEnable,
             () => SettingsService.Instance.ScrobblerEnabled = _scrobblerEnable.IsChecked == true));
 
         // Last.fm account: setup (key, secret, Connect), waiting for approval, or connected.
@@ -83,7 +83,7 @@ public partial class SettingsWindow
         create.HorizontalAlignment = HorizontalAlignment.Left; create.Margin = new Thickness(0, 0, 0, 10);
         System.Windows.Automation.AutomationProperties.SetName(create, "Create a Last.fm API account in the browser");
         _scrobblerSetup.Children.Add(create);
-        var step2 = ScrobblerNote("2. Paste the API key and shared secret it shows, then connect and approve agPod on last.fm.");
+        var step2 = ScrobblerNote("2. Paste the API key and shared secret it shows, then connect and approve pod on last.fm.");
         step2.Margin = new Thickness(0, 0, 0, 6); _scrobblerSetup.Children.Add(step2);
         _scrobblerSetup.Children.Add(DownloadsLabel("API key", true));
         System.Windows.Automation.AutomationProperties.SetName(_scrobblerKey, "Last.fm API key");
@@ -102,7 +102,7 @@ public partial class SettingsWindow
         account.Children.Add(_scrobblerSetup);
 
         _scrobblerWaiting.Visibility = Visibility.Collapsed;
-        var waiting = ScrobblerNote("Waiting for you to approve agPod in the browser…");
+        var waiting = ScrobblerNote("Waiting for you to approve pod in the browser…");
         waiting.Margin = new Thickness(0, 4, 0, 6); _scrobblerWaiting.Children.Add(waiting);
         var cancel = DownloadsButton("Cancel", () => _scrobblerConnectCts?.Cancel());
         cancel.HorizontalAlignment = HorizontalAlignment.Left; _scrobblerWaiting.Children.Add(cancel);
@@ -117,7 +117,7 @@ public partial class SettingsWindow
         buttons.Children.Add(disconnect);
         buttons.Children.Add(DownloadsButton("Disconnect and forget the key", () => DisconnectScrobbler(true)));
         _scrobblerConnected.Children.Add(buttons);
-        var revoke = ScrobblerNote("To remove agPod's access completely, also revoke it on last.fm under Settings → Applications.");
+        var revoke = ScrobblerNote("To remove pod's access completely, also revoke it on last.fm under Settings → Applications.");
         revoke.Margin = new Thickness(0, 8, 0, 0); _scrobblerConnected.Children.Add(revoke);
         account.Children.Add(_scrobblerConnected);
 
@@ -127,7 +127,7 @@ public partial class SettingsWindow
         _scrobblerPage.Children.Add(ScrobblerCard(account));
 
         var appsTitle = DownloadsLabel("Apps", true); appsTitle.Margin = new Thickness(0, 16, 0, 2); _scrobblerPage.Children.Add(appsTitle);
-        var appsBrief = ScrobblerNote("Apps that showed media since agPod started. Turn one off to stop scrobbling it. Browser videos are only scrobbled "
+        var appsBrief = ScrobblerNote("Apps that showed media since pod started. Turn one off to stop scrobbling it. Browser videos are only scrobbled "
             + "when the site reports an album or the title reads \"Artist - Song\".");
         appsBrief.Margin = new Thickness(0, 0, 0, 6); _scrobblerPage.Children.Add(appsBrief);
         _scrobblerPage.Children.Add(_scrobblerApps);

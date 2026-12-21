@@ -99,7 +99,7 @@ public sealed class AboutPage : SettingsPage
         // Version & update status
         var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         string version = typeof(PodSettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
-        var versionTb = SettingsUi.CreateTextBlock($"agPod {version}", 20, FontWeights.Bold, "Ps.Text");
+        var versionTb = SettingsUi.CreateTextBlock($"pod {version}", 20, FontWeights.Bold, "Ps.Text");
         textStack.Children.Add(versionTb);
 
         var updateLine = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
@@ -149,7 +149,7 @@ public sealed class AboutPage : SettingsPage
             || (result == null && c.LatestVersion is { } latest && Version.TryParse(latest, out var lv) && lv > UpdateCheck.Current);
         _downloadBtn.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
         if (_checking) _updateTb.Text = "Checking…";
-        else if (available) _updateTb.Text = $"agPod {result?.Version ?? c.LatestVersion} is available";
+        else if (available) _updateTb.Text = $"pod {result?.Version ?? c.LatestVersion} is available";
         else if (result?.Outcome == UpdateCheck.Outcome.Failed) _updateTb.Text = result.Problem ?? "Couldn't check for updates.";
         else if (c.LastUpdateCheckUtc is { } last) _updateTb.Text = $"Up to date · checked {last.ToLocalTime():d MMM, t}";
         else _updateTb.Text = "Not checked yet";
@@ -174,7 +174,7 @@ public sealed class AboutPage : SettingsPage
     {
         var autoUpdateSwitch = SettingsUi.Row(
             "Check for updates automatically",
-            "Once a day, from the agPod website. agPod never installs anything by itself.",
+            "Once a day, from the pod website. pod never installs anything by itself.",
             SettingsUi.Switch(SettingsService.Instance.CheckForUpdates, on =>
             {
                 SettingsService.Instance.CheckForUpdates = on;
@@ -191,7 +191,7 @@ public sealed class AboutPage : SettingsPage
     {
         var wrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 18) };
 
-        var webBtn = SettingsUi.Button("Website", () => OpenUrl(GoogleSetupGuide.HomepageUrl), "Visit agPod website", SettingsIcons.OpenInNew);
+        var webBtn = SettingsUi.Button("Website", () => OpenUrl(GoogleSetupGuide.HomepageUrl), "Visit pod website", SettingsIcons.OpenInNew);
         webBtn.Margin = new Thickness(0, 0, 10, 8);
         wrap.Children.Add(webBtn);
 

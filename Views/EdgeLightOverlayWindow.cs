@@ -27,7 +27,7 @@ public sealed class EdgeLightOverlayWindow : ClickThroughOverlayWindow
 
     public EdgeLightOverlayWindow()
     {
-        Title = "agPod edge light";
+        Title = "pod edge light";
         _root.Children.Add(Layer);
         Content = _root;
     }

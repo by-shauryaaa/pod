@@ -42,7 +42,7 @@ public partial class MainWindow
     internal SnowOverlayWindow? SnowOverlay => _snowWindow;
     // For tests: how the overlay is made, so a GPU failure can be simulated.
     internal Func<SnowOverlayWindow> CreateSnowOverlay { get; set; } = () => new SnowOverlayWindow();
-    // The overlay couldn't draw (no usable GPU or DirectComposition): no snow until agPod restarts.
+    // The overlay couldn't draw (no usable GPU or DirectComposition): no snow until pod restarts.
     public bool SnowUnavailable { get; private set; }
     internal string SnowErrorLogPath { get; set; } =
         System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "agPod", "snow-error.log");

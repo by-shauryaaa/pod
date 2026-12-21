@@ -39,31 +39,31 @@ static partial class Program
                 switch (phase)
                 {
                     case 0 when t > 2:
-                        Check(!Showing("agPod lights") && !Showing("agPod snowman"), "nothing festive in November");
+                        Check(!Showing("pod lights") && !Showing("pod snowman"), "nothing festive in November");
                         playing = MediaTrack.Create("Hells Bells", "AC/DC", "Back in Black");
                         Next(1); break;
                     case 1 when t > 2:
-                        Check(!Showing("agPod lights"), "no lights for Hells Bells");
+                        Check(!Showing("pod lights"), "no lights for Hells Bells");
                         playing = MediaTrack.Create("Last Christmas", "Wham!", "");
                         Next(2); break;
                     case 2 when t > 5:
-                        Check(Showing("agPod lights") && window.Lights.Bulbs.Count(b => b.Bright > .3) > 20, "lights for a Christmas song, even in November");
-                        Check(!Showing("agPod snowman"), "and only the lights");
-                        Check(Overlay("agPod lights")!.IsClickThrough, "the lights never take the pointer");
+                        Check(Showing("pod lights") && window.Lights.Bulbs.Count(b => b.Bright > .3) > 20, "lights for a Christmas song, even in November");
+                        Check(!Showing("pod snowman"), "and only the lights");
+                        Check(Overlay("pod lights")!.IsClickThrough, "the lights never take the pointer");
                         playing = null;
                         Next(3); break;
                     case 3 when t > 8:
-                        Check(!Showing("agPod lights"), "the lights go when the song ends");
+                        Check(!Showing("pod lights"), "the lights go when the song ends");
                         offset = new DateTime(2026, 12, 24, 14, 59, 57) - DateTime.Now;
                         Next(4); break;
                     case 4 when t > 8:
-                        Check(Showing("agPod lights") && Showing("agPod snowman"), "lights and a snowman on Christmas Eve");
-                        Check(Showing("agPod sky") && window.Sky.SantaFlying, "Santa on the hour");
-                        Check(Overlay("agPod snowman")!.IsClickThrough && Overlay("agPod sky")!.IsClickThrough, "nothing takes the pointer");
-                        if (shots) { SaveVisual(Overlay("agPod sky")!, "santa-live.png"); SaveVisual(Overlay("agPod lights")!, "lights-live.png"); SaveVisual(Overlay("agPod snowman")!, "snowman-live.png"); }
+                        Check(Showing("pod lights") && Showing("pod snowman"), "lights and a snowman on Christmas Eve");
+                        Check(Showing("pod sky") && window.Sky.SantaFlying, "Santa on the hour");
+                        Check(Overlay("pod snowman")!.IsClickThrough && Overlay("pod sky")!.IsClickThrough, "nothing takes the pointer");
+                        if (shots) { SaveVisual(Overlay("pod sky")!, "santa-live.png"); SaveVisual(Overlay("pod lights")!, "lights-live.png"); SaveVisual(Overlay("pod snowman")!, "snowman-live.png"); }
                         Next(5); break;
                     case 5 when t > 12:
-                        Check(!Showing("agPod sky"), "Santa has gone, and his window with him");
+                        Check(!Showing("pod sky"), "Santa has gone, and his window with him");
                         window.Snowman.StandNow(0, 300);
                         cpu = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime;
                         Next(6); break;
@@ -78,22 +78,22 @@ static partial class Program
                         Check(lit is > 0 and < 12, $"the last lights are going out ({lit})");
                         Next(8); break;
                     case 8 when t > 8.5:
-                        Check(Showing("agPod sky") && window.Sky.Sparks.Count > 100, "fireworks at midnight");
-                        if (shots) SaveVisual(Overlay("agPod sky")!, "fireworks-live.png");
+                        Check(Showing("pod sky") && window.Sky.Sparks.Count > 100, "fireworks at midnight");
+                        if (shots) SaveVisual(Overlay("pod sky")!, "fireworks-live.png");
                         playing = MediaTrack.Create("Doctor Doom", "Alan Silvestri", "Avengers: Doomsday");
                         Next(20); break;
                     case 20 when t > 3:
-                        Check(window.ActiveCinema == CinemaTheme.Doomsday && Showing("agPod aurora") && !Showing("agPod lights"), "Doomsday song switches exclusively to aurora + pod runes");
+                        Check(window.ActiveCinema == CinemaTheme.Doomsday && Showing("pod aurora") && !Showing("pod lights"), "Doomsday song switches exclusively to aurora + pod runes");
                         playing = MediaTrack.Create("Dream of Arrakis", "Hans Zimmer", "Dune");
                         Next(21); break;
                     case 21 when t > 3:
-                        Check(window.ActiveCinema == CinemaTheme.Dune && !Showing("agPod aurora") && window.SpiceStorm.Opacity > .4, "Dune song switches exclusively to spice storm");
+                        Check(window.ActiveCinema == CinemaTheme.Dune && !Showing("pod aurora") && window.SpiceStorm.Opacity > .4, "Dune song switches exclusively to spice storm");
                         playing = null;
                         settings.UpdateFestive(f => { f.Schedule = FestiveSchedule.Off; });
                         settings.CurrentConfig.AnimationMode = AnimationMode.Off;
                         Next(9); break;
                     case 9 when t > 2:
-                        Check(!Showing("agPod sky") && !Showing("agPod lights") && !Showing("agPod snowman") && !Showing("agPod aurora"), "animations off clears the lot");
+                        Check(!Showing("pod sky") && !Showing("pod lights") && !Showing("pod snowman") && !Showing("pod aurora"), "animations off clears the lot");
                         Console.WriteLine("--ui-festive passed.");
                         timer.Stop(); window.Close(); app.Shutdown(); break;
                 }

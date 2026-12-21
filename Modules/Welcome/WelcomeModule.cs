@@ -11,7 +11,7 @@ using AgyPet.Controls;
 
 namespace AgyPet.Modules.Welcome;
 
-// First launch only: the pod says "hi." and then "i'm agPod." before the setup window opens.
+// First launch only: the pod says "hi." and then "i'm pod." before the setup window opens.
 // It is never a mod: it isn't in Settings, the drawer or the AOD, and it's off except while greeting.
 public sealed class WelcomeModule : IPodCardModule, IPodDrawerHidden
 {
@@ -38,7 +38,7 @@ public sealed class WelcomeModule : IPodCardModule, IPodDrawerHidden
     }
 
     public bool IsGreeting => _step != Step.Off;
-    public string? CurrentText => _step switch { Step.Hi => "hi.", Step.Name => "i'm agPod.", _ => null };
+    public string? CurrentText => _step switch { Step.Hi => "hi.", Step.Name => "i'm pod.", _ => null };
 
     // Raised once the greeting ends, on its own or when stopped early.
     public event EventHandler? Finished;

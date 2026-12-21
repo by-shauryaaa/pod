@@ -102,7 +102,7 @@ public sealed class TrayIconManager : IDisposable
             uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
             uCallbackMessage = WM_TRAYICON,
             hIcon = _hIcon,
-            szTip = "agPod"
+            szTip = "pod"
         };
     }
 

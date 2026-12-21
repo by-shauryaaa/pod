@@ -47,7 +47,7 @@ public sealed class PrivacyPage : SettingsPage
     {
         _navigate = navigate;
 
-        _mainStack = SettingsUi.Page("Privacy & data", "One privacy switch for the whole pod, and what agPod keeps on this PC.");
+        _mainStack = SettingsUi.Page("Privacy & data", "One privacy switch for the whole pod, and what it keeps on this PC.");
         Content = _mainStack;
 
         BuildPrivacyModeSection();
@@ -168,7 +168,7 @@ public sealed class PrivacyPage : SettingsPage
 
         var dndRow = SettingsUi.Row(
             "Do not disturb",
-            "Silence agPod's notifications without changing anything else",
+            "Silence pod's notifications without changing anything else",
             _dndSwitch);
 
         var card = SettingsUi.Card(toastsRow, dndRow);
@@ -220,7 +220,7 @@ public sealed class PrivacyPage : SettingsPage
 
         // Erase everything
         var eraseBtn = SettingsUi.ButtonDanger("Erase…", EraseEverything, "Erase everything");
-        var eraseRow = SettingsUi.Row("Erase everything", "Signs out of every account, deletes settings, cache and logs, and restarts agPod", eraseBtn);
+        var eraseRow = SettingsUi.Row("Erase everything", "Signs out of every account, deletes settings, cache and logs, and restarts pod", eraseBtn);
 
         var card = SettingsUi.Card(calRow, musRow, cacheRow, eraseRow);
         var sec = SettingsUi.Section("STORED ON THIS PC", card);
@@ -255,8 +255,8 @@ public sealed class PrivacyPage : SettingsPage
     {
         var owner = Window.GetWindow(this);
         if (MessageBox.Show(owner!,
-                "Erase everything agPod keeps on this PC?\n\nThis signs out of Google and Last.fm, deletes your settings, cache and logs, "
-                + "and restarts agPod. Antigravity hooks stay installed.",
+                "Erase everything pod keeps on this PC?\n\nThis signs out of Google and Last.fm, deletes your settings, cache and logs, "
+                + "and restarts pod. Antigravity hooks stay installed.",
                 "Erase everything", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         await AppDataStore.EraseEverythingAsync();
         AppDataStore.Restart();

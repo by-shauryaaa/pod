@@ -63,7 +63,7 @@ public partial class SettingsWindow
             SwitchPomodoroLastBreak.IsChecked = p.BreakAfterLastFocus;
             SwitchPomodoroToasts.IsChecked = p.NotificationsEnabled;
             TextPomodoroToastNote.Text = !settings.EnableToasts || settings.ToastDoNotDisturb
-                ? "Notifications are off for agPod (General settings or Do not disturb)."
+                ? "Notifications are off for pod (General settings or Do not disturb)."
                 : "A Windows notification when a focus or break ends";
             RefreshPomodoroStatus();
         }

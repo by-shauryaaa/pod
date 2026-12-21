@@ -151,7 +151,7 @@ public sealed class MusicPage : SettingsPage
 
     private void BuildAppsSection()
     {
-        var note = SettingsUi.Note("Apps that showed media since agPod started.");
+        var note = SettingsUi.Note("Apps that showed media since pod started.");
         _appsCard = SettingsUi.Card();
 
         _musicStatusTb = SettingsUi.CreateTextBlock("", 12, FontWeights.Medium, "Ps.TextSecondary");
@@ -292,7 +292,7 @@ public sealed class MusicPage : SettingsPage
 
         var privacyNote = SettingsUi.Note(
             "Song titles, artists and albums go to Last.fm while scrobbling is on. "
-            + "No passwords or personal data are stored: agPod holds an API key and session token in Windows Credential Manager.");
+            + "No passwords or personal data are stored: pod holds an API key and session token in Windows Credential Manager.");
         privacyNote.Margin = new Thickness(0, 4, 0, 0);
         _scrobblerSection.Children.Add(privacyNote);
 
@@ -331,7 +331,7 @@ public sealed class MusicPage : SettingsPage
             var waitingRow = SettingsUi.Row(
                 fmChip,
                 "Last.fm",
-                "Waiting for you to approve agPod in the browser…",
+                "Waiting for you to approve pod in the browser…",
                 cancelBtn);
             rows.Add(waitingRow);
         }
@@ -361,7 +361,7 @@ public sealed class MusicPage : SettingsPage
                 forgetBtn);
             rows.Add(forgetRow);
 
-            var revokeNote = SettingsUi.Note("You can also revoke agPod's access in your Last.fm account settings at any time.");
+            var revokeNote = SettingsUi.Note("You can also revoke pod's access in your Last.fm account settings at any time.");
             revokeNote.Margin = new Thickness(16, 8, 16, 12);
             rows.Add(revokeNote);
         }
@@ -372,7 +372,7 @@ public sealed class MusicPage : SettingsPage
             var introRow = SettingsUi.Row(
                 fmChip,
                 "Last.fm",
-                "1. Create your own Last.fm API account. Name it anything (e.g. \"agPod on my PC\").",
+                "1. Create your own Last.fm API account. Name it anything (e.g. \"pod on my PC\").",
                 createAccBtn);
             rows.Add(introRow);
 

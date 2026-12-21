@@ -746,9 +746,9 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
     {
         AuthError.Cancelled => "Sign-in was cancelled.",
         AuthError.TimedOut => "Sign-in timed out. Try again.",
-        AuthError.AccessDenied => "Access wasn't granted. Try again and allow agPod to see your calendars.",
+        AuthError.AccessDenied => "Access wasn't granted. Try again and allow pod to see your calendars.",
         AuthError.BlockedByAdmin => "Your organization doesn't allow this app to read your Google Calendar.",
-        AuthError.ScopeMissing => "agPod needs permission to read your calendars. Connect again and keep both calendar boxes ticked.",
+        AuthError.ScopeMissing => "pod needs permission to read your calendars. Connect again and keep both calendar boxes ticked.",
         AuthError.InvalidClient => "Google rejected the client ID or secret. Check step 5.",
         AuthError.Network => "Couldn't reach Google. Check your connection and try again.",
         _ => "Google sign-in didn't complete. Try again."
