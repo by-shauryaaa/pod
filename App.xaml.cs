@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
+using AgyPet.Config;
 using AgyPet.Hook;
 using AgyPet.Install;
 using AgyPet.Ipc;
@@ -51,7 +52,16 @@ public partial class App : Application
 
             if (command == "install")
             {
-                var (ok, msg) = HookInstaller.Install();
+                // The installer runs this: connect to Antigravity only if it's here and hasn't been switched off.
+                if (!AgyPet.Utils.AntigravityProbe.IsInstalled())
+                {
+                    Console.WriteLine("Antigravity not found; hooks not added.");
+                    Environment.Exit(0);
+                    return;
+                }
+                var (ok, msg) = PetConfig.Load().EnableAntigravity
+                    ? HookInstaller.Install()
+                    : (true, "Antigravity is switched off in agPod; hooks not added.");
                 Console.WriteLine(msg);
                 Environment.Exit(ok ? 0 : 1);
                 return;
@@ -109,12 +119,12 @@ public partial class App : Application
 
             if (command == "help" || command == "--help" || command == "-h")
             {
-                Console.WriteLine("agPod - Desktop Companion for Google Antigravity");
+                Console.WriteLine("agPod - a pod at the top of your screen for music, downloads, screenshots and more");
                 Console.WriteLine("Usage:");
                 Console.WriteLine("  agPod.exe                  Launch the floating pod overlay");
-                Console.WriteLine("  agPod.exe install          Register global Antigravity hooks");
-                Console.WriteLine("  agPod.exe uninstall        Unregister global Antigravity hooks");
-                Console.WriteLine("  agPod.exe hook <kind>      Execute hook handler (status|approve|done)");
+                Console.WriteLine("  agPod.exe install          Connect to Antigravity, if it is installed and switched on");
+                Console.WriteLine("  agPod.exe uninstall        Disconnect from Antigravity (remove its hooks)");
+                Console.WriteLine("  agPod.exe hook <kind>      Run an Antigravity hook (pre-invocation|post-status|done)");
                 Console.WriteLine("  agPod.exe purge-calendar-data  Remove Google Calendar sign-ins and cached events");
                 Console.WriteLine("  agPod.exe purge-scrobbler-data Remove the stored Last.fm key, secret and session");
                 Console.WriteLine("  agPod.exe purge-all-data       Remove all stored credentials, settings, caches and logs");
@@ -158,6 +168,9 @@ public partial class App : Application
         // Register toast activation early so a toast that launched the app is handled.
         AgyPet.Notifications.ToastNotificationService.Initialize();
         HookInstaller.MigrateHooksIfNeeded();
+        // Before first-run setup the setup window decides; after it, the switch owns the hooks.
+        if (SettingsService.Instance.SetupDone) HookSync.Apply(SettingsService.Instance.EnableAntigravity);
+        HookSync.Watch();
 
         var mainWindow = new MainWindow();
         mainWindow.Show();

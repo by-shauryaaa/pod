@@ -11,7 +11,7 @@
     <Version>0.9.1</Version>
     <Product>agPod</Product>
     <AssemblyTitle>agPod</AssemblyTitle>
-    <Description>agPod - Desktop Companion for Google Antigravity</Description>
+    <Description>agPod - a pod at the top of your screen for music, downloads, screenshots and more</Description>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 

@@ -1,21 +1,40 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 
 namespace AgyPet.Utils;
 
 public static class AntigravityProbe
 {
+    // Tests point these at a throwaway folder.
+    internal static string? HomeOverride;
+    internal static string? LocalAppDataOverride;
+
+    internal static string Home => HomeOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    private static string LocalApp => LocalAppDataOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+    private static string[] ExePaths() => new[]
+    {
+        Path.Combine(LocalApp, "Programs", "Antigravity", "Antigravity.exe"),
+        Path.Combine(LocalApp, "Programs", "Antigravity IDE", "Antigravity IDE.exe")
+    };
+
+    // Antigravity's own data folder. Only Antigravity makes it, unlike ~/.gemini, which Gemini CLI uses too.
+    internal static string DataDir => Path.Combine(Home, ".gemini", "antigravity");
+
+    // True when Antigravity is on this PC: its app is installed, or it has left its data folder.
+    public static bool IsInstalled()
+    {
+        try { return ExePaths().Any(File.Exists) || Directory.Exists(DataDir); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     public static string DetectVersion()
     {
         try
         {
-            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string[] probePaths = new[]
-            {
-                Path.Combine(localApp, "Programs", "Antigravity", "Antigravity.exe"),
-                Path.Combine(localApp, "Programs", "Antigravity IDE", "Antigravity IDE.exe")
-            };
+            string[] probePaths = ExePaths();
 
             foreach (string p in probePaths)
             {

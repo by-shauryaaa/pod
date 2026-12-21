@@ -34,12 +34,89 @@ static partial class Program
             try { Directory.Delete(dir, true); } catch (IOException) { }
         }
         Console.WriteLine("First run: setup flag and migration tests passed.");
+        RunAntigravityOptionalTests();
+    }
+
+    // Antigravity is optional: detected, never forced on, and its switch owns the hooks.
+    static void RunAntigravityOptionalTests()
+    {
+        var oldHome = AgyPet.Utils.AntigravityProbe.HomeOverride;
+        var oldLocal = AgyPet.Utils.AntigravityProbe.LocalAppDataOverride;
+        var oldPath = PetConfig.PathOverride;
+        string home = Path.Combine(Path.GetTempPath(), $"agpod-ag-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(home);
+        try
+        {
+            AgyPet.Utils.AntigravityProbe.HomeOverride = home;
+            AgyPet.Utils.AntigravityProbe.LocalAppDataOverride = home;
+            string gemini = Path.Combine(home, ".gemini");
+
+            Check(!AgyPet.Utils.AntigravityProbe.IsInstalled(), "Antigravity: not detected on a clean PC");
+            var (ok, msg) = AgyPet.Install.HookInstaller.Install();
+            Check(!ok && msg == AgyPet.Install.HookInstaller.NotInstalledMessage, "Antigravity: hooks refuse to install without it");
+            Check(!Directory.Exists(gemini), "Antigravity: ~/.gemini is never created for people without it");
+
+            Directory.CreateDirectory(Path.Combine(gemini, "config"));
+            Check(!AgyPet.Utils.AntigravityProbe.IsInstalled(), "Antigravity: Gemini CLI's ~/.gemini alone doesn't count");
+            Directory.CreateDirectory(Path.Combine(gemini, "antigravity"));
+            Check(AgyPet.Utils.AntigravityProbe.IsInstalled(), "Antigravity: detected from its data folder");
+            Directory.Delete(Path.Combine(gemini, "antigravity"));
+            string exe = Path.Combine(home, "Programs", "Antigravity", "Antigravity.exe");
+            Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+            File.WriteAllText(exe, "");
+            Check(AgyPet.Utils.AntigravityProbe.IsInstalled(), "Antigravity: detected from its app");
+
+            var D = AgyPet.Install.HookSync.Decide;
+            Check(D(true, true, false) == AgyPet.Install.HookSync.Change.Install, "Antigravity: on + installed adds the hooks");
+            Check(D(true, false, false) == AgyPet.Install.HookSync.Change.None, "Antigravity: on without Antigravity adds nothing");
+            Check(D(false, true, true) == AgyPet.Install.HookSync.Change.Uninstall, "Antigravity: off removes the hooks");
+            Check(D(false, false, true) == AgyPet.Install.HookSync.Change.Uninstall, "Antigravity: off removes the hooks even after Antigravity is gone");
+            Check(D(true, true, true) == AgyPet.Install.HookSync.Change.None && D(false, true, false) == AgyPet.Install.HookSync.Change.None,
+                "Antigravity: nothing to do when the hooks already match");
+
+            // Switching off removes only agPod's entry and keeps everything else in hooks.json.
+            string hooks = Path.Combine(gemini, "config", "hooks.json");
+            File.WriteAllText(hooks, "{\"pet\": {\"Stop\": []}, \"other\": {\"Stop\": []}}");
+            Check(AgyPet.Install.HookInstaller.IsInstalled(), "Antigravity: test hooks are in place");
+            var (offOk, _) = AgyPet.Install.HookSync.Apply(enabled: false);
+            string after = File.ReadAllText(hooks);
+            Check(offOk && !AgyPet.Install.HookInstaller.IsInstalled() && after.Contains("\"other\""), "Antigravity: switching off removes only agPod's hooks");
+
+            // Someone already using agPod keeps Antigravity as it was.
+            string cfg = Path.Combine(home, "existing.json");
+            File.WriteAllText(cfg, "{\"EnableAntigravity\": true}");
+            PetConfig.PathOverride = cfg;
+            var data = PetConfig.Load();
+            Check(data.EnableAntigravity, "Antigravity: existing users' settings are untouched");
+
+            // New installs: setup turns Antigravity on only when it's here.
+            PetConfig.PathOverride = Path.Combine(home, "new.json");
+            SettingsService.Instance.Reload();
+            AgyPet.Views.Setup.SetupWindow.ApplyDefaults();
+            Check(SettingsService.Instance.EnableAntigravity, "Antigravity: setup turns it on when it's installed");
+            File.Delete(exe);
+            AgyPet.Views.Setup.SetupWindow.ApplyDefaults();
+            Check(!SettingsService.Instance.EnableAntigravity, "Antigravity: setup leaves it off when it isn't");
+        }
+        finally
+        {
+            AgyPet.Utils.AntigravityProbe.HomeOverride = oldHome;
+            AgyPet.Utils.AntigravityProbe.LocalAppDataOverride = oldLocal;
+            PetConfig.PathOverride = oldPath;
+            SettingsService.Instance.Reload();
+            try { Directory.Delete(home, true); } catch (IOException) { }
+        }
+        Console.WriteLine("Antigravity optional: detection, defaults and hook switch tests passed.");
     }
 
     // --ui-firstrun: the real pod greets, the setup window opens with the default mods on, and closing it finishes setup.
     static void RunUiFirstRunTest(string[] args)
     {
         var app = CreateTestApp();
+        // A PC without Antigravity, so nothing here reaches the real ~/.gemini.
+        string fakeHome = Path.Combine(Path.GetTempPath(), $"agpod-home-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(fakeHome);
+        AgyPet.Utils.AntigravityProbe.HomeOverride = AgyPet.Utils.AntigravityProbe.LocalAppDataOverride = fakeHome;
         var settings = SettingsService.Instance;
         settings.Reload();
         settings.SetupDone = false;
@@ -66,6 +143,7 @@ static partial class Program
                         Check(welcome.Presentation.Visibility == AgyPet.Modules.CardVisibility.Normal, "as a card in the pod");
                         Check(settings.MusicEnabled && settings.DownloadsEnabled && settings.ScreenshotsEnabled, "Music, Downloads and Screenshots start on");
                         Check(settings.AodEnabled && settings.Aod.Trigger == AodTrigger.TopCentre, "the always-on display starts on, when you touch the top");
+                        Check(!settings.EnableAntigravity, "Antigravity starts off on a PC without it");
                         Check(!new AgyPet.State.PodLauncherController().Let(c => { c.Refresh(AgyPet.Modules.ModuleRegistry.Modules); return c.EnabledModules.Contains(welcome); }),
                             "the hello isn't a mod in the drawer");
                         if (args.Contains("--shots")) SaveVisual(window, "firstrun-hi.png");
@@ -74,7 +152,7 @@ static partial class Program
                         Check(welcome.CurrentText == "i'm agPod.", $"then says i'm agPod. ({welcome.CurrentText})");
                         if (args.Contains("--shots")) SaveVisual(window, "firstrun-name.png");
                         phase = 2; clock.Restart(); break;
-                    case 2 when t > 2.6:
+                    case 2 when t > 3.2:
                         Check(!welcome.IsGreeting && welcome.Presentation.Visibility == AgyPet.Modules.CardVisibility.Hidden, "and steps aside");
                         Check(seen.SequenceEqual(new[] { "hi.", "i'm agPod." }), "in that order");
                         var setup = window.Setup;

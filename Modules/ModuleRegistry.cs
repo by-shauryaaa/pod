@@ -29,7 +29,7 @@ public class AntigravityModule : IPodCardModule, IPodModuleAccess
 
     public string Id => ModuleId;
     public string Name => "Antigravity";
-    public string Description => "Desktop companion for Google Antigravity code agent";
+    public string Description => "Shows what your Google Antigravity agent is doing, and its requests";
     public bool HasSettings => true;
     public NormalPodSize NormalSize => NormalPodSize.Large;
 

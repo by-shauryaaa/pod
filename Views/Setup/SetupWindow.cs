@@ -19,7 +19,7 @@ public sealed class SetupWindow : Window
     // Mods that work on this PC with no account or setup start on; the rest are opt-in.
     public static readonly string[] DefaultOnMods = { "music", "downloads", "screenshots" };
 
-    private sealed record ModChoice(string Id, string Title, string Description, Color Color, Geometry Icon, Func<bool> IsOn, Action<bool> Set);
+    private sealed record ModChoice(string Id, string Title, string Description, Color Color, Geometry Icon, Func<bool> IsOn, Action<bool> Set, bool Available = true);
 
     private readonly Border _body = new();
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -92,6 +92,8 @@ public sealed class SetupWindow : Window
         s.ScreenshotsEnabled = true;
         s.UpdateAod(a => a.Trigger = AodTrigger.TopCentre);
         s.AodEnabled = true;
+        // Antigravity starts on only for people who have it; turning it on also connects the hooks.
+        s.EnableAntigravity = Utils.AntigravityProbe.IsInstalled();
     }
 
     public void Go(int step)
@@ -210,8 +212,11 @@ public sealed class SetupWindow : Window
                 () => s.PomodoroEnabled, on => s.PomodoroEnabled = on),
             new("captiveportal", "Wi-Fi sign-in", "Opens the sign-in page when a hotel or café network needs one.", ModColors.Wifi, SettingsIcons.Wifi,
                 () => s.CaptivePortalEnabled, on => s.CaptivePortalEnabled = on),
-            new("antigravity", "Antigravity", "For Google Antigravity: what your agent is doing, and its requests.", ModColors.Antigravity, SettingsIcons.Antigravity,
-                () => s.EnableAntigravity, on => s.EnableAntigravity = on),
+            Utils.AntigravityProbe.IsInstalled()
+                ? new("antigravity", "Antigravity", "Found on this PC: what your Antigravity agent is doing, and its requests.", ModColors.Antigravity, SettingsIcons.Antigravity,
+                    () => s.EnableAntigravity, on => s.EnableAntigravity = on)
+                : new("antigravity", "Antigravity", "For Google Antigravity, which isn't installed on this PC.", ModColors.Antigravity, SettingsIcons.Antigravity,
+                    () => false, _ => { }, Available: false),
         };
     }
 
@@ -221,8 +226,11 @@ public sealed class SetupWindow : Window
             "We turned on the ones that work straight away. Switch on anything else you'd like; each mod has more options in Settings.");
         var rows = new List<UIElement>();
         foreach (var m in Mods())
-            rows.Add(SettingsUi.Row(SettingsUi.ModChip(m.Color, m.Icon), m.Title, m.Description,
-                SettingsUi.Switch(m.IsOn(), m.Set, m.Title)));
+        {
+            var toggle = SettingsUi.Switch(m.IsOn(), m.Set, m.Title);
+            toggle.IsEnabled = m.Available;
+            rows.Add(SettingsUi.Row(SettingsUi.ModChip(m.Color, m.Icon), m.Title, m.Description, toggle));
+        }
         page.Children.Add(SettingsUi.Card(rows.ToArray()));
         return Scroll(page);
     }

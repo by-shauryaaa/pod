@@ -23,11 +23,9 @@ public static class HookInstaller
         }
         catch { /* Registration can also be refreshed explicitly with install. */ }
     }
-    public static string GetHooksJsonPath()
-    {
-        string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return Path.Combine(userProfile, ".gemini", "config", "hooks.json");
-    }
+    public static string GetHooksJsonPath() => Path.Combine(AgyPet.Utils.AntigravityProbe.Home, ".gemini", "config", "hooks.json");
+
+    public const string NotInstalledMessage = "Antigravity isn't installed on this PC, so there's nothing to connect to.";
 
     public static string GetAppExecutablePath()
     {
@@ -60,6 +58,8 @@ public static class HookInstaller
 
     public static (bool success, string message) Install()
     {
+        // Antigravity's hooks live in its own folder; never create it for people who don't use Antigravity.
+        if (!AgyPet.Utils.AntigravityProbe.IsInstalled()) return (false, NotInstalledMessage);
         try
         {
             string path = GetHooksJsonPath();
