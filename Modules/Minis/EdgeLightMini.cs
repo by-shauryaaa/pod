@@ -10,7 +10,7 @@ namespace AgyPet.Modules.Minis;
 public sealed class EdgeLightMini : IMiniProvider
 {
     public const string Id = "edgelight";
-    public static readonly Color OffSurface = Color.FromRgb(0x9A, 0x9A, 0x9A);
+    public static readonly Color OffSurface = PodPalette.Dim;
 
     private readonly Action _toggle;
     private bool _on;

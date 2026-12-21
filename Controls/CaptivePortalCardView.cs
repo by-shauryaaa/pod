@@ -150,7 +150,12 @@ public sealed class CaptivePortalCardView : Grid
             : (string.IsNullOrWhiteSpace(networkName) ? (isWlan ? "Wi-Fi" : "Network") : networkName);
         _normalSubtitle.Text = _expandedSubtitle.Text = displayNetwork;
 
-        var icon = state == PortalState.Connected ? MaterialSymbols.WifiLock : MaterialSymbols.WifiAlert;
+        var icon = state switch
+        {
+            PortalState.Connected or PortalState.Online => MaterialSymbols.Wifi,
+            PortalState.SignInNeeded or PortalState.SigningIn => MaterialSymbols.WifiLock,
+            _ => MaterialSymbols.WifiOff
+        };
         _normalIcon.Data = _expandedIcon.Data = icon;
         _normalIcon.Opacity = _expandedIcon.Opacity = state == PortalState.SigningIn ? 0.6 : 1.0;
 

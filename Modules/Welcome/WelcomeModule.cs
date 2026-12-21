@@ -47,7 +47,7 @@ public sealed class WelcomeModule : IPodCardModule, IPodDrawerHidden
 
     public CardPresentation Presentation => _step == Step.Off
         ? CardPresentation.Hidden
-        : new CardPresentation(CardVisibility.Normal, AntigravityMeshPalettes.Blue, "hello", Mesh: Mesh, MeshMotion: PodMotion.Decorative);
+        : new CardPresentation(CardVisibility.Normal, PodPalette.Blue, "hello", Mesh: Mesh, MeshMotion: PodMotion.Decorative);
 
     public void Greet()
     {

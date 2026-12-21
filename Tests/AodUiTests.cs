@@ -100,7 +100,7 @@ static partial class Program
                     Check(Math.Abs(expandAt.X - 8) < 1 && Math.Abs(miniAt.X - 27) < 1 && Math.Abs(expandAt.Y - 8) < 1,
                         $"expand button sits at the far left, before the mini ({expandAt.X:0.#},{expandAt.Y:0.#}; mini at {miniAt.X:0.#})");
                     Check(Math.Abs(moreAt.X - (miniAt.X + mini.ActualWidth + 3)) < 1 && Math.Abs(aod.ActualWidth - (moreAt.X + 16) - 8) < 1 && Math.Abs(moreAt.Y - 8) < 1,
-                        $"more button sits at the far right ({moreAt.X:0.#},{moreAt.Y:0.#} in a {aod.ActualWidth:0.#} shell)");
+                        $"more button sits at the far right ({moreAt.X:0.#},{moreAt.Y:0.#} in a {aod.ActualWidth:0.#} shell; mini {miniAt.X:0.##}+{mini.ActualWidth:0.##}; expand {expandAt.X:0.##})");
                     Save("datetime");
 
                     // The Edge light mini: grey while off, lit while on; clicking it turns the light on and off.

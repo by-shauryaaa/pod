@@ -49,13 +49,13 @@ public static class PodVisualSpec
     public const double AodEdgeBandHalfWidth = 100.0;
 
     // Colour tokens (§1.6).
-    public static readonly Color Turquoise = Color.FromRgb(0x42, 0xE9, 0xD5);
-    public static readonly Color Chartreuse = Color.FromRgb(0xCC, 0xFF, 0x00);
-    public static readonly Color White = Color.FromRgb(0xFF, 0xFF, 0xFF);
+    public static readonly Color Turquoise = PodPalette.Turquoise;
+    public static readonly Color Chartreuse = PodPalette.Chartreuse;
+    public static readonly Color White = PodPalette.White;
     public static readonly Color TransparentBlackBox = Color.FromArgb(41, 0, 0, 0);
-    public static readonly Color Canary = Color.FromRgb(0xFF, 0xEF, 0x00);    // Wi-Fi: sign-in needed / not connected
-    public static readonly Color Malachite = Color.FromRgb(0x0B, 0xDA, 0x51); // Wi-Fi connected; Pomodoro break
-    public static readonly Color PodOrange = Color.FromRgb(0xFF, 0x67, 0x00); // Pomodoro focus
+    public static readonly Color Canary = PodPalette.Canary;    // Wi-Fi: sign-in needed / not connected
+    public static readonly Color Malachite = PodPalette.Green; // Wi-Fi connected; Pomodoro break
+    public static readonly Color PodOrange = PodPalette.Orange; // Pomodoro focus
 
     // The shell's two white 16 × 16 buttons: expand_content at the far left (the full-screen clock) and
     // more_horiz at the far right (the All modules drawer). The shell pads 8 on each side, 3 top and bottom.
@@ -139,12 +139,13 @@ public static class PodVisualSpec
     // Antigravity's semantic state palette.
     public static Color GetCardColor(PetState state) => state switch
     {
-        PetState.Ready => AntigravityMeshPalettes.ReadyGrey,
-        PetState.Working => AntigravityMeshPalettes.Blue,
-        PetState.QuotaReached => AntigravityMeshPalettes.Pink,
-        PetState.Error => AntigravityMeshPalettes.Red,
-        PetState.Done => AntigravityMeshPalettes.Green,
-        PetState.NeedsApproval => AntigravityMeshPalettes.Orange,
-        _ => AntigravityMeshPalettes.ReadyGrey
+        // Flat colours from the palette; the moving gradient keeps Antigravity's own colours.
+        PetState.Ready => PodPalette.Paper,
+        PetState.Working => PodPalette.Blue,
+        PetState.QuotaReached => PodPalette.Canary,
+        PetState.Error => PodPalette.Red,
+        PetState.Done => PodPalette.Green,
+        PetState.NeedsApproval => PodPalette.Orange,
+        _ => PodPalette.Paper
     };
 }

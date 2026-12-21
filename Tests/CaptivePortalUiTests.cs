@@ -192,13 +192,13 @@ static partial class Program
                     if (kind == CaptivePortalDemoKind.MiniConnected)
                     {
                         Check(pres.Surface == PodVisualSpec.Malachite, "MiniConnected uses Malachite");
-                        Check(pres.Icon == MaterialSymbols.WifiLock, "MiniConnected uses WifiLock");
+                        Check(pres.Icon == MaterialSymbols.Wifi, "MiniConnected uses wifi");
                         Check(pres.Text == "KIET", "MiniConnected shows KIET");
                     }
                     else
                     {
                         Check(pres.Surface == PodVisualSpec.Canary, "MiniNotConnected uses Canary");
-                        Check(pres.Icon == MaterialSymbols.WifiAlert, "MiniNotConnected uses WifiAlert");
+                        Check(pres.Icon == MaterialSymbols.WifiOff, "MiniNotConnected uses wifi_off");
                         Check(pres.Text == "Not connected", "MiniNotConnected shows Not connected");
                     }
                     SaveMini(kind.ToString(), pres);

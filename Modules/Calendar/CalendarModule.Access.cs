@@ -9,7 +9,7 @@ namespace AgyPet.Modules.Calendar;
 
 public sealed partial class CalendarModule
 {
-    public Geometry LauncherIcon => MaterialSymbols.Today;
+    public Geometry LauncherIcon => MaterialSymbols.EventNote;
     public Color LauncherColor => CardSurface;
 
     private sealed class AccessView : Grid

@@ -392,7 +392,7 @@ static class CaptivePortalTests
         var presConnected = mini.MiniPresentation;
         Check(presConnected.Visible, "Connected mini is visible");
         Check(presConnected.Surface == PodVisualSpec.Malachite, "Connected mini surface is Malachite");
-        Check(presConnected.Icon == MaterialSymbols.WifiLock, "Connected mini icon is WifiLock");
+        Check(presConnected.Icon == MaterialSymbols.Wifi, "Connected mini icon is wifi");
         Check(presConnected.Text == "KIET", "Connected mini text is network name");
 
         // Mini: Click when connected opens ms-availablenetworks:
@@ -418,7 +418,7 @@ static class CaptivePortalTests
         var presNotConnected = mini.MiniPresentation;
         Check(presNotConnected.Visible, "Not connected mini is visible");
         Check(presNotConnected.Surface == PodVisualSpec.Canary, "Not connected mini surface is Canary");
-        Check(presNotConnected.Icon == MaterialSymbols.WifiAlert, "Not connected mini icon is WifiAlert");
+        Check(presNotConnected.Icon == MaterialSymbols.WifiOff, "Not connected mini icon is wifi_off");
         Check(presNotConnected.Text == "Not connected", "Not connected mini text is Not connected");
 
         // Mini: Click when portal is known opens portal URL

@@ -30,7 +30,7 @@ static partial class Program
                 double op = palette.Opacity(s);
                 Check(op >= 0.0 && op <= 1.0, $"Opacity 0-1 for slot {s} in {state}");
             }
-            Check(PodVisualSpec.GetCardColor(state) == palette.Base, $"GetCardColor matches palette Base for {state}");
+            Check(PodPalette.All.Any(t => t.Color == PodVisualSpec.GetCardColor(state)), $"the flat colour for {state} is from PodPalette (the gradient keeps the brand colours)");
         }
 
         // Token hex values verification (§3.1)

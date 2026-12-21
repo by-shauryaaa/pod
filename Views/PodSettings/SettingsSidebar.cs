@@ -68,8 +68,8 @@ public sealed class SettingsSidebar : Border
 
         var brandText = new TextBlock
         {
-            Text = "ag",
-            FontSize = 13,
+            Text = "pod",
+            FontSize = 11,
             FontWeight = FontWeights.Bold,
             FontFamily = GeistFont,
             HorizontalAlignment = HorizontalAlignment.Center,

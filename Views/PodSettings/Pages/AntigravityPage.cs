@@ -169,7 +169,7 @@ public sealed class AntigravityPage : SettingsPage
 
         if (installed)
         {
-            _hookPill.Background = new SolidColorBrush(Color.FromRgb(0x0B, 0xDA, 0x51));
+            _hookPill.Background = new SolidColorBrush(PodPalette.Green);
             _hookPillIcon.Data = SettingsIcons.StatusOk;
             _hookPillIcon.Fill = Brushes.Black;
             _hookPillText.Text = "Installed";

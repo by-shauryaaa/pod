@@ -84,8 +84,8 @@ public sealed class AboutPage : SettingsPage
 
         var tileTb = new TextBlock
         {
-            Text = "ag",
-            FontSize = 24,
+            Text = "pod",
+            FontSize = 20,
             FontWeight = FontWeights.Bold,
             FontFamily = GeistFont,
             HorizontalAlignment = HorizontalAlignment.Center,

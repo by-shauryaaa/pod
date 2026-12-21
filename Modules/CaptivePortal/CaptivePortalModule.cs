@@ -374,7 +374,7 @@ public sealed class CaptivePortalModule : IPodCardModule, IPodModuleAccess, IMod
     }
 
     // IPodModuleAccess
-    public Geometry LauncherIcon => MaterialSymbols.WifiAlert;
+    public Geometry LauncherIcon => MaterialSymbols.Wifi;
     public Color LauncherColor => Surface;
 
     public FrameworkElement CreateAccessView() => new ModuleAccessView { StackActions = true };

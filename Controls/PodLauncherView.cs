@@ -67,7 +67,7 @@ public sealed class PodLauncherView : Border
     private static Brush SurfaceBrush(IPodModuleAccess? access, Size size) =>
         access?.LauncherMesh is { } mesh
             ? MeshGradientSurface.CreateStillBrush(mesh, size)
-            : new SolidColorBrush(access?.LauncherColor ?? Color.FromRgb(237, 237, 237));
+            : new SolidColorBrush(access?.LauncherColor ?? PodPalette.Paper);
 
     private static Button NavButton(string label, string name, Action click)
     {

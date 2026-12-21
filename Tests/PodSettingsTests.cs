@@ -469,6 +469,18 @@ public static class PodSettingsTests
             double cr = ContrastRatio(mc, Colors.Black);
             Check(cr >= 7.0, $"ModColor {mc} vs Black >= 7.0: {cr:F2}");
         }
+    
+        // The whole pod palette, and the flat colour of every Antigravity state.
+        foreach (var (name, color) in AgyPet.Controls.PodPalette.All)
+        {
+            double cr = ContrastRatio(color, Colors.Black);
+            Check(cr >= 7.0, $"PodPalette.{name} vs Black >= 7.0: {cr:F2}");
+        }
+        foreach (AgyPet.Models.PetState state in Enum.GetValues<AgyPet.Models.PetState>())
+        {
+            var c = AgyPet.Controls.PodVisualSpec.GetCardColor(state);
+            Check(AgyPet.Controls.PodPalette.All.Any(t => t.Color == c), $"Antigravity {state} uses a palette colour");
+        }
     }
 
     private static void TestSettingsSearchIndex()

@@ -115,7 +115,7 @@ public class AntigravityModule : IPodCardModule, IPodModuleAccess
 
     public FrameworkElement CreateContentView() => new PillContentView();
 
-    public System.Windows.Media.Geometry LauncherIcon => MaterialSymbols.Antigravity;
+    public System.Windows.Media.Geometry LauncherIcon => MaterialSymbols.RocketLaunch;
     public System.Windows.Media.Color LauncherColor => PodVisualSpec.GetCardColor(PetStateManager.Instance.CurrentState);
     public MeshPalette? LauncherMesh => AntigravityMeshPalettes.For(PetStateManager.Instance.CurrentState);
     public FrameworkElement CreateAccessView() => new ModuleAccessView();

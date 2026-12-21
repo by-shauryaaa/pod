@@ -37,7 +37,7 @@ public enum ScrobblerState { Disabled, NotConnected, Starting, Unavailable, List
 public sealed class ScrobblerModule : IPodCardModule, IModuleLifecycle, IPodDrawerHidden
 {
     public const string ModuleId = "scrobbler";
-    public static readonly Color Surface = Color.FromRgb(237, 237, 237);
+    public static readonly Color Surface = PodPalette.Paper;
     public static readonly TimeSpan FlashTime = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan LeaveHold = TimeSpan.FromSeconds(1);
 

@@ -36,7 +36,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
 {
     public const string ModuleId = "music";
     // Surface without album art (or with album colours off), sampled from the design.
-    public static readonly Color DefaultSurface = Color.FromRgb(143, 209, 246);
+    public static readonly Color DefaultSurface = PodPalette.Sky;
     public MusicServices Services { get; private set; }
     private readonly NowPlayingTracker _tracker = new();
     private readonly AlbumArtLoader _art = new();

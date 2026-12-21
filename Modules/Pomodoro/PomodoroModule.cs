@@ -41,7 +41,7 @@ public enum PomodoroDemoKind
 public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLifecycle, IMiniSource
 {
     public const string ModuleId = "pomodoro";
-    public static readonly Color Surface = Colors.White;
+    public static readonly Color Surface = PodPalette.White;
     public static readonly Color FocusColor = PodVisualSpec.PodOrange;
     public static readonly Color BreakColor = PodVisualSpec.Malachite;
     private const string AwaitToastPrefix = "await-";

@@ -75,7 +75,7 @@ public enum CalendarDemoKind
 public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, IPodModuleAccess, IMiniSource
 {
     public const string ModuleId = "calendar";
-    public static readonly Color CardSurface = Color.FromRgb(0xED, 0xED, 0xED);
+    public static readonly Color CardSurface = PodPalette.Paper;
     private static readonly TimeSpan SyncInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ListRefreshInterval = TimeSpan.FromHours(6);
     private static readonly TimeSpan[] Backoff = { TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15) };
