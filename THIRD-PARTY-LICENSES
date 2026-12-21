@@ -50,7 +50,7 @@ This software also embeds the following third-party icons:
 
 --------------------------------------------------------------------------------
 2. Material Symbols Rounded (weight 400, grade 0, fill on): every icon in pod's
-   interface, drawn from its path data
+   interface except the Antigravity logo, drawn from its path data
    Copyright Google LLC (https://github.com/google/material-design-icons)
    License: Apache License, Version 2.0
 
