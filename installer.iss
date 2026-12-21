@@ -23,7 +23,10 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={localappdata}\agPod
-DisableDirPage=no
+; Always the per-user folder: only this user, SYSTEM and Administrators can write there. A folder picked
+; elsewhere (such as C:\agPod) would let any user on the PC replace agPod.exe, which then runs as you.
+DisableDirPage=yes
+UsePreviousAppDir=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=dist
