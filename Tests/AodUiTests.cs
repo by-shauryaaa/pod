@@ -228,58 +228,6 @@ static partial class Program
                     break;
                 case 8:
                     Check(window.IsAodShowing, "mini switched back on");
-                    s.AodEnabled = false;
-                    var settings = new AgyPet.Views.SettingsWindow();
-                    settings.NavigateTo("aod");
-                    settings.Show(); settings.UpdateLayout();
-                    Check(settings.AodEnableSwitch.IsChecked == false && !settings.AodOptionsEnabled, "options greyed out while AOD is off");
-                    Check(settings.AodMiniSwitches.Count() == MiniRegistry.Providers.Count && settings.AodMiniSwitches.First().IsChecked == true, "minis listed, Date & time on");
-                    Check(settings.AodTriggerBox.Items.Count == 3 && settings.AodTriggerBox.SelectedIndex == 0, "three triggers, Always selected");
-                    s.AodEnabled = true;
-                    settings.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-                    Check(settings.AodOptionsEnabled, "options enabled with AOD on");
-                    settings.AodTriggerBox.SelectedIndex = 2;
-                    Check(s.Aod.Trigger == AodTrigger.TopCentre, "choosing a trigger saves it");
-
-                    // Gear button appears for minis with options (DateTimeMini & BatteryMini have options)
-                    var dtGear = settings.GetMiniGearButton(DateTimeMini.Id);
-                    Check(dtGear != null, "gear button exists for Date & time mini");
-                    var battGear = settings.GetMiniGearButton(BatteryMini.Id);
-                    Check(battGear != null, "gear button exists for Battery mini");
-                    var noOptMini = MiniRegistry.Providers.FirstOrDefault(p => p.MiniOptions.Count == 0);
-                    if (noOptMini != null)
-                        Check(settings.GetMiniGearButton(noOptMini.MiniId) == null, "no gear for mini without options");
-
-                    // Panel opens and closes on gear click (§9.3)
-                    Check(settings.ActiveMiniOptionsPanel == null, "panel initially closed");
-                    dtGear!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-                    settings.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-                    Check(settings.ActiveMiniOptionsPanel != null, "panel opened on gear click");
-                    Check(settings.ExpandedMiniOptionsId == DateTimeMini.Id, "expanded mini is datetime");
-
-                    // Preview MiniView updates when an option changes
-                    var preview = settings.ActiveMiniOptionsPreview;
-                    Check(preview != null, "preview MiniView rendered on black shell");
-                    string initialPreviewText = preview!.Text;
-
-                    var combos = settings.ActiveMiniOptionsPanel!.Children.OfType<Border>()
-                        .Select(b => b.Child as Grid)
-                        .Where(g => g != null)
-                        .SelectMany(g => g!.Children.OfType<ComboBox>())
-                        .ToList();
-                    var dateFormatCombo = combos.FirstOrDefault();
-                    Check(dateFormatCombo != null, "dateFormat combo box found");
-                    dateFormatCombo!.SelectedIndex = 4; // "dddd"
-                    settings.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-                    Check(preview.Text != initialPreviewText, $"preview text updated ({initialPreviewText} -> {preview.Text})");
-
-                    // Click gear again to close
-                    dtGear = settings.GetMiniGearButton(DateTimeMini.Id);
-                    dtGear!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-                    settings.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-                    Check(settings.ActiveMiniOptionsPanel == null, "panel closed on second gear click");
-
-                    settings.Close();
                     timer.Stop();
                     window.Close();
                     step = 99;

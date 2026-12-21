@@ -127,7 +127,7 @@ static partial class Program
                 var drawer = (PodLauncherView)typeof(MainWindow).GetField("_launcherView", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
                 Check(drawer.AccessView is ModuleAccessView && card.Visibility != Visibility.Visible, "idle Screenshots access is available from the drawer");
                 window.CloseModuleDrawer();
-                var settings = new AgyPet.Views.SettingsWindow(); settings.NavigateTo("screenshots"); settings.Show(); settings.UpdateLayout(); settings.Close();
+                var settings = new AgyPet.Views.PodSettings.PodSettingsWindow(); settings.NavigateTo("screenshots"); settings.Show(); settings.UpdateLayout(); settings.Close();
                 timer.Stop(); window.Close(); return;
             }
             module.ShowDemo(kinds[index]); clock.Restart();

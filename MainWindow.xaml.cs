@@ -251,7 +251,6 @@ public partial class MainWindow : Window
 
 
 
-    private Views.SettingsWindow? _settingsWindow;
 
     private Views.PodSettings.PodSettingsWindow? _podSettingsWindow;
 
@@ -328,75 +327,6 @@ public partial class MainWindow : Window
         catch { }
 
     }
-
-
-
-    public void OpenClassicSettingsWindow(string? targetPage = null)
-
-    {
-
-        if (_settingsWindow == null)
-
-        {
-
-            _settingsWindow = new Views.SettingsWindow();
-
-            _settingsWindow.Closed += (s, e) => _settingsWindow = null;
-
-            if (!string.IsNullOrEmpty(targetPage)) _settingsWindow.NavigateTo(targetPage);
-
-            _settingsWindow.Show();
-
-        }
-
-        else
-
-        {
-
-            if (!string.IsNullOrEmpty(targetPage)) _settingsWindow.NavigateTo(targetPage);
-
-            if (_settingsWindow.WindowState == WindowState.Minimized)
-
-                _settingsWindow.WindowState = WindowState.Normal;
-
-        }
-
-
-
-        try
-
-        {
-
-            _settingsWindow.Topmost = true;
-
-            _settingsWindow.Topmost = false;
-
-            _settingsWindow.Activate();
-
-            _settingsWindow.Focus();
-
-
-
-            IntPtr hwnd = new WindowInteropHelper(_settingsWindow).EnsureHandle();
-
-            if (hwnd != IntPtr.Zero)
-
-            {
-
-                ShowWindow(hwnd, SW_RESTORE);
-
-                BringWindowToTop(hwnd);
-
-                SetForegroundWindow(hwnd);
-
-            }
-
-        }
-
-        catch { }
-
-    }
-
 
 
     public MainWindow()
@@ -931,7 +861,6 @@ public partial class MainWindow : Window
 
         PodPause.Changed -= OnPodPauseChanged;
         _pauseTimer.Stop();
-        _settingsWindow?.Close();
         _podSettingsWindow?.Close();
 
         StopRendering();

@@ -88,7 +88,7 @@ public static class PodSettingsUiTests
 
 
 
-            // Seed config like RunSettingsPreview. Developer mode unlocks Calendar ("Coming soon" otherwise).
+            // Seed config. Developer mode unlocks Calendar ("Coming soon" otherwise).
 
             SettingsService.Instance.DeveloperMode = true;
 

@@ -251,7 +251,7 @@ static partial class Program
                 Check(drawer.AccessView is ModuleAccessView, "CaptivePortal access view available in drawer");
                 window.CloseModuleDrawer();
 
-                var settings = new AgyPet.Views.SettingsWindow();
+                var settings = new AgyPet.Views.PodSettings.PodSettingsWindow();
                 settings.NavigateTo("captiveportal");
                 settings.Show();
                 settings.UpdateLayout();

@@ -298,19 +298,11 @@ public sealed class AboutPage : SettingsPage
 
         _stopPreviewRow = SettingsUi.Row("Stop preview", "Return the pod to live state", stopBtn);
 
-        // Classic settings
-        var openClassicBtn = SettingsUi.Button("Open", () =>
-        {
-            MainWindow.Instance?.OpenClassicSettingsWindow();
-        }, "Open classic settings");
-
-        var classicRow = SettingsUi.Row("Classic settings", "The previous Settings window, while this one is new", openClassicBtn);
-
         // Reset settings
         var resetBtn = SettingsUi.ButtonDanger("Reset…", OnResetSettings, "Reset settings to defaults");
         var resetRow = SettingsUi.Row("Reset settings", "Keeps accounts and Antigravity hooks", resetBtn);
 
-        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _stopPreviewRow, classicRow, resetRow);
+        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _stopPreviewRow, resetRow);
         UpdateDevModeRows();
 
         var sec = SettingsUi.Section("ADVANCED", _advancedCard);

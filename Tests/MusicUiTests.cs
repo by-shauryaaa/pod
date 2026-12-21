@@ -242,10 +242,10 @@ static partial class Program
             }
             Check(Drawer().AccessView is ModuleAccessView, "Music access view in the drawer");
             window.CloseModuleDrawer();
-            var settings = new AgyPet.Views.SettingsWindow { Width = 760, Height = 1100 };
+            var settings = new AgyPet.Views.PodSettings.PodSettingsWindow { Width = 1000, Height = 1100 };
             settings.NavigateTo("music"); settings.Show(); settings.UpdateLayout();
             var texts = Descendants<TextBlock>(settings).Select(t => t.Text).ToList();
-            Check(texts.Contains("Music Module") && texts.Contains("Spotify") && texts.Contains("Brave"), "Settings page lists the apps seen");
+            Check(texts.Contains("Spotify") && texts.Contains("Brave"), "Settings page lists the apps seen");
             SaveVisual(settings, "obj/music-settings.png");
             settings.Close();
             timer.Stop(); window.Close();

@@ -368,7 +368,7 @@ public sealed class MusicPage : SettingsPage
         else
         {
             // Setup state
-            var createAccBtn = SettingsUi.Button("Create API account", () => OpenExternal(SettingsWindow.LastFmCreateAccountUrl));
+            var createAccBtn = SettingsUi.Button("Create API account", () => OpenExternal("https://www.last.fm/api/account/create"));
             var introRow = SettingsUi.Row(
                 fmChip,
                 "Last.fm",
