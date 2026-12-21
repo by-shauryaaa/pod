@@ -24,7 +24,6 @@
     <Resource Include="Assets\Fonts\Geist\static\Geist-Bold.ttf" />
     <Resource Include="Assets\Fonts\Geist_Mono\static\GeistMono-Medium.ttf" />
     <Resource Include="Assets\Fonts\Geist_Mono\static\GeistMono-ExtraLight.ttf" />
-    <Resource Include="Assets\Fonts\GeneralSans-Medium.otf" />
   </ItemGroup>
 
   <ItemGroup>

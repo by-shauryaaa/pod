@@ -10,8 +10,6 @@
         <!-- Geist Mono font family strictly for code/commands -->
         <FontFamily x:Key="GeistMono">pack://application:,,,/Assets/Fonts/Geist_Mono/static/#Geist Mono, Consolas, Courier New</FontFamily>
 
-        <!-- General Sans font family as fallback/legacy -->
-        <FontFamily x:Key="GeneralSans">pack://application:,,,/Assets/Fonts/#General Sans, Segoe UI, sans-serif</FontFamily>
 
         <!-- Dynamic Menu Theme Brushes (updated at runtime to match Windows Light/Dark theme) -->
         <SolidColorBrush x:Key="MenuBackgroundBrush" Color="#F8F8F8" />
@@ -74,7 +72,7 @@
             <Style.Resources>
                 <Style TargetType="TextBlock">
                     <Setter Property="Foreground" Value="{DynamicResource MenuForegroundBrush}" />
-                    <Setter Property="FontFamily" Value="{StaticResource GeneralSans}" />
+                    <Setter Property="FontFamily" Value="{StaticResource Geist}" />
                     <Setter Property="FontSize" Value="12" />
                     <Setter Property="FontWeight" Value="Medium" />
                 </Style>
@@ -82,7 +80,7 @@
             <Setter Property="SnapsToDevicePixels" Value="True" />
             <Setter Property="OverridesDefaultStyle" Value="True" />
             <Setter Property="Grid.IsSharedSizeScope" Value="True" />
-            <Setter Property="FontFamily" Value="{StaticResource GeneralSans}" />
+            <Setter Property="FontFamily" Value="{StaticResource Geist}" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{DynamicResource MenuForegroundBrush}" />
@@ -131,13 +129,13 @@
             <Style.Resources>
                 <Style TargetType="TextBlock">
                     <Setter Property="Foreground" Value="{Binding Path=Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
-                    <Setter Property="FontFamily" Value="{StaticResource GeneralSans}" />
+                    <Setter Property="FontFamily" Value="{StaticResource Geist}" />
                     <Setter Property="FontSize" Value="12" />
                     <Setter Property="FontWeight" Value="{Binding Path=FontWeight, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
                 </Style>
             </Style.Resources>
             <Setter Property="OverridesDefaultStyle" Value="True" />
-            <Setter Property="FontFamily" Value="{StaticResource GeneralSans}" />
+            <Setter Property="FontFamily" Value="{StaticResource Geist}" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{DynamicResource MenuForegroundBrush}" />
