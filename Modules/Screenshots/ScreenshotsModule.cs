@@ -64,7 +64,7 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
     private FolderWatcher? _watcher;
     private DispatcherTimer? _timer;
     private Dispatcher? _dispatcher;
-    private bool _started, _active, _hovered, _dragging, _recognizing;
+    private bool _started, _active, _hovered, _drawerOpen, _dragging, _recognizing;
     private ScreenshotCopied _copied;
     private TimeSpan? _copiedUntil;
     private (string Name, TimeSpan At)? _latest;
@@ -264,7 +264,7 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
         {
             var s = Snapshot;
             if (_demo == null && (!IsEnabled || s.Form == ScreenshotForm.Hidden)) return CardPresentation.Hidden;
-            bool expanded = _hovered || _dragging || _demoExpanded;
+            bool expanded = _hovered || (_dragging && !_drawerOpen) || _demoExpanded;
             var visibility = expanded ? CardVisibility.Expanded : CardVisibility.Normal;
             // Expanded holds the pointer's target (Copy, Go to folder) still while other cards come and go.
             return new(visibility, Surface, $"{visibility}|{s.Form}|{s.Count}|{Privacy}|{s.Items.FirstOrDefault()?.Id}",
@@ -281,26 +281,34 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
         return view;
     }
     public FrameworkElement CreateContentView() => CreateView();
-    public void ApplyContent(FrameworkElement view)
+    public void ApplyContent(FrameworkElement view) => ApplyDrawerCard(view, Presentation.Visibility == CardVisibility.Expanded);
+    public void ApplyDrawerCard(FrameworkElement view, bool expanded)
     {
         if (view is ScreenshotsCardView card)
             card.Apply(new ScreenshotCardState(Snapshot, _demoThumbnails ?? _thumbnails,
-                Presentation.Visibility == CardVisibility.Expanded, Privacy, _copied, Surface));
+                expanded, Privacy, _copied, Surface));
     }
     public void SetHovered(bool hovered)
     {
         // A drag-out leaves the card at once; keep it open until the drag ends.
         if (_dragging && !hovered) return;
         _hovered = hovered;
-        _tracker.SetHeld(hovered, Services.Clock());
+        _tracker.SetHeld(hovered || _drawerOpen, Services.Clock());
+        Publish(true); Schedule();
+    }
+    public void SetDrawerOpen(bool open)
+    {
+        _drawerOpen = open;
+        _tracker.SetHeld(open || _hovered || _dragging, Services.Clock());
         Publish(true); Schedule();
     }
     private void DragStarted()
     { _dragging = true; _tracker.SetHeld(true, Services.Clock()); Publish(true); Schedule(); }
     private void DragEnded(bool overCard)
     {
-        _dragging = false; _hovered = overCard;
-        _tracker.SetHeld(overCard, Services.Clock());
+        // Dragged out of the drawer: the automatic card was never hovered.
+        _dragging = false; _hovered = overCard && !_drawerOpen;
+        _tracker.SetHeld(_hovered || _drawerOpen, Services.Clock());
         Publish(true); Schedule();
     }
     public void OnCardClicked()
@@ -408,14 +416,33 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
 
     public Geometry LauncherIcon => MaterialSymbols.ScreenshotFrame2;
     public Color LauncherColor => Surface;
-    public FrameworkElement CreateAccessView() => new ModuleAccessView();
-    public void ApplyAccessContent(FrameworkElement view, bool expanded)
+    // The newest shots, ready to drag, and a way to take another.
+    public DrawerHome? Home
     {
-        if (view is not ModuleAccessView access) return;
-        string title = _latest is { } latest ? "Latest " + ScreenshotRules.Ago(Services.Clock() - latest.At) : "No screenshots yet";
-        string detail = _latest is { } last ? (Privacy ? "Screenshot" : last.Name) : "Saves from Win+PrtScn and Snipping Tool show up here.";
-        access.Apply(LauncherIcon, Name, title, detail, expanded,
-            ("Open folder", OpenFolder), ("Settings", () => MainWindow.Instance?.OpenSettingsWindow(ModuleId)));
+        get
+        {
+            System.Windows.Controls.Button Capture() => PodHome.Button("Capture", TakeScreenshot, filled: true, Surface);
+            var paths = GetRecentScreenshotPaths();
+            if (paths.Count == 0)
+                return new DrawerHome("Take your first", null, "Take your first", "none", () => new FrameworkElement[]
+                    { PodHome.Note("It shows up here, ready to drag into a chat."), PodHome.Row(Capture()) });
+            string? age = Services.CreatedUtc(paths[0]) is { } taken ? PodHome.ShortAge(DateTime.UtcNow - taken) : null;
+            return new DrawerHome("Last one", age, "Recent Screenshots", $"{Privacy}|" + string.Join('|', paths), () => new FrameworkElement[]
+            {
+                new RecentScreenshotsExpandedView(this, large: true),
+                PodHome.Row(PodHome.Round(MaterialSymbols.FolderCopy, "Open Screenshots folder", OpenFolder), Capture())
+            });
+        }
+    }
+    public void HomeClicked() => TakeScreenshot();
+
+    // The drawer closes first so it isn't in the picture.
+    private void TakeScreenshot()
+    {
+        if (IsDemo) return;
+        MainWindow.Instance?.CloseModuleDrawer();
+        Services.HideAod();
+        Services.LaunchScreenClip();
     }
 
     public void ShowDemo(ScreenshotsDemoKind kind)

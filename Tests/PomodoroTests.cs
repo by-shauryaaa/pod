@@ -147,7 +147,7 @@ static class PomodoroTests
         {
             module.Start();
             Check(module.Presentation.Visibility == CardVisibility.Hidden, "idle Pomodoro has no pod card");
-            Check(module.NormalSize == NormalPodSize.Small && module.LauncherColor == PomodoroModule.Surface, "S width and white surface");
+            Check(module.NormalSize == NormalPodSize.Small && module.LauncherColor == PomodoroModule.FocusColor && ((AgyPet.Modules.IPodModuleAccess)module).DrawerCard?.CardColor == PomodoroModule.Surface, "S width, orange circle and white card");
             Check(PomodoroModule.FocusColor == PodVisualSpec.PodOrange, "Focus color is PodOrange");
             Check(PomodoroModule.BreakColor == PodVisualSpec.Malachite, "Break color is Malachite");
             Check(module.LauncherIcon == MaterialSymbols.Nutrition, "Launcher icon is Nutrition");

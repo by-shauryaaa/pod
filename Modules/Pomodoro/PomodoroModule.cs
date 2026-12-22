@@ -353,10 +353,11 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
 
     // All modules drawer
     public Geometry LauncherIcon => MaterialSymbols.Nutrition;
-    public Color LauncherColor => Surface;
-    public FrameworkElement CreateAccessView() => CreateView();
+    public Color LauncherColor => State.IsActive && State.Phase == PomodoroPhase.Break ? BreakColor : FocusColor;
+    // Its card is also its home state: idle, it is ready to start.
+    public CardPresentation? DrawerCard => IPodModuleAccess.LiveCard(this) ?? new CardPresentation(CardVisibility.Normal, Surface, "idle");
 
-    public void ApplyAccessContent(FrameworkElement view, bool expanded)
+    public void ApplyDrawerCard(FrameworkElement view, bool expanded)
     {
         if (view is PomodoroCardView card) card.Apply(BuildViewModel(expanded));
     }

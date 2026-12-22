@@ -248,7 +248,7 @@ static partial class Program
             if (index == kinds.Length + 2)
             {
                 var drawer = (PodLauncherView)typeof(MainWindow).GetField("_launcherView", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                Check(drawer.AccessView is ModuleAccessView, "CaptivePortal access view available in drawer");
+                Check(drawer.AccessView is CaptivePortalCardView && drawer.OpenCircle!.Width == 150, "sign-in needed: the drawer opens the mod's own card");
                 window.CloseModuleDrawer();
 
                 var settings = new AgyPet.Views.PodSettings.PodSettingsWindow();

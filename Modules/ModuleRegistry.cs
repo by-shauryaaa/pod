@@ -9,6 +9,7 @@ using AgyPet.Controls;
 using AgyPet.Models;
 using AgyPet.Native;
 using AgyPet.State;
+using AgyPet.Utils;
 
 namespace AgyPet.Modules;
 
@@ -116,20 +117,46 @@ public class AntigravityModule : IPodCardModule, IPodModuleAccess
     public FrameworkElement CreateContentView() => new PillContentView();
 
     public System.Windows.Media.Geometry LauncherIcon => MaterialSymbols.Antigravity;
-    public System.Windows.Media.Color LauncherColor => PodVisualSpec.GetCardColor(PetStateManager.Instance.CurrentState);
-    public MeshPalette? LauncherMesh => AntigravityMeshPalettes.For(PetStateManager.Instance.CurrentState);
-    public FrameworkElement CreateAccessView() => new ModuleAccessView();
-    public void ApplyAccessContent(FrameworkElement view, bool expanded)
+    // Its own blue at rest; the state's colours while there is something to show.
+    private static bool AtRest => PetStateManager.Instance.CurrentState == PetState.Ready;
+    public System.Windows.Media.Color LauncherColor => AtRest ? PodPalette.Blue : PodVisualSpec.GetCardColor(PetStateManager.Instance.CurrentState);
+    public MeshPalette? LauncherMesh => AtRest ? null : AntigravityMeshPalettes.For(PetStateManager.Instance.CurrentState);
+    public CardPresentation? DrawerCard => AtRest ? null : IPodModuleAccess.LiveCard(this);
+    public void ApplyDrawerCard(FrameworkElement view, bool expanded)
     {
-        if (view is not ModuleAccessView access) return;
-        var state = PetStateManager.Instance;
-        string title = state.CurrentState == PetState.Ready ? "Ready" : state.CurrentTitle;
-        string subtitle = string.IsNullOrEmpty(state.CurrentProject) ? Name : state.CurrentProject;
-        string detail = string.IsNullOrEmpty(state.CurrentDetail) ? "Open Antigravity to view your tasks." : state.CurrentDetail;
-        if (state.CurrentState == PetState.Ready && state.HasPreviousTask) detail = state.ReadySummary;
-        access.Apply(LauncherIcon, subtitle, title, detail, expanded,
-            ("Open app", () => AntigravityWindow.FocusProjectOrRecent(state.CurrentProject, state.CurrentProjectPath)),
-            ("Settings", () => MainWindow.Instance?.OpenSettingsWindow("antigravity")));
+        if (view is PillContentView pill) pill.ApplySnapshot(PetStateManager.Instance, expanded);
+    }
+
+    // The last finished task, with a way back into its project.
+    public DrawerHome? Home
+    {
+        get
+        {
+            bool hidden = PodPrivacy.Hides(PodPrivacy.Antigravity);
+            var last = PetStateManager.Instance.Conversations.Where(c => c.LastTaskFinishedTime.HasValue)
+                .OrderByDescending(c => c.LastTaskFinishedTime).FirstOrDefault();
+            if (last == null)
+                return new DrawerHome("No tasks yet", null, "No tasks yet", "none", () => new FrameworkElement[]
+                {
+                    PodHome.Note("Start one in Antigravity and follow it from here."),
+                    PodHome.Row(PodHome.Button("Open Antigravity", HomeClicked, filled: true, PodPalette.Blue))
+                });
+            string project = hidden ? "" : last.Project;
+            string task = hidden ? "Last task" : last.ChatName.Length > 0 ? last.ChatName : project.Length > 0 ? project : "Last task";
+            string finished = "Finished " + Downloads.TempFileRules.FormatAge(DateTime.UtcNow - last.LastTaskFinishedTime!.Value).ToLowerInvariant();
+            return new DrawerHome(task, null, project.Length > 0 ? project : Name, $"{task}|{project}|{finished}", () => new FrameworkElement[]
+            {
+                PodHome.Giant(task, 28, maxLines: 3), PodHome.Note(finished),
+                PodHome.Row(PodHome.Button(project.Length > 0 ? "Open project" : "Open Antigravity", HomeClicked, filled: true, PodPalette.Blue))
+            });
+        }
+    }
+
+    public void HomeClicked()
+    {
+        var last = PetStateManager.Instance.Conversations.Where(c => c.LastTaskFinishedTime.HasValue)
+            .OrderByDescending(c => c.LastTaskFinishedTime).FirstOrDefault();
+        AntigravityWindow.FocusProjectOrRecent(last?.Project, last?.ProjectPath);
     }
 
     public void ApplyContent(FrameworkElement view)

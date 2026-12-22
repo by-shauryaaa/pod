@@ -46,7 +46,9 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
     private IMediaSource? _source;
     private DispatcherTimer? _timer;
     private Dispatcher? _dispatcher;
-    private bool _started, _active, _hovered;
+    private bool _started, _active, _hovered, _drawerOpen;
+    // Someone is looking at the expanded card, here or in the drawer.
+    private bool Watched => _hovered || _drawerOpen;
     private int _generation;
     private string? _lastSignature;
     private OutputVolume? _volume;
@@ -217,7 +219,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
     public void Evaluate()
     {
         if (_active) _tracker.Tick(Services.Clock());
-        if (_hovered) RefreshAudio();
+        if (Watched) RefreshAudio();
         Publish(); Schedule();
     }
 
@@ -257,7 +259,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         var art = ArtFor(s.TrackKey);
         // Only what is visible: the arc moves in whole degrees (collapsed) and the seek thumb in whole DIPs
         // (expanded), so a long song doesn't refresh the card every second for nothing.
-        bool expanded = Presentation.Visibility == CardVisibility.Expanded;
+        bool expanded = _drawerOpen || Presentation.Visibility == CardVisibility.Expanded;
         int step = s.Progress is { } p ? (int)Math.Round(p * (expanded ? MusicCardView.SeekTravel : 360)) : -1;
         string signature = $"{IsPrivate}|{Presentation.ContentKey}|{Presentation.Visibility}|{Presentation.CardColor}|{art.Image?.GetHashCode()}|{s.Track}|{s.NextTrack}|{step}|{s.Controls}|{s.SessionCount}|{s.SessionIndex}|{CurrentVolume}|{CurrentDevice}";
         _musicMini.NotifyChanged();
@@ -272,7 +274,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         var now = Services.Clock();
         var next = _tracker.NextTick(now);
         // The volume ring follows the mixer once a second while expanded.
-        if (_hovered && (next == null || next > now + NowPlayingTracker.ProgressTick)) next = now + NowPlayingTracker.ProgressTick;
+        if (Watched && (next == null || next > now + NowPlayingTracker.ProgressTick)) next = now + NowPlayingTracker.ProgressTick;
         if (next is not { } target) { _timer?.Stop(); return; }
         if (target - now < TimeSpan.FromMilliseconds(50)) target = now + TimeSpan.FromMilliseconds(50);
         _timer?.Stop();
@@ -306,14 +308,16 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         view.NextSourcePressed += () => CycleSession(1);
         return view;
     }
-    public void ApplyContent(FrameworkElement view)
+    public void ApplyContent(FrameworkElement view) => ApplyDrawerCard(view, Presentation.Visibility == CardVisibility.Expanded);
+
+    public void ApplyDrawerCard(FrameworkElement view, bool expanded)
     {
         if (view is not MusicCardView card) return;
         var s = State;
         if (IsPrivate) s = s with { Track = new MediaTrack("Music", "", ""), NextTrack = null, NextTrackKey = null };
         string? next = s.NextTrackKey;
         Color surface = SurfaceFor(s.TrackKey);
-        card.Apply(s, AppTitle(s.AppId), Presentation.Visibility == CardVisibility.Expanded, ArtFor(s.TrackKey).Image, CurrentVolume, CurrentDevice,
+        card.Apply(s, AppTitle(s.AppId), expanded, ArtFor(s.TrackKey).Image, CurrentVolume, CurrentDevice,
             next == null ? null : ArtFor(next).Image, next == null ? null : SurfaceFor(next), _slidePending ? _slideToken : 0, surface);
         _slidePending = false;
     }
@@ -321,8 +325,19 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
     public void SetHovered(bool hovered)
     {
         _hovered = hovered;
-        _tracker.SetHovered(hovered, Services.Clock());
-        if (hovered) RefreshAudio();
+        WatchedChanged();
+    }
+
+    public void SetDrawerOpen(bool open)
+    {
+        _drawerOpen = open;
+        WatchedChanged();
+    }
+
+    private void WatchedChanged()
+    {
+        _tracker.SetHovered(Watched, Services.Clock());
+        if (Watched) RefreshAudio();
         Publish(true); Schedule();
     }
 
@@ -418,22 +433,52 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
     }
 
     public Geometry LauncherIcon => MaterialSymbols.MusicNote;
-    public Color LauncherColor => State.Form == NowPlayingForm.Hidden ? DefaultSurface : SurfaceFor(State.TrackKey);
-    public FrameworkElement CreateAccessView() => new ModuleAccessView { StackActions = true };
-    public void ApplyAccessContent(FrameworkElement view, bool expanded)
+    public Color LauncherColor => State.Form != NowPlayingForm.Hidden ? SurfaceFor(State.TrackKey)
+        : _tracker.LastPaused is { } last ? SurfaceFor(last.TrackKey) : DefaultSurface;
+
+    private static string? ReopenableApp => Settings.LastAppId is { Length: > 0 } app
+        && !Settings.IgnoredApps.Contains(app, StringComparer.OrdinalIgnoreCase) ? app : null;
+
+    // Nothing playing: the last song, ready to carry on, or the app it came from.
+    public DrawerHome? Home
     {
-        if (view is not ModuleAccessView access) return;
-        var s = State;
-        if (s.Form == NowPlayingForm.Hidden)
+        get
         {
-            access.Apply(LauncherIcon, Name, "Nothing playing", "Shows what is playing in Windows media controls.", expanded,
-                ("Settings", () => MainWindow.Instance?.OpenSettingsWindow(ModuleId)));
-            return;
+            if (!IsDemo && _tracker.LastPaused is { } last)
+            {
+                string title = IsPrivate || last.Track.Title.Length == 0 ? "Resume music" : last.Track.Title;
+                string artist = IsPrivate ? "" : last.Track.Artist;
+                var can = last.Controls;
+                return new DrawerHome(title, null, AppTitle(last.AppId), $"{last.SessionId}|{last.TrackKey}|{title}|{artist}|{can}", () =>
+                {
+                    var parts = new List<FrameworkElement> { PodHome.Marquee(title) };
+                    if (artist.Length > 0) parts.Add(PodHome.Note(artist));
+                    parts.Add(PodHome.Transport(can.Previous ? () => Skip(last.SessionId, forward: false) : null,
+                        can.PlayPause ? () => Resume(last.SessionId) : null, can.Next ? () => Skip(last.SessionId, forward: true) : null));
+                    return parts;
+                });
+            }
+            string? app = ReopenableApp;
+            return new DrawerHome("Play something", null, "Play something", $"none|{app}", () =>
+            {
+                var parts = new List<FrameworkElement> { PodHome.Note("Songs from Spotify, your browser and other apps show up here.") };
+                if (app != null) parts.Add(PodHome.Row(PodHome.Button("Open " + AppTitle(app), () => OpenApp(app), filled: true, DefaultSurface)));
+                return parts;
+            });
         }
-        string detail = IsPrivate ? "" : string.Join(" · ", new[] { s.Track.Artist, s.Track.Album }.Where(t => t.Length > 0));
-        string title = !IsPrivate && s.Track.Title.Length > 0 ? s.Track.Title : "Playing";
-        access.Apply(LauncherIcon, AppTitle(s.AppId), title, detail.Length > 0 ? detail : null, expanded,
-            (s.Form == NowPlayingForm.Paused ? "Play" : "Pause", TogglePlayPause),
-            ("Settings", () => MainWindow.Instance?.OpenSettingsWindow(ModuleId)));
+    }
+
+    public void HomeClicked()
+    {
+        if (IsDemo) return;
+        if (_tracker.LastPaused is not { } last) { OpenApp(); return; }
+        try { Services.Activate(last.AppId, last.Track.Title); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+    }
+
+    private void Skip(string sessionId, bool forward)
+    {
+        if (_source == null || IsDemo) return;
+        _ = forward ? _source.NextAsync(sessionId) : _source.PreviousAsync(sessionId);
     }
 }

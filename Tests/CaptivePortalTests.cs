@@ -353,9 +353,8 @@ static class CaptivePortalTests
         Check(module.CurrentState == PortalState.SigningIn, "Enters SigningIn after click");
 
         // Drawer access
-        var accessView = module.CreateAccessView();
-        module.ApplyAccessContent(accessView, false);
-        Check(accessView is ModuleAccessView, "Drawer access view created");
+        var access = (IPodModuleAccess)module;
+        Check(access.DrawerCard != null, "The drawer opens the card while signing in");
 
         // Demo states
         module.ShowDemo(CaptivePortalDemoKind.Connected);

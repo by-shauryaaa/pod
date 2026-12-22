@@ -4,15 +4,30 @@ using AgyPet.Controls;
 
 namespace AgyPet.Modules;
 
-// Manual access is independent of a module's automatic notification presentation.
+// A card module with a circle in the All modules drawer. The circle opens the mod's own card while there is
+// something going on, and its home state otherwise. Opening it never changes the mod's automatic card.
 public interface IPodModuleAccess
 {
     Geometry LauncherIcon { get; }
     Color LauncherColor { get; }
     MeshPalette? LauncherMesh => null;
-    FrameworkElement CreateAccessView();
-    void ApplyAccessContent(FrameworkElement view, bool expanded);
+
+    // The card to open instead of the home state, or null when nothing is going on.
+    CardPresentation? DrawerCard => LiveCard((IPodCardModule)this);
+    FrameworkElement CreateDrawerCard() => ((IPodCardModule)this).CreateContentView();
+    void ApplyDrawerCard(FrameworkElement view, bool expanded) { }
+
+    // Required unless DrawerCard always has a card. Read only while the circle is stretched or open.
+    DrawerHome? Home => null;
+    void HomeClicked() { }
+
+    // Open in the drawer counts as being looked at, like hovering the automatic card.
+    void SetDrawerOpen(bool open) { }
+
+    static CardPresentation? LiveCard(IPodCardModule module) =>
+        module.Presentation is { Visibility: not CardVisibility.Hidden } card ? card : null;
 }
 
-// A card module with no icon and nothing to open manually (the Scrobbler's flash) stays out of the drawer.
-public interface IPodDrawerHidden { }
+// Title and Detail show on the stretched pill; OpenTitle replaces them once open.
+// The body is rebuilt only when Key changes, so a press or drag survives unrelated updates.
+public sealed record DrawerHome(string Title, string? Detail, string OpenTitle, string Key, Func<IEnumerable<FrameworkElement>> Build);

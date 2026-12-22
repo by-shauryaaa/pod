@@ -533,7 +533,8 @@ public partial class MainWindow : Window
 
     {
 
-        if (_launcherView.Visibility == Visibility.Visible && IsInside(_launcherView, clientPt)) return true;
+        // An open drawer card hangs below the shell.
+        if (_launcherView.OpenCircle is { } open && IsInside(open, clientPt)) return true;
 
         if (!_aodOverCards && ShellBorder.Visibility == Visibility.Visible && IsInside(ShellBorder, clientPt)) return true;
 
@@ -905,6 +906,8 @@ public partial class MainWindow : Window
 
             _launcherMorphClock.Reset();
 
+            _drawerShiftClock.Reset();
+
             if (_anchorCard != null) return;
 
             _anchorCard = card;
@@ -1035,7 +1038,7 @@ public partial class MainWindow : Window
 
         shellWidth = LauncherShellWidth(shellWidth);
 
-        double left = CenteredLeft(shellWidth);
+        double left = CenteredLeft(shellWidth) + DrawerShift();
 
         if (_anchorBlend > 0 && _anchorIndex >= 0)
 
@@ -1113,7 +1116,7 @@ public partial class MainWindow : Window
 
         if (_launcher.IsOpen)
 
-            Height = Math.Max(Height, Math.Max(_launcherHeight, _launcherTargetHeight) + 19.0);
+            Height = Math.Max(Height, _launcherView.HangHeight + 19.0);
 
     }
 
@@ -1180,6 +1183,7 @@ public partial class MainWindow : Window
 
 
         bool animating = TickLauncherRadius();
+        if (_launcher.IsOpen) animating |= _launcherView.Tick();
 
         foreach (var card in _cards) animating |= card.Tick();
 
@@ -1207,7 +1211,7 @@ public partial class MainWindow : Window
 
         UpdateShellLayout();
 
-        animating |= _launcherMorphClock.IsRunning;
+        animating |= _launcherMorphClock.IsRunning || _drawerShiftClock.IsRunning;
 
 
 

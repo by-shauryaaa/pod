@@ -147,7 +147,12 @@ static partial class Program
             {
                 if (mod.Id == AntigravityModule.ModuleId)
                 {
-                    Check(access.LauncherMesh != null, "Antigravity LauncherMesh is non-null");
+                    var state = PetStateManager.Instance;
+                    state.ResetToReady();
+                    Check(access.LauncherMesh == null && access.LauncherColor == PodPalette.Blue, "Antigravity at rest is its own flat blue");
+                    state.DemoPresets.ShowWorkingCollapsedDemo();
+                    Check(access.LauncherMesh == AntigravityMeshPalettes.Working, "Antigravity at work has its gradient");
+                    state.ResetToReady();
                 }
                 else
                 {
@@ -407,7 +412,6 @@ static partial class Program
     public static void AssertLauncherMeshFrames(MainWindow window)
     {
         var drawer = (PodLauncherView)typeof(MainWindow).GetField("_launcherView", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
-        var row = (StackPanel)typeof(PodLauncherView).GetField("_row", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(drawer)!;
 
         // 1. Working
         PetStateManager.Instance.DemoPresets.ShowWorkingCollapsedDemo();
@@ -416,21 +420,21 @@ static partial class Program
         var bmpWorking = CaptureWindowBitmap(window);
         SaveMeshBitmap(bmpWorking, "mesh-launcher-working");
 
-        var agyBtn = (Button)row.Children[0];
-        Check(agyBtn.Background is DrawingBrush, "Antigravity catalogue button Background is DrawingBrush in Working");
-        foreach (Button b in row.Children.OfType<Button>().Skip(1))
+        var agy = drawer.Circles[0];
+        Check(agy.Background is DrawingBrush, "Antigravity's circle has its gradient in Working");
+        foreach (var other in drawer.Circles.Skip(1))
         {
-            Check(b.Background is SolidColorBrush, $"Other module catalogue button is SolidColorBrush ({b.ToolTip})");
+            Check(other.Background is SolidColorBrush, $"Other circles are one flat colour ({other.Module.Id})");
         }
 
         // 2. Approval
         PetStateManager.Instance.DemoPresets.ShowApprovalDemo();
-        drawer.ShowCatalogue(ModuleRegistry.Modules.OfType<IPodCardModule>().Where(m => m.IsEnabled && m is not IPodDrawerHidden).ToArray(), 400);
+        drawer.Refresh();
         window.UpdateLayout();
         var bmpApproval = CaptureWindowBitmap(window);
         SaveMeshBitmap(bmpApproval, "mesh-launcher-approval");
 
-        Check(agyBtn.Background is DrawingBrush, "Antigravity catalogue button Background is DrawingBrush in Approval");
+        Check(agy.Background is DrawingBrush, "Antigravity's circle has its gradient in Approval");
 
         window.CloseModuleDrawer();
     }

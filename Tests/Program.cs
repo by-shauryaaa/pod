@@ -52,6 +52,7 @@ static partial class Program
         if (args.Contains("--music-resource")) { RunMusicResourceCheck(args); return; }
         if (args.Contains("--music-cost")) { RunMusicCostProbe(); return; }
         if (args.Contains("--mesh-cost")) { RunMeshCostProbe(); return; }
+        if (args.Contains("--ui-drawer")) { RunUiDrawerTest(); return; }
         if (args.Contains("--ui-launcher")) { RunUiLauncherTest(); return; }
         if (args.Contains("--music-probe")) { MusicTests.Probe(args); return; }
         if (args.Contains("--scrobble-probe")) { ScrobblerTests.Probe(args); return; }
@@ -666,7 +667,7 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
         return window;
     }
 
-    sealed class ProbeCardModule : AgyPet.Modules.IPodCardModule
+    sealed class ProbeCardModule : AgyPet.Modules.IPodCardModule, AgyPet.Modules.IPodModuleAccess
     {
         public string Id => "probe";
         public string Name => "Probe";
@@ -685,6 +686,12 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
         public void ApplyContent(System.Windows.FrameworkElement view) { }
         public void SetHovered(bool hovered) { }
         public void OnCardClicked() { }
+        public System.Windows.Media.Geometry LauncherIcon => AgyPet.Controls.MaterialSymbols.Today;
+        public System.Windows.Media.Color LauncherColor => System.Windows.Media.Colors.White;
+        public AgyPet.Modules.DrawerHome? Home => new("Probe", "now", "Opened", "k", () => new System.Windows.FrameworkElement[]
+            { new System.Windows.Controls.Border { Height = 50 } });
+        public int DrawerOpens { get; private set; }
+        public void SetDrawerOpen(bool open) { if (open) DrawerOpens++; }
     }
 
     static void RunUiHostTest()

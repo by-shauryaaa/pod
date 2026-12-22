@@ -200,8 +200,8 @@ static class ScreenshotsTests
             Arrive("renamed.png"); module.ProcessChange(new(FolderChangeKind.Removed, Path.Combine(folder, "renamed.png")));
             Check(module.Snapshot.Form == ScreenshotForm.Hidden, "deleted while showing hides the card");
 
-            var access = new ModuleAccessView(); module.ApplyAccessContent(access, true);
-            Check(Descendants<System.Windows.Controls.TextBlock>(access).Any(t => t.Text == "Latest just now"), "drawer shows the latest capture");
+            var access = (AgyPet.Modules.IPodModuleAccess)module;
+            Check(access.DrawerCard == null && access.Home is { OpenTitle.Length: > 0 }, "with nothing new the drawer has a home state");
             settings.ScreenshotsEnabled = false;
             Check(module.Presentation.Visibility == CardVisibility.Hidden && !module.IsTimerRunning && module.ThumbnailCount == 0, "disable clears everything");
             settings.ScreenshotsEnabled = true; settings.ResetToDefaults(); Check(settings.ScreenshotsEnabled, "reset keeps the Screenshots setting");

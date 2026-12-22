@@ -87,7 +87,7 @@ static partial class Program
                     if (module.Presentation.Visibility != CardVisibility.Hidden) return;
                     window.OpenModuleDrawer();
                     var launcher = (PodLauncherController)typeof(MainWindow).GetField("_launcher", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                    Check(!launcher.EnabledModules.Any(m => m.Id == ScrobblerModule.ModuleId), "not in the drawer");
+                    Check(launcher.EnabledModules.Any(m => m.Id == ScrobblerModule.ModuleId) && ((IPodModuleAccess)module).Home!.Title == "Connect Last.fm", "in the drawer, offering to connect");
                     window.CloseModuleDrawer();
                     timer.Stop(); window.Close(); return;
             }

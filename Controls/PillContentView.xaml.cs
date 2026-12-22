@@ -178,7 +178,8 @@ public partial class PillContentView : UserControl
         DataContext = ViewModel;
     }
 
-    public void ApplySnapshot(PetStateManager state)
+    // expanded: null follows the automatic card; the drawer asks for its own form.
+    public void ApplySnapshot(PetStateManager state, bool? expanded = null)
     {
         ViewModel.Title = state.CurrentTitle;
         ViewModel.Project = state.CurrentProject;
@@ -188,7 +189,7 @@ public partial class PillContentView : UserControl
         ViewModel.Detail = state.CurrentDetail;
         ViewModel.QueueBadgeText = state.QueueBadgeText;
 
-        bool exp = state.IsExpanded;
+        bool exp = expanded ?? state.IsExpanded;
         var s = state.CurrentState;
 
         ViewModel.VisibilityReadyCollapsed = (s == PetState.Ready && (!exp || !state.HasPreviousTask)) ? Visibility.Visible : Visibility.Collapsed;

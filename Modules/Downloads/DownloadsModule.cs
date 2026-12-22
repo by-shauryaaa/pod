@@ -51,7 +51,7 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
     private DownloadFolderWatcher? _watcher;
     private DispatcherTimer? _timer;
     private Dispatcher? _dispatcher;
-    private bool _started, _active, _hovered;
+    private bool _started, _active, _hovered, _drawerOpen;
     private TimeSpan? _rescanAt, _toastAt;
     private TimeSpan? _scheduledAt;
     private HashSet<string> _dormant = new(StringComparer.OrdinalIgnoreCase);
@@ -278,10 +278,13 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
         return view;
     }
     public FrameworkElement CreateContentView() => CreateView();
-    public void ApplyContent(FrameworkElement view)
-    { if (view is DownloadsCardView card) card.Apply(Snapshot, Presentation.Visibility == CardVisibility.Expanded, Privacy); }
+    public void ApplyContent(FrameworkElement view) => ApplyDrawerCard(view, Presentation.Visibility == CardVisibility.Expanded);
+    public void ApplyDrawerCard(FrameworkElement view, bool expanded)
+    { if (view is DownloadsCardView card) card.Apply(Snapshot, expanded, Privacy); }
     public void SetHovered(bool hovered)
-    { _hovered = hovered; _tracker.SetHeld(hovered, Services.Clock()); Publish(true); Schedule(); }
+    { _hovered = hovered; _tracker.SetHeld(hovered || _drawerOpen, Services.Clock()); Publish(true); Schedule(); }
+    public void SetDrawerOpen(bool open)
+    { _drawerOpen = open; _tracker.SetHeld(open || _hovered, Services.Clock()); Publish(true); Schedule(); }
     public void OnCardClicked()
     {
         var done = Snapshot.Form == DownloadForm.Finished ? Snapshot.Rows.FirstOrDefault() : null;
@@ -353,16 +356,26 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
 
     public Geometry LauncherIcon => MaterialSymbols.ArrowDownward;
     public Color LauncherColor => FinishedSurface;
-    public FrameworkElement CreateAccessView() => new ModuleAccessView { StackActions = true };
-    public void ApplyAccessContent(FrameworkElement view, bool expanded)
+    // The newest files, ready to drag anywhere.
+    public DrawerHome? Home
     {
-        if (view is not ModuleAccessView access) return;
-        int count = Snapshot.LiveCount;
-        string? detail = _lastFinished != null ? (Privacy ? "A file finished" : _lastFinished.DisplayName)
-            + $" · {Math.Max(0, (int)(Services.Clock() - _lastFinished.CompletedAt!.Value).TotalMinutes)} min ago" : "Watching the Downloads folder for browser temporary files.";
-        access.Apply(LauncherIcon, Name, count == 0 ? "No active downloads" : $"{count} downloads", detail, expanded,
-            ("Open folder", OpenFolder), ("Settings", () => MainWindow.Instance?.OpenSettingsWindow(ModuleId)));
+        get
+        {
+            var files = GetRecentDownloads();
+            if (files.Count == 0)
+                return new DrawerHome("Nothing yet", null, "Nothing yet", "none", () => new FrameworkElement[]
+                {
+                    PodHome.Note("Your next download lands here, ready to drag anywhere."),
+                    PodHome.Row(PodHome.Button("Open folder", OpenFolder, filled: false, FinishedSurface))
+                });
+            var now = Services.UtcNow();
+            return new DrawerHome(Privacy ? "Last file" : files[0].DisplayName, PodHome.ShortAge(now - files[0].CreatedUtc), "Recent Downloads",
+                $"{Privacy}|" + string.Join('|', files.Select(f => f.Path + TempFileRules.FormatAge(now - f.CreatedUtc))),
+                () => new FrameworkElement[] { new RecentDownloadsExpandedView(this, large: true),
+                    PodHome.Row(PodHome.Button("Open folder", OpenFolder, filled: false, FinishedSurface)) });
+        }
     }
+    public void HomeClicked() => OpenFolder();
 
     public void ShowDemo(DownloadsDemoKind kind)
     {

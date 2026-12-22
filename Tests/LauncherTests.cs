@@ -35,17 +35,27 @@ static partial class Program
     static void RunUiLauncherTest()
     {
         var app = CreateTestApp();
-        var geometryProbe = new PodLauncherView();
+        // The shape on its own: circles, one stretched pill, and one card hanging out of a one-row shell.
+        var row = new PodLauncherView();
         var four = Enumerable.Range(0, 4).Select(_ => (IPodCardModule)new ProbeCardModule()).ToArray();
-        geometryProbe.ShowCatalogue(four, 500);
-        geometryProbe.Measure(new Size(500, 500));
-        Check(geometryProbe.Width == 175 && geometryProbe.DesiredSize.Height == 46, "Four minis use the shared 175 × 46 shell");
-        geometryProbe.ShowCatalogue(four, 100);
-        geometryProbe.Measure(new Size(100, 500));
-        geometryProbe.Arrange(new Rect(0, 0, 100, 46));
-        geometryProbe.UpdateLayout();
-        var catalogueScroll = (ScrollViewer)typeof(PodLauncherView).GetField("_scroll", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(geometryProbe)!;
-        Check(catalogueScroll.ScrollableWidth > 0, "Overflow catalogue has a reachable scroll extent");
+        SettingsService.Instance.CurrentConfig.AnimationMode = AnimationMode.Off;
+        row.ShowModules(four);
+        Check(row.TargetWidth == 175 && row.HangHeight == 46, "Four circles use the shared 175 × 46 shell");
+        var probe = row.Circles[1];
+        probe.Stretch(true); row.Tick();
+        Check(probe.Width == 200 && probe.Height == 40 && row.CurrentWidth == 335 && ((ProbeCardModule)four[1]).DrawerOpens == 0,
+            $"Stretching only widens the circle ({probe.Width} × {probe.Height})");
+        probe.Open(true); row.Tick();
+        Check(probe.Width == 200 && probe.Height == 100 && row.CurrentWidth == 335 && row.HangHeight == 106,
+            $"Opening grows down at the same width ({probe.Width} × {probe.Height})");
+        Check(((ProbeCardModule)four[1]).DrawerOpens == 1, "The mod knows it is being looked at");
+        ((ProbeCardModule)four[1]).Set(CardVisibility.Normal); probe.Refresh(); row.Tick();
+        Check(probe.ShowsCard && probe.Width == 150 && probe.Height == 120, $"Something going on swaps in the mod's own card ({probe.Width} × {probe.Height})");
+        ((ProbeCardModule)four[1]).Set(CardVisibility.Hidden);
+        row.ShowModules(four.Where(m => m != four[0]).ToArray());
+        Check(row.Circles[0] == probe && probe.IsOpen, "An open card survives another mod being switched off");
+        row.Clear();
+        SettingsService.Instance.CurrentConfig.AnimationMode = AnimationMode.FollowWindows;
         var settings = SettingsService.Instance;
         settings.EnableAntigravity = true;
         settings.DeveloperMode = true; // unlocks Calendar
@@ -118,43 +128,40 @@ static partial class Program
                     Open(); Next(); break;
                 case 2:
                     Save("launcher-all-modules");
-                    Check(Math.Abs(drawer.ActualWidth - 89) < 1 && Math.Abs(drawer.ActualHeight - 46) < 1,
-                        $"Two enabled modules form a 40 + 3 + 40 + 6 strip (actual {drawer.ActualWidth} × {drawer.ActualHeight})");
+                    Check(drawer.Circles.Count == 2 && drawer.CurrentWidth == 89, $"Two enabled modules form a 40 + 3 + 40 + 6 strip (actual {drawer.CurrentWidth})");
                     Check(calendar.Visibility == Visibility.Collapsed && ag.Width == 40 && ag.Opacity == 0 && !ag.IsHitTestVisible,
                         "Browsing replaces notification visuals without changing their presentation");
                     Check(Math.Abs(shell.Width - 89) < 1 && Canvas.GetTop(drawer) == 0
                         && Canvas.GetLeft(drawer) == Canvas.GetLeft(shell), "Minis occupy the main shell at the original pod position");
                     Check(!Hit(shell.TranslatePoint(new Point(-5, 20), window)), "Hidden automatic cards do not intercept outside the browsing shell");
-                    Check(Hit(drawer.TranslatePoint(new Point(20, 20), window)), "Drawer is included in native hit testing");
-                    Check(!Hit(drawer.TranslatePoint(new Point(-10, 20), window)), "Transparent area stays click-through");
+                    Check(Hit(shell.TranslatePoint(new Point(20, 20), window)), "Drawer is included in native hit testing");
+                    Check(!Hit(shell.TranslatePoint(new Point(-10, 20), window)), "Transparent area stays click-through");
                     before = calendar.Module.Presentation;
-                    window.SelectDrawerModule("calendar"); Next(); break;
+                    Call("StretchDrawerModule", "calendar"); Next(); break;
                 case 3:
-                    Check(window.SelectedDrawerModuleId == "calendar" && !drawer.IsExpanded, "Mini selection opens normal access first");
+                    var pill = drawer.Stretched!;
+                    Check(pill.Module.Id == "calendar" && !pill.IsOpen && window.SelectedDrawerModuleId == null, "Pointing at a circle only stretches it");
                     Check(calendar.Module.Presentation == before && calendar.Visibility == Visibility.Collapsed,
                         "Manual calendar access keeps its notification hidden");
-                    Check(drawer.AccessView != null && Math.Abs(drawer.ActualWidth - 156) < 1
-                        && Math.Abs(drawer.ActualHeight - 46) < 1 && shell.Width == drawer.Width
-                        && Canvas.GetTop(drawer) == 0, "Calendar normal access replaces the minis in the same 46-high shell without a navigation row");
+                    Check(pill.Width == 150 && pill.Height == 40 && shell.Width == 199 && shell.Height == 46, $"The pill stays inside the one-row shell ({pill.Width}, {shell.Width})");
                     Save("launcher-calendar-normal");
-                    typeof(MainWindow).GetField("_launcherAccessHovered", flags)!.SetValue(window, true);
-                    Field<DispatcherTimer>("_launcherHoverTimer").Start(); Next(); break;
+                    window.SelectDrawerModule("calendar"); Next(); break;
                 case 4:
-                    Check(drawer.IsExpanded && drawer.ActualHeight > 70, "Hover reveals calendar setup controls");
-                    var accessSurface = (Border)typeof(PodLauncherView).GetField("_accessSurface", flags)!.GetValue(drawer)!;
-                    Check(accessSurface.TranslatePoint(new Point(0, accessSurface.ActualHeight), drawer).Y <= drawer.ActualHeight - 2,
-                        $"Expanded access fits without clipping its bottom corners ({accessSurface.ActualHeight} within {drawer.ActualHeight})");
-                    Check(calendar.Module.Presentation == before, "Hover on access UI does not change notification state");
+                    var card = drawer.OpenCircle!;
+                    Check(card.Width == 150 && card.Height > 70 && shell.Width == 199 && shell.Height == 46, "Opening grows down at the same width; the shell stays put");
+                    Check(window.Height >= card.Height + 6 && Hit(card.TranslatePoint(new Point(75, card.Height - 10), window)), "The hanging card is inside the window and takes the pointer");
+                    Check(!Hit(shell.TranslatePoint(new Point(20, 60), window)), "Beside the hanging card stays click-through");
+                    Check(calendar.Module.Presentation == before, "Opening does not change notification state");
                     Save("launcher-calendar-controls");
-                    Call("ActivateLauncherCorner"); Next(); break;
+                    Call("StretchDrawerModule", new object[] { null! }); Next(); break;
                 case 5:
                     Check(window.SelectedDrawerModuleId == null && Math.Abs(shell.Width - 89) < 1
-                        && Math.Abs(drawer.Height - 46) < 1, "Selected view returns to minis through the same corner");
+                        && drawer.HangHeight == 46, "Closing the card leaves the row of circles");
                     window.SelectDrawerModule("calendar");
                     settings.CalendarEnabled = false;
                     Next(); break;
                 case 6:
-                    Check(window.SelectedDrawerModuleId == null && drawer.Width == 46, "Settings disable removes a selected module");
+                    Check(window.SelectedDrawerModuleId == null && shell.Width == 46, "Settings disable removes a selected module");
                     before = ag.Module.Presentation;
                     window.SelectDrawerModule("antigravity"); Next(); break;
                 case 7:
@@ -164,6 +171,8 @@ static partial class Program
                 case 8:
                     Check(window.IsModuleDrawerOpen && ag.Opacity == 0 && ag.Width == 200,
                         "New activity updates the automatic card while browsing retains the selected view");
+                    Check(drawer.OpenCircle is { ShowsCard: true, Width: 200 } work && work.OpenView is PillContentView, "and the open circle becomes Antigravity's own card");
+                    Save("launcher-antigravity-working");
                     window.CloseModuleDrawer(); Next(); break;
                 case 9:
                     Check(ag.Opacity == 1 && shell.Width == 206 && ag.Applied == ag.Module.Presentation,
@@ -190,17 +199,17 @@ static partial class Program
                     Open(); window.SelectDrawerModule("calendar"); Next(); break;
                 case 13:
                     Check(window.Visibility == Visibility.Visible && shell.Visibility == Visibility.Visible
-                        && Canvas.GetTop(drawer) == 0 && shell.Width == drawer.Width,
+                        && Canvas.GetTop(drawer) == 0 && shell.Width == drawer.CurrentWidth,
                         "Explicit menu access uses the same shell without a fallback notification card");
                     window.CloseModuleDrawer(); Next(); break;
                 case 14:
                     Check(window.Visibility == Visibility.Hidden, "Closing explicit access restores automatic hidden state");
                     Open();
                     typeof(MainWindow).GetField("_launcherPointerEntered", flags)!.SetValue(window, true);
-                    Call("TrackLauncherPointerAt", new Point(-100, -100), false);
+                    Call("TrackLauncherPointerAt", new Point(-100, -100));
                     Next(); break;
                 case 15:
-                    Call("TrackLauncherPointerAt", new Point(-100, -100), false);
+                    Call("TrackLauncherPointerAt", new Point(-100, -100));
                     if (clock.Elapsed.TotalMilliseconds < AgyPet.Controls.PodVisualSpec.LauncherDismissDelayMs + 200) return;
                     Check(!window.IsModuleDrawerOpen && window.Visibility == Visibility.Hidden,
                         "Leaving the drawer dismisses after the grace period and restores automatic visibility");

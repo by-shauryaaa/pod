@@ -240,7 +240,10 @@ static partial class Program
                 clock.Restart();
                 return;
             }
-            Check(Drawer().AccessView is ModuleAccessView, "Music access view in the drawer");
+            var music = Drawer().OpenCircle!;
+            bool live = module.Presentation.Visibility != CardVisibility.Hidden;
+            Check(music.ShowsCard == live && (!live || music.OpenView is MusicCardView), "Music opens its own card while there is a song to show");
+            Check(music.Width == 200 && (!live || music.Height > 200), $"at the card's own size ({music.Width} × {music.Height})");
             window.CloseModuleDrawer();
             var settings = new AgyPet.Views.PodSettings.PodSettingsWindow { Width = 1000, Height = 1100 };
             settings.NavigateTo("music"); settings.Show(); settings.UpdateLayout();

@@ -35,9 +35,14 @@ public sealed class RecentScreenshotsExpandedView : StackPanel
     public Button OpenFolderButton => _openFolderButton;
     public IReadOnlyList<ScreenshotTile> Tiles => _tilesPanel.Children.OfType<ScreenshotTile>().ToList();
 
-    public RecentScreenshotsExpandedView(ScreenshotsModule module)
+    private readonly bool _large;
+
+    // large: rounder tiles and no folder button, for the drawer's home state (which has its own).
+    public RecentScreenshotsExpandedView(ScreenshotsModule module, bool large = false)
     {
         _module = module;
+        _large = large;
+        if (large) Margin = new Thickness(0, 0, 0, -6); // the last row's own gap
         _emptyText.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
 
         Children.Add(_tilesPanel);
@@ -72,7 +77,7 @@ public sealed class RecentScreenshotsExpandedView : StackPanel
         };
         AutomationProperties.SetName(_openFolderButton, "Open Screenshots folder");
         _openFolderButton.Click += (_, _) => _module.OpenFolder();
-        Children.Add(_openFolderButton);
+        if (!large) Children.Add(_openFolderButton);
 
         Apply();
     }
@@ -109,22 +114,27 @@ public sealed class RecentScreenshotsExpandedView : StackPanel
                             thumbnail = ScreenshotsModule.DemoImage(i);
                         else
                         {
-                            var decoded = _module.Services.Decode(path);
-                            if (decoded != null)
-                            {
-                                thumbnail = decoded.Thumbnail;
-                                _thumbnailCache[path] = thumbnail;
-                            }
+                            // Off the UI thread, so opening never waits for large pictures.
+                            var decoding = _module.Services.Background(() => _module.Services.Decode(path));
+                            if (!decoding.IsCompleted) _ = FillWhenDecoded(tile, path, decoding);
+                            else if (decoding.Result is { } decoded) _thumbnailCache[path] = thumbnail = decoded.Thumbnail;
                         }
                     }
                 }
 
-                tile.Apply(thumbnail, 8, privacy, ScreenshotsModule.Surface, 0, fade: false);
+                tile.Apply(thumbnail, _large ? 12 : 8, privacy, ScreenshotsModule.Surface, 0, fade: false);
                 tile.Click += (_, _) => _module.Services.OpenImage(path);
                 tile.DragRequested += _ => StartDrag(tile, path);
                 _tilesPanel.Children.Add(tile);
             }
         }
+    }
+
+    private async System.Threading.Tasks.Task FillWhenDecoded(ScreenshotTile tile, string path, System.Threading.Tasks.Task<ScreenshotImage?> decoding)
+    {
+        if (await decoding is not { } decoded) return;
+        _thumbnailCache[path] = decoded.Thumbnail;
+        tile.Apply(decoded.Thumbnail, _large ? 12 : 8, false, ScreenshotsModule.Surface, 0, fade: false);
     }
 
     private void StartDrag(ScreenshotTile tile, string path)

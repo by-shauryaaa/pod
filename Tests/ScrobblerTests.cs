@@ -527,7 +527,7 @@ static class ScrobblerTests
 
     // --- Module ---
 
-    private sealed class FakeSource : IMediaSource
+    internal sealed class FakeSource : IMediaSource
     {
         private IReadOnlyList<MediaSessionSnapshot> _sessions = Array.Empty<MediaSessionSnapshot>();
         public IReadOnlyList<MediaSessionSnapshot> Sessions => _sessions;
@@ -557,7 +557,7 @@ static class ScrobblerTests
     }
 
     // One module on a fake clock, fake media source, fake Last.fm and in-memory secrets.
-    private sealed class Rig : IDisposable
+    internal sealed class Rig : IDisposable
     {
         public double Now;
         public readonly FakeSource Source = new();
@@ -754,7 +754,10 @@ static class ScrobblerTests
         {
             var controller = new AgyPet.State.PodLauncherController();
             controller.Refresh(AgyPet.Modules.ModuleRegistry.Modules);
-            Check(!controller.EnabledModules.Any(m => m.Id == ScrobblerModule.ModuleId), "the Scrobbler stays out of the drawer");
+            Check(controller.EnabledModules.Any(m => m.Id == ScrobblerModule.ModuleId), "switched on, the Scrobbler has a circle in the drawer");
+            AgyPet.Config.SettingsService.Instance.ScrobblerEnabled = false;
+            controller.Refresh(AgyPet.Modules.ModuleRegistry.Modules);
+            Check(!controller.EnabledModules.Any(m => m.Id == ScrobblerModule.ModuleId), "switched off, it has none");
             Check(AgyPet.Modules.ModuleRegistry.Get(ScrobblerModule.ModuleId) is ScrobblerModule, "registered");
             var mods = AgyPet.Modules.ModuleRegistry.Modules.Select(m => m.Id).ToList();
             Check(mods.IndexOf(ScrobblerModule.ModuleId) > mods.IndexOf(AgyPet.Modules.Music.MusicModule.ModuleId), "registered after Music");
@@ -762,7 +765,7 @@ static class ScrobblerTests
         finally { AgyPet.Config.SettingsService.Instance.ScrobblerEnabled = previous; }
     }
 
-    private sealed class FakeLastFm : HttpMessageHandler
+    internal sealed class FakeLastFm : HttpMessageHandler
     {
         public List<Dictionary<string, string>> Calls { get; } = new();
         public Func<Dictionary<string, string>, (HttpStatusCode, string)> Reply { get; set; } = _ => (HttpStatusCode.OK, "{}");

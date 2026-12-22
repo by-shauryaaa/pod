@@ -13,7 +13,7 @@ namespace AgyPet.Modules.Welcome;
 
 // First launch only: the pod says "hi." and then "i'm pod." before the setup window opens.
 // It is never a mod: it isn't in Settings, the drawer or the AOD, and it's off except while greeting.
-public sealed class WelcomeModule : IPodCardModule, IPodDrawerHidden
+public sealed class WelcomeModule : IPodCardModule
 {
     public const string ModuleId = "welcome";
     public static readonly TimeSpan HiFor = TimeSpan.FromSeconds(1.6);

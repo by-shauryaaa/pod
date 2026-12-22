@@ -38,30 +38,37 @@ public sealed class RecentDownloadRowView : Button
     public string AgeText => _ageText.Text;
     public event Action<RecentDownloadRowView>? DragRequested;
 
-    public RecentDownloadRowView()
+    // large: the drawer's slightly bigger rows.
+    public RecentDownloadRowView(bool large = false)
     {
-        Height = 37;
-        Margin = new Thickness(0, 0, 0, 6);
+        Height = large ? 42 : 37;
+        Margin = new Thickness(0, 0, 0, large ? 5 : 6);
         HorizontalAlignment = HorizontalAlignment.Stretch;
         Padding = new Thickness(0);
         Cursor = Cursors.Hand;
         Focusable = false;
 
+        if (large)
+        {
+            _nameText.FontSize = 13;
+            _nameText.Height = 18;
+            _sizeText.FontSize = _ageText.FontSize = 11;
+        }
         _nameText.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
         _sizeText.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
         _ageText.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
 
-        var detailRow = new StackPanel { Orientation = Orientation.Horizontal, Height = 13 };
+        var detailRow = new StackPanel { Orientation = Orientation.Horizontal, Height = large ? 15 : 13 };
         detailRow.Children.Add(_sizeText);
         detailRow.Children.Add(_ageText);
 
-        var stack = new StackPanel { Margin = new Thickness(4) };
+        var stack = new StackPanel { Margin = large ? new Thickness(8, 4, 8, 4) : new Thickness(4) };
         stack.Children.Add(_nameText);
         stack.Children.Add(detailRow);
 
         var borderFactory = new FrameworkElementFactory(typeof(Border));
         borderFactory.SetValue(Border.BackgroundProperty, new SolidColorBrush(PodVisualSpec.TransparentBlackBox));
-        borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(large ? 10 : 6));
         borderFactory.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
 
         Template = new ControlTemplate(typeof(Button)) { VisualTree = borderFactory };
@@ -123,9 +130,14 @@ public sealed class RecentDownloadsExpandedView : StackPanel
     public Button OpenFolderButton => _openFolderButton;
     public IEnumerable<RecentDownloadRowView> Rows => _rowsPanel.Children.OfType<RecentDownloadRowView>();
 
-    public RecentDownloadsExpandedView(DownloadsModule module)
+    private readonly bool _large;
+
+    // large: bigger rows and no folder button, for the drawer's home state (which has its own).
+    public RecentDownloadsExpandedView(DownloadsModule module, bool large = false)
     {
         _module = module;
+        _large = large;
+        if (large) Margin = new Thickness(0, 0, 0, -5); // the last row's own gap
         _emptyText.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
 
         Children.Add(_rowsPanel);
@@ -160,7 +172,7 @@ public sealed class RecentDownloadsExpandedView : StackPanel
         };
         AutomationProperties.SetName(_openFolderButton, "Open Downloads folder");
         _openFolderButton.Click += (_, _) => _module.OpenFolder();
-        Children.Add(_openFolderButton);
+        if (!large) Children.Add(_openFolderButton);
 
         Apply();
     }
@@ -187,7 +199,7 @@ public sealed class RecentDownloadsExpandedView : StackPanel
                 string size = TempFileRules.FormatBytes(file.Bytes);
                 string age = TempFileRules.FormatAge(now - file.CreatedUtc);
 
-                var rowView = new RecentDownloadRowView();
+                var rowView = new RecentDownloadRowView(_large);
                 rowView.Apply(name, size, age, file.Path);
                 rowView.Click += (_, _) => _module.Services.Reveal(file.Path);
                 rowView.DragRequested += _ => StartDrag(rowView, file.Path);

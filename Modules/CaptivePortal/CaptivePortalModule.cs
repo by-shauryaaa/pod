@@ -344,11 +344,13 @@ public sealed class CaptivePortalModule : IPodCardModule, IPodModuleAccess, IMod
         return view;
     }
 
-    public void ApplyContent(FrameworkElement view)
+    public void ApplyContent(FrameworkElement view) => ApplyDrawerCard(view, Presentation.Visibility == CardVisibility.Expanded);
+
+    public void ApplyDrawerCard(FrameworkElement view, bool expanded)
     {
         if (view is CaptivePortalCardView card)
         {
-            card.Apply(CurrentState, NetworkName, DisplayHost, Presentation.Visibility == CardVisibility.Expanded, Privacy, _demoIsWlan ?? _tracker.IsWlan);
+            card.Apply(CurrentState, NetworkName, DisplayHost, expanded, Privacy, _demoIsWlan ?? _tracker.IsWlan);
         }
     }
 
@@ -374,47 +376,28 @@ public sealed class CaptivePortalModule : IPodCardModule, IPodModuleAccess, IMod
     }
 
     // IPodModuleAccess
-    public Geometry LauncherIcon => MaterialSymbols.Wifi;
-    public Color LauncherColor => Surface;
+    public Geometry LauncherIcon => IsInternetConnected ? MaterialSymbols.Wifi
+        : IPodModuleAccess.LiveCard(this) != null ? MaterialSymbols.CaptivePortal : MaterialSymbols.WifiOff;
+    public Color LauncherColor => IsInternetConnected ? ConnectedSurface : Surface;
 
-    public FrameworkElement CreateAccessView() => new ModuleAccessView { StackActions = true };
-
-    public void ApplyAccessContent(FrameworkElement view, bool expanded)
+    public DrawerHome? Home
     {
-        if (view is not ModuleAccessView access) return;
-
-        string title;
-        switch (CurrentState)
+        get
         {
-            case PortalState.SignInNeeded:
-            case PortalState.SigningIn:
-                title = "Sign-in needed";
-                break;
-            case PortalState.FindingPortal:
-                title = "Sign-in needed";
-                break;
-            case PortalState.Connected:
-            case PortalState.Online:
-                title = "Online";
-                break;
-            default:
-                title = "Not connected";
-                break;
+            System.Windows.Controls.Button Networks(Color surface) => PodHome.Button("Networks", OpenNetworks, filled: true, surface);
+            if (!IsInternetConnected)
+                return new DrawerHome("Not connected", null, "Not connected", "offline", () => new FrameworkElement[]
+                    { PodHome.Note("Pick a network to get back online."), PodHome.Row(Networks(Surface)) });
+            string network = Privacy || string.IsNullOrWhiteSpace(NetworkName) ? "Connected" : NetworkName;
+            return new DrawerHome(network, null, network, "online", () => new FrameworkElement[]
+            {
+                PodHome.Giant("Online", 36), PodHome.Note("If a network asks you to sign in, it shows up here."),
+                PodHome.Row(Networks(ConnectedSurface))
+            });
         }
-
-        string detail = Privacy
-            ? "Shows up when a network asks you to sign in."
-            : (!string.IsNullOrWhiteSpace(NetworkName) ? NetworkName : "Shows up when a network asks you to sign in.");
-
-        access.Apply(
-            LauncherIcon,
-            Name,
-            title,
-            detail,
-            expanded,
-            ("Open sign-in page", () => OpenPortal(manual: true)),
-            ("Settings", () => MainWindow.Instance?.OpenSettingsWindow(ModuleId)));
     }
+    public void HomeClicked() => OpenNetworks();
+    private void OpenNetworks() { if (!IsDemo) Services.OpenUri("ms-availablenetworks:"); }
 
     public void ShowDemo(CaptivePortalDemoKind kind)
     {

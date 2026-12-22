@@ -122,7 +122,7 @@ static partial class Program
             if (index == kinds.Length + 2)
             {
                 var drawer = (PodLauncherView)typeof(MainWindow).GetField("_launcherView", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                Check(drawer.AccessView is ModuleAccessView && card.Visibility != Visibility.Visible, "idle Downloads access is available without activating it");
+                Check(drawer.OpenCircle is { ShowsCard: false, Width: 200, Height: > 70 } && card.Visibility != Visibility.Visible, "idle Downloads opens its home state without activating the card");
                 window.CloseModuleDrawer();
                 var settings = new AgyPet.Views.PodSettings.PodSettingsWindow(); settings.NavigateTo("downloads"); settings.Show(); settings.UpdateLayout(); settings.Close();
                 timer.Stop(); window.Close(); return;
