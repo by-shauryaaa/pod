@@ -18,6 +18,7 @@
   <ItemGroup>
     <Compile Remove="Tests\**\*.cs" />
     <Compile Remove="HookCli\**\*.cs" />
+    <Compile Remove="DictationEngine\**\*.cs" />
     <Resource Include="Assets\app.ico" />
     <Resource Include="Assets\Fonts\Geist\static\Geist-Medium.ttf" />
     <Resource Include="Assets\Fonts\Geist\static\Geist-SemiBold.ttf" />

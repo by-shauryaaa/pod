@@ -17,6 +17,8 @@ set(TRANSCRIBE_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 set(TRANSCRIBE_INSTALL OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE) # Never tune for the build machine.
 
+# transcribe.cpp finds its headers from the top-level project, which is this one.
+include_directories("${TRANSCRIBE_DIR}/include" "${TRANSCRIBE_DIR}/src")
 add_subdirectory("${TRANSCRIBE_DIR}" transcribe EXCLUDE_FROM_ALL)
 
 # The .def file pulls the functions pod calls out of the static library and exports only those.
