@@ -58,6 +58,7 @@ static partial class Program
         if (args.Contains("--scrobble-probe")) { ScrobblerTests.Probe(args); return; }
         if (args.Contains("--ui-scrobbler")) { RunUiScrobblerTest(); return; }
         if (args.Contains("--ui-captiveportal")) { RunUiCaptivePortalTest(); return; }
+        if (args.Contains("--ui-pause")) { PausedMonitorAsksNothing().GetAwaiter().GetResult(); RunUiPauseTest(); return; }
         if (args.Contains("--ui-aod")) { RunUiAodTest(); return; }
         if (args.Contains("--ui-snow")) { RunUiSnowTest(args); return; }
         if (args.Contains("--ui-firstrun")) { RunUiFirstRunTest(args); return; }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -10,8 +11,8 @@ using AgyPet.Modules;
 
 namespace AgyPet.Controls;
 
-// The All modules drawer: a row of circles inside the pod's black shell. Pointing at one stretches it, resting on it
-// opens it, and nothing beside an open card moves. The shell stays one row tall; the open card hangs out of it.
+// The All modules drawer: a row of circles inside the pod's black shell. One of them, the leftmost to begin with, is
+// always a pill; pointing at another makes that one the pill instead, and only a click opens a mod. The shell stays one row tall; the open card hangs out of it.
 public sealed class PodLauncherView : Canvas
 {
     // Long enough that sweeping across the row doesn't set it moving.
@@ -19,10 +20,15 @@ public sealed class PodLauncherView : Canvas
 
     private readonly List<DrawerCircle> _circles = new();
     private readonly DispatcherTimer _stretchTimer = new() { Interval = TimeSpan.FromMilliseconds(StretchDelayMs) };
-    private readonly DispatcherTimer _openTimer = new() { Interval = TimeSpan.FromMilliseconds(PodVisualSpec.HoverExpandDelayMs) };
     private readonly Stopwatch _entryClock = new();
     private readonly Stopwatch _frames = Stopwatch.StartNew();
     private DrawerCircle? _pointed;
+    private Point _lastCursor;
+
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
+    // Replaced by tests.
+    internal Func<Point> CursorPosition { get; set; } = () => GetCursorPos(out var at) ? new Point(at.X, at.Y) : default;
 
     public IReadOnlyList<DrawerCircle> Circles => _circles;
     public DrawerCircle? Stretched => _circles.FirstOrDefault(c => c.IsStretched);
@@ -39,8 +45,8 @@ public sealed class PodLauncherView : Canvas
 
     public double CurrentWidth => ShellWidth(c => c.Width);
     public double TargetWidth => ShellWidth(c => c.TargetWidth);
-    // The row with nothing stretched, which decides where the drawer stands.
-    public double RestWidth => ShellWidth(_ => DrawerCircle.Size);
+    // The row as it first appeared, which decides where the drawer stands.
+    public double RestWidth { get; private set; }
     // How far down the tallest circle reaches, now or once it settles.
     public double HangHeight => PodVisualSpec.CardInsetY
         + _circles.Select(c => Math.Max(c.Height, c.TargetHeight)).DefaultIfEmpty(DrawerCircle.Size).Max() + PodVisualSpec.CardInsetY;
@@ -53,14 +59,7 @@ public sealed class PodLauncherView : Canvas
         _stretchTimer.Tick += (_, _) =>
         {
             _stretchTimer.Stop();
-            if (_pointed is not { IsMouseOver: true } circle) return;
-            StretchRequested?.Invoke(circle.Module.Id);
-            _openTimer.Start();
-        };
-        _openTimer.Tick += (_, _) =>
-        {
-            _openTimer.Stop();
-            if (_pointed is { IsMouseOver: true } circle) OpenRequested?.Invoke(circle.Module.Id);
+            if (_pointed is { } circle) StretchRequested?.Invoke(circle.Module.Id);
         };
         AddHandler(DragDrop.QueryContinueDragEvent, new QueryContinueDragEventHandler((_, e) =>
             IsDragging = !e.EscapePressed && e.KeyStates.HasFlag(DragDropKeyStates.LeftMouseButton)), handledEventsToo: true);
@@ -84,6 +83,14 @@ public sealed class PodLauncherView : Canvas
             if (!kept.TryGetValue(module, out var circle)) Children.Add(circle = Create(module));
             _circles.Add(circle);
         }
+        if (Stretched == null && _circles.Count > 0)
+        {
+            _circles[0].Stretch(true);
+            if (opening) _circles[0].SettleWidth();
+        }
+        RestWidth = TargetWidth;
+        // The drawer often opens under the pointer; that isn't pointing at anything yet.
+        if (opening) _lastCursor = CursorPosition();
         if (opening && PodMotion.Morphs) { _entryClock.Restart(); TickEntry(); }
         Place();
     }
@@ -91,18 +98,24 @@ public sealed class PodLauncherView : Canvas
     private DrawerCircle Create(IPodCardModule module)
     {
         var circle = new DrawerCircle(module);
-        circle.OpenRequested += c => { StopTimers(); OpenRequested?.Invoke(c.Module.Id); };
-        circle.MouseEnter += (_, _) =>
-        {
-            StopTimers();
-            _pointed = circle;
-            if (!circle.IsOpen) _stretchTimer.Start();
-        };
-        circle.MouseLeave += (_, _) => { if (_pointed == circle) { StopTimers(); _pointed = null; } };
+        circle.OpenRequested += c => { _stretchTimer.Stop(); OpenRequested?.Invoke(c.Module.Id); };
+        circle.MouseEnter += (_, _) => PointAt(circle);
+        circle.MouseMove += (_, _) => PointAt(circle);
+        circle.MouseLeave += (_, _) => { if (_pointed == circle) { _stretchTimer.Stop(); _pointed = null; } };
         return circle;
     }
 
-    private void StopTimers() { _stretchTimer.Stop(); _openTimer.Stop(); }
+    // Only a pointer that really moved counts: a circle sliding under a still one doesn't take over.
+    private void PointAt(DrawerCircle circle)
+    {
+        var cursor = CursorPosition();
+        if (cursor == _lastCursor) return;
+        _lastCursor = cursor;
+        if (_pointed == circle) return;
+        _pointed = circle;
+        _stretchTimer.Stop();
+        if (!circle.IsStretched) _stretchTimer.Start();
+    }
 
     public void Refresh(string? moduleId = null)
     {
@@ -113,11 +126,11 @@ public sealed class PodLauncherView : Canvas
         }
     }
 
-    // At most one circle is stretched, and only a stretched one is open. Null leaves a plain row of circles.
+    // Exactly one circle is stretched, and only that one can be open. Null means the leftmost.
     public void Stretch(string? id, bool open)
     {
-        foreach (var circle in _circles.Where(c => c.Module.Id != id).ToArray()) circle.Stretch(false);
-        if (_circles.FirstOrDefault(c => c.Module.Id == id) is not { } target) return;
+        if ((_circles.FirstOrDefault(c => c.Module.Id == id) ?? _circles.FirstOrDefault()) is not { } target) return;
+        foreach (var circle in _circles.Where(c => c != target).ToArray()) circle.Stretch(false);
         target.MaxOpenHeight = MaxOpenHeight;
         target.Stretch(true);
         target.Open(open);
@@ -125,7 +138,7 @@ public sealed class PodLauncherView : Canvas
 
     public void Clear()
     {
-        StopTimers();
+        _stretchTimer.Stop();
         _pointed = null;
         IsDragging = false;
         _entryClock.Reset();

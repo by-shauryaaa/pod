@@ -52,7 +52,7 @@ public static class ToastNotificationService
         try
         {
             var config = SettingsService.Instance.CurrentConfig;
-            if (!config.EnableToasts || config.ToastDoNotDisturb || !config.EnableAntigravity) return;
+            if (AgyPet.State.PodPause.IsPaused || !config.EnableToasts || config.ToastDoNotDisturb || !config.EnableAntigravity) return;
 
             // Deduplicate repeat triggers
             if (!_seenNotificationKeys.Add(categoryKey)) return;
@@ -110,7 +110,7 @@ public static class ToastNotificationService
         try
         {
             var config = SettingsService.Instance.CurrentConfig;
-            if (!config.EnableToasts || config.ToastDoNotDisturb || !moduleAllows(config)) return;
+            if (AgyPet.State.PodPause.IsPaused || !config.EnableToasts || config.ToastDoNotDisturb || !moduleAllows(config)) return;
             Initialize();
 
             var builder = new ToastContentBuilder()

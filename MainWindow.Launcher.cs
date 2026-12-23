@@ -141,7 +141,7 @@ public partial class MainWindow
     public void OpenModuleDrawer()
     {
         // Browsing replaces the pod contents, so never replace actionable approval UI.
-        if (_cards.Any(c => c.Applied.HoldsPointerCriticalUi || c.Module.Presentation.HoldsPointerCriticalUi)) return;
+        if (_paused || _cards.Any(c => c.Applied.HoldsPointerCriticalUi || c.Module.Presentation.HoldsPointerCriticalUi)) return;
         _launcher.Refresh(ModuleRegistry.Modules);
         _launcher.Open();
         if (!_launcher.IsOpen) return;
@@ -193,7 +193,7 @@ public partial class MainWindow
         }
     }
 
-    // Opens a mod's circle at once: a click, or resting on it.
+    // Opens a mod's pill: only ever a click.
     public void SelectDrawerModule(string moduleId)
     {
         if (!_launcher.Select(moduleId)) return;
@@ -238,7 +238,8 @@ public partial class MainWindow
         UpdateHostHeight(true);
     }
 
-    // The row's left end stays where the plain row of circles has it, so a stretch only pushes what is to its right.
+    // The row's left end stays where it was when the drawer opened, so a new pill only moves what lies between it and
+    // the last one.
     // Two exceptions: the pod is at the screen's right edge, or the stretched circle would slip from under the pointer.
     private double ShiftFor()
     {
@@ -436,12 +437,9 @@ public partial class MainWindow
         if (!_launcherOutsideClock.IsRunning) _launcherOutsideClock.Start();
         double away = _launcherOutsideClock.Elapsed.TotalMilliseconds;
         bool open = _launcherView.OpenCircle != null;
-        if (away < PodVisualSpec.LauncherDismissDelayMs)
-        {
-            if (!open && _launcherView.Stretched != null && away >= 250) StretchDrawerModule(null);
-        }
-        // An open card closes into its circle before the drawer goes.
-        else if (open) StretchDrawerModule(null);
+        if (away < PodVisualSpec.LauncherDismissDelayMs) return;
+        // An open card closes into its pill before the drawer goes.
+        if (open) StretchDrawerModule(_launcherView.OpenCircle!.Module.Id);
         else if (!_launcherView.IsAnimating) CloseModuleDrawer();
     }
 

@@ -714,7 +714,7 @@ public partial class MainWindow : Window
 
             if (approvals.Count > 0) _demoTimer?.Stop();
 
-            PetStateManager.Instance.SyncNativeApprovals(approvals);
+            if (!_paused) PetStateManager.Instance.SyncNativeApprovals(approvals);
 
         });
 
@@ -758,7 +758,7 @@ public partial class MainWindow : Window
 
 
 
-        foreach (var module in ModuleRegistry.Modules.OfType<IModuleLifecycle>()) module.Start();
+        StartModules();
         StartFirstRunIfNeeded();
 
     }
@@ -1589,6 +1589,8 @@ public partial class MainWindow : Window
         string desc = PodPause.Describe();
         string tip = string.IsNullOrEmpty(desc) ? "pod" : $"pod · {desc}";
         _trayIconManager?.SetTooltip(tip);
+
+        ApplyPause();
 
         UpdateWindowVisibility();
     }

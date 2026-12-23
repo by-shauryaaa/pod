@@ -211,6 +211,7 @@ static partial class Program
             var row = new PodLauncherView { Width = width, Height = open ? 260 : 46, VerticalAlignment = VerticalAlignment.Top };
             var modules = new[] { "Music, last song", "Downloads", "Screenshots", "Pomodoro, ready", "Wi-Fi, online", "Antigravity, working" }.Select(n => circles[n].Module).ToArray();
             row.ShowModules(modules); row.Refresh();
+            Check(row.Stretched == row.Circles[0] && row.RestWidth == row.TargetWidth, "The row stands around its leftmost pill, whatever that mod has to show");
             if (stretched != null) row.Stretch(stretched, open);
             row.Tick();
             var shell = new Border { Background = Brushes.Black, CornerRadius = PodVisualSpec.ShellCorners, Width = row.CurrentWidth, Height = 46,
@@ -219,7 +220,6 @@ static partial class Program
             return row;
         }
         foreach (string id in new[] { "music", "downloads", "screenshots", "pomodoro", "captiveportal", "antigravity" }) Row(id, false, 440);
-        Row(null, false, 440);
         settings.CurrentConfig.AnimationMode = AnimationMode.Reduced;
         window.UpdateLayout();
         foreach (int ms in new[] { 40, 100, 180, 260, 340 })

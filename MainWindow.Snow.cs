@@ -83,8 +83,8 @@ public partial class MainWindow
         SettingsService.Instance.CurrentConfig.AnimationMode != AnimationMode.Off
         && !SnowUnavailable && !SnowBlocked;
 
-    // Never over a full-screen app or game, or on the lock screen.
-    private bool SnowBlocked => _aodFullscreen || UserActivity.Instance.IsLocked;
+    // Never over a full-screen app or game, on the lock screen, or while the pod is paused.
+    private bool SnowBlocked => _paused || _aodFullscreen || UserActivity.Instance.IsLocked;
 
     private bool SnowBatteryBlocked =>
         !SnowPreviewing
@@ -99,6 +99,13 @@ public partial class MainWindow
         && !_launcher.IsOpen && !_aodOverCards && _aodProgress <= .001;
 
     private bool SnowFalling => SnowEnabled && !SnowBlocked && !SnowBatteryBlocked && (IsPodActiveForSnow || SnowPreviewing);
+
+    private void PauseSnow(bool paused)
+    {
+        SnowWatchTick();
+        if (paused) _snowWatch.Stop();
+        else if (!_snowDisposed) _snowWatch.Start();
+    }
 
     private void SnowWatchTick()
     {

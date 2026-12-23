@@ -45,6 +45,8 @@ static partial class Program
             }
         }
 
+        // Never this PC's own battery: the mini averages its last few readings.
+        BatteryStatus.Reader = () => new BatteryReading(true, 80, true, false, null, null);
         var window = CreateQuietPod();
         var aod = window.AodView;
         int step = 0;
@@ -89,7 +91,7 @@ static partial class Program
                     Check(mini.Text == DateTimeMini.Format(DateTime.Now, System.Globalization.CultureInfo.CurrentCulture), "shows the current date and time");
                     Check(window.Visibility == Visibility.Visible, "pod window shown for the AOD");
                     // expand_content 8 from the left, then 3, the mini, 3, more_horiz, 8 from the right; both 16 × 16
-                    // and centred (each within a pixel of layout rounding).
+                    // and centred (each within a pixel of layout rounding; the far right collects two, 1.33 at 150 %).
                     var more = aod.MoreButton;
                     var expand = aod.ExpandButton;
                     var moreAt = more.TranslatePoint(new Point(0, 0), aod);
@@ -99,7 +101,7 @@ static partial class Program
                         $"shell buttons are 16×16 ({expand.ActualWidth}×{expand.ActualHeight}, {more.ActualWidth}×{more.ActualHeight})");
                     Check(Math.Abs(expandAt.X - 8) < 1 && Math.Abs(miniAt.X - 27) < 1 && Math.Abs(expandAt.Y - 8) < 1,
                         $"expand button sits at the far left, before the mini ({expandAt.X:0.#},{expandAt.Y:0.#}; mini at {miniAt.X:0.#})");
-                    Check(Math.Abs(moreAt.X - (miniAt.X + mini.ActualWidth + 3)) < 1 && Math.Abs(aod.ActualWidth - (moreAt.X + 16) - 8) < 1 && Math.Abs(moreAt.Y - 8) < 1,
+                    Check(Math.Abs(moreAt.X - (miniAt.X + mini.ActualWidth + 3)) < 1 && Math.Abs(aod.ActualWidth - (moreAt.X + 16) - 8) < 1.5 && Math.Abs(moreAt.Y - 8) < 1,
                         $"more button sits at the far right ({moreAt.X:0.#},{moreAt.Y:0.#} in a {aod.ActualWidth:0.#} shell; mini {miniAt.X:0.##}+{mini.ActualWidth:0.##}; expand {expandAt.X:0.##})");
                     Save("datetime");
 

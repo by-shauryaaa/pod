@@ -86,7 +86,7 @@ public static class PodMenus
             Icon = SettingsIcons.Apps
         };
         allModsItem.SetResourceReference(FrameworkElement.StyleProperty, "PodMenuItemStyle");
-        allModsItem.IsEnabled = ModuleRegistry.Modules.OfType<IPodCardModule>().Any(m => m.IsEnabled);
+        allModsItem.IsEnabled = !PodPause.IsPaused && ModuleRegistry.Modules.OfType<IPodCardModule>().Any(m => m.IsEnabled);
         allModsItem.Click += (_, _) => mainWindow.OpenModuleDrawer();
         menu.Items.Add(allModsItem);
 
@@ -326,19 +326,20 @@ public static class PodMenus
         }
 
         // Capture
-        bool scEnabled = SettingsService.Instance.ScreenshotsEnabled;
+        // Paused, only the menu's own items work.
+        bool scEnabled = !PodPause.IsPaused && SettingsService.Instance.ScreenshotsEnabled;
         var captureBtn = CreateQuickButton(
             "Capture",
             ModColors.Screenshots,
             MaterialSymbols.ScreenshotFrame2,
             scEnabled,
-            scEnabled ? "Capture screenshot" : "Turn on Screenshots in Settings",
+            scEnabled ? "Capture screenshot" : PodPause.IsPaused ? "pod is paused" : "Turn on Screenshots in Settings",
             () => MiniRegistry.Get("screenshots.capture")?.OnMiniClicked());
         Grid.SetColumn(captureBtn, 0);
         quickGrid.Children.Add(captureBtn);
 
         // Focus
-        bool pomoEnabled = SettingsService.Instance.PomodoroEnabled;
+        bool pomoEnabled = !PodPause.IsPaused && SettingsService.Instance.PomodoroEnabled;
         var pomoMod = ModuleRegistry.Get(PomodoroModule.ModuleId) as PomodoroModule;
         string focusLabel = pomoMod?.IsSessionActive == true ? "Pause focus" : $"Focus {SettingsService.Instance.Pomodoro.FocusMinutes}";
         var focusBtn = CreateQuickButton(
@@ -346,7 +347,7 @@ public static class PodMenus
             ModColors.Pomodoro,
             MaterialSymbols.Nutrition,
             pomoEnabled,
-            pomoEnabled ? "Pomodoro focus timer" : "Turn on Pomodoro in Settings",
+            pomoEnabled ? "Pomodoro focus timer" : PodPause.IsPaused ? "pod is paused" : "Turn on Pomodoro in Settings",
             () => MiniRegistry.Get("pomodoro.focus")?.OnMiniClicked());
         Grid.SetColumn(focusBtn, 1);
         quickGrid.Children.Add(focusBtn);
@@ -358,7 +359,7 @@ public static class PodMenus
             Colors.White,
             SettingsIcons.Aod,
             aodEnabled,
-            aodEnabled ? "Show always-on display" : "Nothing to show right now",
+            aodEnabled ? "Show always-on display" : PodPause.IsPaused ? "pod is paused" : "Nothing to show right now",
             () => mainWindow.ShowAodFromMenu());
         Grid.SetColumn(aodBtn, 2);
         quickGrid.Children.Add(aodBtn);
@@ -378,7 +379,7 @@ public static class PodMenus
             Icon = SettingsIcons.Apps
         };
         allModsItem.SetResourceReference(FrameworkElement.StyleProperty, "PodMenuItemStyle");
-        allModsItem.IsEnabled = ModuleRegistry.Modules.OfType<IPodCardModule>().Any(m => m.IsEnabled);
+        allModsItem.IsEnabled = !PodPause.IsPaused && ModuleRegistry.Modules.OfType<IPodCardModule>().Any(m => m.IsEnabled);
         allModsItem.Click += (_, _) => mainWindow.OpenModuleDrawer();
         menu.Items.Add(allModsItem);
 
@@ -404,7 +405,8 @@ public static class PodMenus
             Header = "_Edge light",
             Icon = SettingsIcons.EdgeLight,
             IsCheckable = true,
-            IsChecked = mainWindow.IsEdgeLightShowing
+            IsChecked = mainWindow.IsEdgeLightShowing,
+            IsEnabled = !PodPause.IsPaused
         };
         edgeLightItem.SetResourceReference(FrameworkElement.StyleProperty, "PodMenuItemStyle");
         edgeLightItem.Click += (_, _) => mainWindow.ToggleEdgeLight();

@@ -9,7 +9,7 @@ using AgyPet.Modules;
 
 namespace AgyPet.Controls;
 
-// One mod in the drawer. A 40-wide circle that stretches into a pill and then grows down at the same width,
+// One mod in the drawer. A 40-wide circle that stretches into a pill and, when clicked, grows down at the same width,
 // like a mini on the always-on display. It holds the mod's own card, or its home state when nothing is going on.
 // The window ticks it; content keeps its final width throughout, so nothing reflows while the shape changes.
 public sealed class DrawerCircle : Border
@@ -40,6 +40,8 @@ public sealed class DrawerCircle : Border
     private string? _homeKey;
     private double _fullWidth = PodHome.Width, _fromWidth = Size, _fromHeight = Size, _fromOpacity;
     private bool _pressed;
+    private const int DoubleClickGuardMs = 400;
+    private long _openedAt = long.MinValue / 2;
 
     public IPodCardModule Module { get; }
     public bool IsStretched { get; private set; }
@@ -77,6 +79,8 @@ public sealed class DrawerCircle : Border
         _layers.Children.Add(_button);
         Child = _layers;
 
+        // The second half of a double click mustn't press whatever the card just put under the pointer.
+        PreviewMouseLeftButtonDown += (_, e) => e.Handled |= IsOpen && Environment.TickCount64 - _openedAt < DoubleClickGuardMs;
         // A click on the card's own background does what it does on the automatic card; its buttons handle theirs.
         MouseLeftButtonDown += (_, _) => _pressed = IsOpen && ShowsCard;
         MouseLeftButtonUp += (_, _) => { if (_pressed && IsOpen && ShowsCard) Module.OnCardClicked(); _pressed = false; };
@@ -97,9 +101,18 @@ public sealed class DrawerCircle : Border
         if (IsOpen == on) return;
         if (on) Stretch(true);
         IsOpen = on;
+        if (on) _openedAt = Environment.TickCount64;
         _access.SetDrawerOpen(on);
         RefreshContent();
         AimHeight();
+    }
+
+    // Skips to the settled width, for a row that is only just appearing.
+    public void SettleWidth()
+    {
+        Width = TargetWidth;
+        _widthMoving = false;
+        ApplyProgress();
     }
 
     // Lets go of the mod before the drawer drops this circle.

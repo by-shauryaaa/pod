@@ -40,9 +40,10 @@ static partial class Program
         var four = Enumerable.Range(0, 4).Select(_ => (IPodCardModule)new ProbeCardModule()).ToArray();
         SettingsService.Instance.CurrentConfig.AnimationMode = AnimationMode.Off;
         row.ShowModules(four);
-        Check(row.TargetWidth == 175 && row.HangHeight == 46, "Four circles use the shared 175 × 46 shell");
+        Check(row.TargetWidth == 335 && row.RestWidth == 335 && row.HangHeight == 46 && row.Circles.Select(c => c.Width).SequenceEqual(new[] { 200.0, 40, 40, 40 }),
+            "The drawer opens as a pill and three circles in one row");
         var probe = row.Circles[1];
-        probe.Stretch(true); row.Tick();
+        row.Circles[0].Stretch(false); probe.Stretch(true); row.Tick();
         Check(probe.Width == 200 && probe.Height == 40 && row.CurrentWidth == 335 && ((ProbeCardModule)four[1]).DrawerOpens == 0,
             $"Stretching only widens the circle ({probe.Width} × {probe.Height})");
         probe.Open(true); row.Tick();
@@ -56,13 +57,38 @@ static partial class Program
         Check(row.Circles[0] == probe && probe.IsOpen, "An open card survives another mod being switched off");
         // Handing over from one circle to another keeps both ends of the row still, on every frame.
         SettingsService.Instance.CurrentConfig.AnimationMode = AnimationMode.Reduced;
-        row.Clear(); row.ShowModules(four); row.Stretch(null, false);
+        row.Clear(); row.ShowModules(four);
+        Check(row.Circles[0].Width == 200 && !row.Circles.Any(c => c.IsAnimating), "The first pill is simply there; it doesn't stretch while the drawer opens");
         void Run(int ms, Action frame) { var w = System.Diagnostics.Stopwatch.StartNew(); while (w.ElapsedMilliseconds < ms) { row.Tick(); frame(); System.Threading.Thread.Sleep(5); } }
-        row.Circles[0].Stretch(true); Run(300, () => { });
         double wide = row.CurrentWidth, drift = 0; int frames = 0;
         row.Circles[0].Stretch(false); row.Circles[2].Stretch(true);
         Run(300, () => { frames++; drift = Math.Max(drift, Math.Abs(row.CurrentWidth - wide)); });
         Check(wide == 335 && row.Circles[2].Width == 200 && frames > 10 && drift < 1, $"The row keeps its width while one circle hands over to another (moved {drift:0.00} over {frames} frames)");
+        void Pump(int ms)
+        {
+            var frame = new DispatcherFrame();
+            var wait = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+            wait.Tick += (_, _) => { wait.Stop(); frame.Continue = false; };
+            wait.Start();
+            Dispatcher.PushFrame(frame);
+        }
+        // Pointing hands the pill over, never opens anything, and takes a pointer that moves.
+        var at = new Point(100, 20);
+        int stretches = 0, opens = 0;
+        void Enter(DrawerCircle c) => c.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseEnterEvent });
+        row.Clear(); row.CursorPosition = () => at;
+        row.StretchRequested += _ => stretches++; row.OpenRequested += _ => opens++;
+        row.ShowModules(four);
+        Enter(row.Circles[1]); Pump(250);
+        Check(stretches == 0, "A drawer that opens under a still pointer keeps its first pill");
+        at = new Point(101, 20);
+        Enter(row.Circles[1]); Pump(250);
+        Check(stretches == 1, "Pointing at a circle asks for the pill");
+        Pump(600);
+        Check(stretches == 1 && opens == 0, "and resting there opens nothing");
+        ((System.Windows.Controls.Button)typeof(DrawerCircle).GetField("_button", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(row.Circles[1])!)
+            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Check(opens == 1, "Only a click does");
         row.Clear();
         SettingsService.Instance.CurrentConfig.AnimationMode = AnimationMode.FollowWindows;
         var settings = SettingsService.Instance;
@@ -141,10 +167,10 @@ static partial class Program
                     Open(); Next(); break;
                 case 2:
                     Save("launcher-all-modules");
-                    Check(drawer.Circles.Count == 2 && drawer.CurrentWidth == 89, $"Two enabled modules form a 40 + 3 + 40 + 6 strip (actual {drawer.CurrentWidth})");
+                    Check(drawer.Circles.Count == 2 && drawer.CurrentWidth == 249 && drawer.Stretched == drawer.Circles[0], $"Two enabled modules form a pill and a circle: 200 + 3 + 40 + 6 (actual {drawer.CurrentWidth})");
                     Check(calendar.Visibility == Visibility.Collapsed && ag.Width == 40 && ag.Opacity == 0 && !ag.IsHitTestVisible,
                         "Browsing replaces notification visuals without changing their presentation");
-                    Check(Math.Abs(shell.Width - 89) < 1 && Canvas.GetTop(drawer) == 0
+                    Check(Math.Abs(shell.Width - 249) < 1 && Canvas.GetTop(drawer) == 0
                         && Canvas.GetLeft(drawer) == Canvas.GetLeft(shell), "Minis occupy the main shell at the original pod position");
                     Check(!Hit(shell.TranslatePoint(new Point(-5, 20), window)), "Hidden automatic cards do not intercept outside the browsing shell");
                     Check(Hit(shell.TranslatePoint(new Point(20, 20), window)), "Drawer is included in native hit testing");
@@ -169,15 +195,15 @@ static partial class Program
                     Save("launcher-calendar-controls");
                     Call("StretchDrawerModule", new object[] { null! }); Next(); break;
                 case 5:
-                    Check(window.SelectedDrawerModuleId == null && Math.Abs(shell.Width - 89) < 1
-                        && drawer.HangHeight == 46, "Closing the card leaves the row of circles");
+                    Check(window.SelectedDrawerModuleId == null && Math.Abs(shell.Width - 249) < 1
+                        && drawer.HangHeight == 46 && drawer.Stretched == drawer.Circles[0], "Closing the card leaves one pill");
                     watching = false;
                     Check(ends.Count > 10 && ends.Max() - ends.Min() < 0.5, $"The drawer's left end stays put through stretching, opening and closing ({ends.Max() - ends.Min():0.00} over {ends.Count} frames)");
                     window.SelectDrawerModule("calendar");
                     settings.CalendarEnabled = false;
                     Next(); break;
                 case 6:
-                    Check(window.SelectedDrawerModuleId == null && shell.Width == 46, "Settings disable removes a selected module");
+                    Check(window.SelectedDrawerModuleId == null && shell.Width == 206 && drawer.Stretched?.Module.Id == "antigravity", "Settings disable removes a selected module, and the pill passes on");
                     before = ag.Module.Presentation;
                     window.SelectDrawerModule("antigravity"); Next(); break;
                 case 7:

@@ -146,9 +146,9 @@ public partial class MainWindow
 
     private bool FestivePreviewing => FestiveNow() < _festivePreviewUntil;
 
-    // Never with animations off, over a full-screen app, or on the lock screen.
+    // Never with animations off, over a full-screen app, on the lock screen, or while the pod is paused.
     private bool FestiveAllowed =>
-        SettingsService.Instance.CurrentConfig.AnimationMode != AnimationMode.Off && !UserActivity.Instance.IsLocked
+        !_paused && SettingsService.Instance.CurrentConfig.AnimationMode != AnimationMode.Off && !UserActivity.Instance.IsLocked
         && (SuppressFullscreenCheck || !FullscreenState.IsActive());
 
     private MediaTrack? CurrentMusicTrack()
@@ -194,6 +194,15 @@ public partial class MainWindow
             if (cameo != CinemaTheme.None) return cameo;
         }
         return CinemaTheme.Christmas;
+    }
+
+    private void PauseFestive(bool paused)
+    {
+        // What came and went during the pause (Santa's hour, midnight) isn't made up for afterwards.
+        _festiveLastTick = FestiveNow();
+        FestiveTick();
+        if (paused) _festiveWatch.Stop();
+        else if (!_festiveDisposed) _festiveWatch.Start();
     }
 
     private void FestiveTick()
