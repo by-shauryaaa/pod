@@ -87,6 +87,108 @@ internal static unsafe class MicCompare
         return takes;
     }
 
+    // Pod reuses one opened microphone for every dictation. Does each take still hold every moment, in order? A second
+    // recorder that never stops is the reference. Only prints how well they match. "busy" runs during the first take.
+    public static void Repeat(int takes, Action busy)
+    {
+        var posted = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        using var pod = new MicCapture(posted.Enqueue);
+        var sounds = new Dictionary<int, List<float>>();
+        pod.Heard += (id, s) => { if (!sounds.TryGetValue(id, out var list)) sounds[id] = list = []; list.AddRange(s); };
+        pod.Failed += (id, p) => Console.WriteLine($"take {id}: {p}");
+        var reference = new Recorder("reference", 0, 1);
+        Thread.Sleep(500);
+        reference.Start();
+        Thread.Sleep(300);
+        for (int i = 0; i < takes; i++)
+        {
+            int id = pod.Start();
+            var work = i == 0 ? Task.Run(busy) : Task.CompletedTask;
+            Thread.Sleep(2500);
+            bool done = false;
+            pod.Stop(id, () => done = true);
+            for (var w = Stopwatch.StartNew(); !done && w.ElapsedMilliseconds < 1000; Thread.Sleep(2)) while (posted.TryDequeue(out var a)) a();
+            work.Wait();
+            Thread.Sleep(300);
+        }
+        float[] whole = reference.Finish().Sound;
+        foreach (var (id, list) in sounds)
+        {
+            float[] take = list.ToArray();
+            const int block = 1600;
+            // Find the take's middle in the reference, then expect every other block at the same distance.
+            int middle = take.Length / 2, home = Enumerable.Range(0, whole.Length - block).AsParallel().MaxBy(o => Match(take, middle, whole, o, block)) - middle;
+            var scores = new List<double>();
+            for (int b = 0; b + block <= take.Length; b += block)
+                scores.Add(Enumerable.Range(-3, 7).Max(d => b + home + d < 0 || b + home + d + block > whole.Length ? 0 : Match(take, b, whole, b + home + d, block)));
+            Console.WriteLine($"take {id}: {take.Length / 16000.0:F2} s of 2.50, {scores.Count(s => s < .9)} of {scores.Count} parts don't match (each part, as %: {string.Join(" ", scores.Select(s => (s * 100).ToString("F0")))})");
+        }
+    }
+
+    private static double Match(float[] a, int i, float[] b, int j, int count)
+    {
+        double ab = 0, aa = 1e-12, bb = 1e-12;
+        for (int k = 0; k < count; k++) { double x = a[i + k], y = b[j + k]; ab += x * y; aa += x * x; bb += y * y; }
+        return ab / Math.Sqrt(aa * bb);
+    }
+
+    // Pod alone, dictating again soon after stopping.
+    public static void Again()
+    {
+        var posted = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        using var pod = new MicCapture(posted.Enqueue);
+        var heard = new Dictionary<int, int>();
+        pod.Heard += (id, s) => heard[id] = heard.GetValueOrDefault(id) + s.Length;
+        pod.Failed += (id, p) => Console.WriteLine($"take {id}: {p}");
+        Thread.Sleep(500);
+        foreach (int gap in new[] { 1000, 300, 100, 30, 0, 0 })
+        {
+            Thread.Sleep(gap);
+            int id = pod.Start();
+            Thread.Sleep(1500);
+            bool done = false;
+            pod.Stop(id, () => done = true);
+            while (!done) { while (posted.TryDequeue(out var a)) a(); Thread.Sleep(1); }
+            Console.WriteLine($"started {gap} ms after the last one: {heard.GetValueOrDefault(id) / 16000.0:F2} of 1.50 s");
+        }
+    }
+
+    // Does a microphone that is open but not started get in the way of other apps, which mostly use the normal setup?
+    public static void Others()
+    {
+        Normal("nothing else open");
+        foreach (var s in Setups)
+        {
+            var idle = new Recorder(s.Name, s.Category, s.Options);
+            Thread.Sleep(500);
+            Normal($"\"{s.Name}\" open, not started");
+            idle.Finish();
+            Thread.Sleep(500);
+        }
+        Normal("all closed again");
+        // Straight after a dictation. Pod only stops its microphone; it doesn't close it.
+        foreach (var s in Setups[..3])
+            foreach (bool close in new[] { false, true })
+            {
+                var before = new Recorder(s.Name, s.Category, s.Options);
+                before.Start();
+                Thread.Sleep(1000);
+                if (close) before.Finish(); else before.Pause();
+                Normal($"the moment \"{s.Name}\" {(close ? "closes" : "stops")}");
+                if (!close) before.Finish();
+                Thread.Sleep(500);
+            }
+
+        static void Normal(string when)
+        {
+            var recorder = new Recorder("normal", 0, 0);
+            recorder.Start();
+            Thread.Sleep(2500);
+            Console.WriteLine($"{when}: normal setup recorded {recorder.Finish().Sound.Length / 16000.0:F2} of 2.50 s");
+            Thread.Sleep(500);
+        }
+    }
+
     private sealed class Recorder
     {
         private readonly string _name;
@@ -132,11 +234,11 @@ internal static unsafe class MicCompare
             _thread.Start();
         }
 
+        public void Pause() { _stop = true; _thread?.Join(); _client?.Stop(); }
+
         public Take Finish()
         {
-            _stop = true;
-            _thread?.Join();
-            _client?.Stop();
+            Pause();
             if (_capture != null) Marshal.FinalReleaseComObject(_capture);
             if (_client != null) Marshal.FinalReleaseComObject(_client);
             _lags.Sort();

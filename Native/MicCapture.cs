@@ -50,7 +50,7 @@ public sealed unsafe class MicCapture : IDictationMic, IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private struct ClientProperties { public uint Size; public int Offload, Category, Options; }
 
-    private const int AccessDenied = unchecked((int)0x80070005), Capture = 1, ConsoleRole = 0, AllContexts = 23, RawSound = 1;
+    private const int AccessDenied = unchecked((int)0x80070005), Capture = 1, ConsoleRole = 0, AllContexts = 23, SpeechSound = 9;
     private const uint EventDriven = 0x00040000, GoodConversion = 0x08000000, AutoConvert = 0x80000000, Silent = 2;
     private const int BatchSamples = 800; // 50 ms
 
@@ -154,12 +154,13 @@ public sealed unsafe class MicCapture : IDictationMic, IDisposable
     private int TryOpen()
     {
         Close();
-        // Raw skips Windows' own clean-up, which holds sound back by about 0.3 s. Not every microphone offers it.
-        int hr = Open(raw: true);
-        return hr >= 0 || hr == AccessDenied ? hr : Open(raw: false);
+        // Windows' speech setup lowers the noise yet starts at once. Its normal setup loses the first 0.3 s, and raw sound is so
+        // noisy that a soft voice comes out as the wrong words. See scripts/Test-Microphone.ps1.
+        int hr = Open(forSpeech: true);
+        return hr >= 0 || hr == AccessDenied ? hr : Open(forSpeech: false);
     }
 
-    private int Open(bool raw)
+    private int Open(bool forSpeech)
     {
         _deviceId = DefaultDevice(out var device);
         if (device == null) return -1;
@@ -167,7 +168,7 @@ public sealed unsafe class MicCapture : IDictationMic, IDisposable
         Marshal.ReleaseComObject(device);
         if (hr < 0) return hr;
         _client = (IAudioClient2)client;
-        if (raw) hr = _client.SetClientProperties(new ClientProperties { Size = (uint)sizeof(ClientProperties), Options = RawSound });
+        if (forSpeech) hr = _client.SetClientProperties(new ClientProperties { Size = (uint)sizeof(ClientProperties), Category = SpeechSound });
         var format = new WaveFormat { Tag = 3, Channels = 1, Rate = SpeechGate.SampleRate, BytesPerSecond = SpeechGate.SampleRate * 4, BlockAlign = 4, Bits = 32 };
         if (hr >= 0) hr = _client.Initialize(0, EventDriven | AutoConvert | GoodConversion, 5_000_000, 0, format, 0);
         if (hr >= 0) hr = _client.SetEventHandle(_soundReady.SafeWaitHandle.DangerousGetHandle());

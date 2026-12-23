@@ -21,6 +21,9 @@ public sealed class SpeechGate
 
     public float Level => _levels.Count > 0 ? _levels[^1] : 0;
 
+    // How many times louder the voice is than the background. Under about 4, words start to go wrong.
+    public float Clarity { get { if (_levels.Count == 0) return 0; var (quiet, loud) = Range(); return loud / Math.Max(quiet, DigitalSilence); } }
+
     public void Add(ReadOnlySpan<float> samples)
     {
         foreach (float s in samples)

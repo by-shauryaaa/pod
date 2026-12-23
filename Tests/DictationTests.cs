@@ -128,6 +128,7 @@ static class DictationTests
         Check(!Of().MayHaveSpeech() && !Of(new float[16000]).MayHaveSpeech() && !Of(Quiet(3)).MayHaveSpeech(), "nothing, silence and hiss aren't speech");
         Check(Of(Sound(1, .3)).MayHaveSpeech() && Of(Sound(.3, .3)).MayHaveSpeech(), "speech is, however short");
         Check(Of(Quiet(1), Sound(1, .02), Quiet(1)).MayHaveSpeech(), "so is speech into a very quiet microphone");
+        Check(Of(Quiet(1), Sound(2, .3)).Clarity > 20 && Of(Quiet(1), Sound(2, .005)).Clarity is > 1 and < 5 && Of().Clarity == 0, "a clear voice and a faint one are told apart");
 
         Check(Of(Sound(10, .3), Quiet(2), Sound(2, .3)).FindSplit() == 0, "nothing under 15 s is cut");
         Check(Of(Sound(20, .3)).FindSplit() == 0, "no cut without a pause");

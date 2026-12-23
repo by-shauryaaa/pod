@@ -27,7 +27,7 @@ public interface ISpeechEngine
     Task<string> TranscribeAsync(float[] pcm, CancellationToken ct);
 }
 
-public sealed record DictationResult(string Text, TimeSpan Spoken, TimeSpan Waited, bool StoppedItself);
+public sealed record DictationResult(string Text, TimeSpan Spoken, TimeSpan Waited, bool StoppedItself, float Clarity);
 
 // One dictation from key press to text: which state it is in and how long each lasts. No Windows calls, so tests drive it with a fake clock.
 public sealed class DictationSession
@@ -50,6 +50,7 @@ public sealed class DictationSession
     private TimeSpan _began, _phaseSince, _finished, _lastSpeech;
     private TimeSpan? _stopMicAt;
     private long _samplesHeard;
+    private float _clarity;
     private float[]? _failedSound; // kept only while "Something went wrong" is offered
 
     public DictationSession(IDictationMic mic, ISpeechEngine engine, Func<TimeSpan> clock)
@@ -210,6 +211,7 @@ public sealed class DictationSession
     private void SendTheRest()
     {
         bool speech = _gate.MayHaveSpeech();
+        _clarity = _gate.Clarity;
         if (!speech && !_heardSpeech)
         {
             // Held for a moment without a word: close quietly. Otherwise say that nothing was heard.
@@ -232,7 +234,7 @@ public sealed class DictationSession
             var spoken = TimeSpan.FromSeconds(_samplesHeard / (double)SpeechGate.SampleRate);
             Clear();
             if (text.Length == 0) { Enter(DictationPhase.NoSound); return; }
-            Finished?.Invoke(new DictationResult(text, spoken, _clock() - _finished, _stoppedItself));
+            Finished?.Invoke(new DictationResult(text, spoken, _clock() - _finished, _stoppedItself, _clarity));
             Enter(DictationPhase.Done);
         }
         catch (Exception) when (ct.IsCancellationRequested) { }
