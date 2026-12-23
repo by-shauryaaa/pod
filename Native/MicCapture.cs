@@ -12,8 +12,6 @@ namespace AgyPet.Native;
 // Start, and a start then takes a few milliseconds instead of a tenth of a second. Sound only ever lives in memory.
 public sealed unsafe class MicCapture : IDictationMic, IDisposable
 {
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] private class DeviceEnumerator { }
-
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator { void _EnumAudioEndpoints(); [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device); }
 
@@ -64,7 +62,7 @@ public sealed unsafe class MicCapture : IDictationMic, IDisposable
     private IAudioClient2? _client;
     private IAudioCaptureClient? _capture;
     private string? _deviceId;
-    private int _lastId, _recording;
+    private int _lastId, _recording, _starting;
     private volatile bool _closing;
 
     // post runs an action on the thread that wants the events.
@@ -103,8 +101,18 @@ public sealed unsafe class MicCapture : IDictationMic, IDisposable
         while (!_closing)
         {
             WaitHandle.WaitAny(handles);
-            while (_commands.TryDequeue(out var command)) command();
-            if (_recording != 0) Read();
+            // A driver can fail in any way it likes; that must end a recording, never pod.
+            try
+            {
+                while (_commands.TryDequeue(out var command)) command();
+                if (_recording != 0) Read();
+            }
+            catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException)
+            {
+                int id = _starting != 0 ? _starting : _recording;
+                _recording = _starting = 0;
+                if (id != 0) Fail(id, ex.HResult);
+            }
         }
         StopNow();
         Close();
@@ -113,6 +121,7 @@ public sealed unsafe class MicCapture : IDictationMic, IDisposable
     private void StartNow(int id)
     {
         if (_recording != 0) StopNow();
+        _starting = id;
         _batch.Clear();
         _soundReady.Reset();
         // Headphones may have been plugged in since it was opened.
@@ -122,6 +131,7 @@ public sealed unsafe class MicCapture : IDictationMic, IDisposable
             hr = TryOpen();
             if (hr >= 0) hr = _client!.Start();
         }
+        _starting = 0;
         if (hr >= 0) { _recording = id; return; }
         Fail(id, hr);
     }
@@ -136,7 +146,7 @@ public sealed unsafe class MicCapture : IDictationMic, IDisposable
     private static string? DefaultDevice(out IMMDevice? device)
     {
         device = null;
-        var enumerator = (IMMDeviceEnumerator)new DeviceEnumerator();
+        var enumerator = (IMMDeviceEnumerator)AudioDevices.CreateEnumerator();
         try { return enumerator.GetDefaultAudioEndpoint(Capture, ConsoleRole, out device) >= 0 && device.GetId(out string id) >= 0 ? id : null; }
         finally { Marshal.ReleaseComObject(enumerator); }
     }

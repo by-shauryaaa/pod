@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Stage 0 of the Dictation mod: measures the engine outside pod. Pass -p:EngineDll=<path to pod-speech.dll>. -->
+  <!-- Stage 0 of the Dictation mod: measures the engine outside pod. Uses the engine fetched by scripts/Get-DictationEngine.ps1 unless given -p:EngineDll=<path>. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
@@ -10,12 +10,18 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
-  <!-- The same binding pod uses. -->
+  <PropertyGroup Condition="'$(EngineDll)' == ''">
+    <EngineDll>$(MSBuildThisFileDirectory)..\bin\$(NETCoreSdkPortableRuntimeIdentifier)\pod-speech.dll</EngineDll>
+  </PropertyGroup>
+
+  <!-- The same binding and recorder pod uses. -->
   <ItemGroup>
     <Compile Include="..\..\Modules\Dictation\Engine\SpeechNative.cs" Link="SpeechNative.cs" />
+    <Compile Include="..\..\Native\MicCapture.cs;..\..\Native\AudioDevices.cs" />
+    <Compile Include="..\..\Modules\Dictation\SpeechGate.cs;..\..\Modules\Dictation\DictationSession.cs;..\..\Modules\Dictation\DictationTrigger.cs" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(EngineDll)' != ''">
-    <None Include="$(EngineDll)" Link="pod-speech.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  <ItemGroup Condition="Exists('$(EngineDll)')">
+    <None Include="$(EngineDll)" Link="pod-speech.dll" CopyToOutputDirectory="Always" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

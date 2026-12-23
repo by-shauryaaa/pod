@@ -7,13 +7,17 @@ using DictationProbe;
 
 // DictationProbe version
 // DictationProbe mic
+// DictationProbe mic-setups
+// DictationProbe read <model.gguf> <folder for the recordings>
 // DictationProbe run <model.gguf> [--threads n] [--repeat n] [--words "NuGet;WPF"] <16 kHz mono wav>...
 try
 {
     if (args is ["version"]) { SpeechNative.CheckLayout(); Console.WriteLine($"Engine {SpeechNative.Text(SpeechNative.transcribe_version())} on {RuntimeInformation.ProcessArchitecture}, layouts match"); return 0; }
     if (args is ["mic"]) { MicTiming.Run(4); return 0; }
+    if (args is ["mic-setups"]) { MicCompare.Measure(); return 0; }
+    if (args is ["read", _, _]) { Probe.Read(args[1], args[2]); return 0; }
     if (args is ["run", _, _, ..]) { Probe.Run(args[1], args[2..]); return 0; }
-    Console.Error.WriteLine("Use: version | mic | run <model> [--threads n] [--repeat n] [--words \"a;b\"] <wav>...");
+    Console.Error.WriteLine("Use: version | mic | mic-setups | read <model> <folder> | run <model> [--threads n] [--repeat n] [--words \"a;b\"] <wav>...");
     return 2;
 }
 catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
@@ -22,6 +26,20 @@ internal static unsafe class Probe
 {
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void Log(int level, byte* message, nint _) { if (level is 2 or 3) Console.Error.Write(Marshal.PtrToStringUTF8((nint)message)); }
+
+    public static void Read(string modelPath, string folder)
+    {
+        SpeechNative.CheckLayout();
+        SpeechNative.transcribe_log_set(&Log, 0);
+        SpeechNative.ModelLoadParams load;
+        SpeechNative.transcribe_model_load_params_init(&load);
+        load.Backend = SpeechNative.BackendCpu;
+        SpeechNative.Require(SpeechNative.transcribe_model_load_file(modelPath, &load, out nint model), "Load");
+        SpeechNative.SessionParams sessionParams;
+        SpeechNative.transcribe_session_params_init(&sessionParams);
+        SpeechNative.Require(SpeechNative.transcribe_session_init(model, &sessionParams, out nint session), "Session");
+        MicCompare.Read(pcm => Transcribe(session, pcm, []), folder);
+    }
 
     public static void Run(string modelPath, string[] rest)
     {

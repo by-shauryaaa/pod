@@ -6,8 +6,6 @@ namespace DictationProbe;
 // How long the default microphone takes from "open" to the first sound. The sound itself is never read.
 internal static unsafe class MicTiming
 {
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] private class DeviceEnumerator { }
-
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator { void _EnumAudioEndpoints(); [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device); }
 
@@ -15,7 +13,7 @@ internal static unsafe class MicTiming
     private interface IMMDevice { [PreserveSig] int Activate(in Guid iid, int context, nint parameters, [MarshalAs(UnmanagedType.IUnknown)] out object client); }
 
     [ComImport, Guid("726778CD-F60A-4EDA-82DE-E47610CD78AA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAudioClient2
+    internal interface IAudioClient2
     {
         [PreserveSig] int Initialize(int shareMode, uint flags, long buffer, long period, nint format, nint session);
         void _GetBufferSize(); void _GetStreamLatency(); void _GetCurrentPadding(); void _IsFormatSupported(); [PreserveSig] int GetMixFormat(out nint format); void _GetDevicePeriod();
@@ -28,7 +26,7 @@ internal static unsafe class MicTiming
     }
 
     [ComImport, Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAudioCaptureClient { [PreserveSig] int GetBuffer(out nint data, out uint frames, out uint flags, out ulong devicePosition, out ulong time);
+    internal interface IAudioCaptureClient { [PreserveSig] int GetBuffer(out nint data, out uint frames, out uint flags, out ulong devicePosition, out ulong time);
         [PreserveSig] int ReleaseBuffer(uint frames);
         [PreserveSig] int GetNextPacketSize(out uint frames); }
 
@@ -36,7 +34,23 @@ internal static unsafe class MicTiming
     private struct WaveFormat { public ushort Tag, Channels; public uint Rate, BytesPerSecond; public ushort BlockAlign, Bits, Extra; }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct ClientProperties { public uint Size; public int Offload, Category, Options; }
+    internal struct ClientProperties { public uint Size; public int Offload, Category, Options; }
+
+    // Opened as 16 kHz mono with half a second of room, not started.
+    public static (IAudioClient2, IAudioCaptureClient) Open(int category, int options)
+    {
+        var enumerator = (IMMDeviceEnumerator)AgyPet.Native.AudioDevices.CreateEnumerator();
+        Check(enumerator.GetDefaultAudioEndpoint(1, 0, out var device), "find microphone");
+        Check(device.Activate(typeof(IAudioClient2).GUID, 23, 0, out object o), "activate");
+        var client = (IAudioClient2)o;
+        Check(client.SetClientProperties(new ClientProperties { Size = (uint)sizeof(ClientProperties), Category = category, Options = options }), "setup");
+        var format = new WaveFormat { Tag = 3, Channels = 1, Rate = 16000, BytesPerSecond = 64000, BlockAlign = 4, Bits = 32 };
+        Check(client.Initialize(0, 0x88000000, 5_000_000, 0, (nint)(&format), 0), "open at 16 kHz mono");
+        Check(client.GetService(typeof(IAudioCaptureClient).GUID, out object c), "capture");
+        return (client, (IAudioCaptureClient)c);
+    }
+
+    private static void Check(int hr, string what) { if (hr < 0) throw new InvalidOperationException($"Microphone, {what}: 0x{hr:X8}"); }
 
     // "missed" is what matters: how long after the key press the first recorded moment is, however late it arrives.
     public static void Run(int times)
@@ -59,7 +73,7 @@ internal static unsafe class MicTiming
     private static (double Missed, double Arrived) Once(bool prepared, bool raw, bool native)
     {
         long pressed = Stopwatch.GetTimestamp();
-        var enumerator = (IMMDeviceEnumerator)new DeviceEnumerator();
+        var enumerator = (IMMDeviceEnumerator)AgyPet.Native.AudioDevices.CreateEnumerator();
         Check(enumerator.GetDefaultAudioEndpoint(1, 0, out var device), "find microphone");
         Check(device.Activate(typeof(IAudioClient2).GUID, 23, 0, out object o), "activate");
         var client = (IAudioClient2)o;
@@ -84,6 +98,5 @@ internal static unsafe class MicTiming
         client.Stop();
         Marshal.FinalReleaseComObject(capture); Marshal.FinalReleaseComObject(client);
         return (missed, arrived);
-        static void Check(int hr, string what) { if (hr < 0) throw new InvalidOperationException($"Microphone, {what}: 0x{hr:X8}"); }
     }
 }

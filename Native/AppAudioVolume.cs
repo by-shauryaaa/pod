@@ -26,7 +26,7 @@ public static class AppAudioVolume
         IMMDeviceCollection? devices = null;
         try
         {
-            enumeratorObject = new MMDeviceEnumerator();
+            enumeratorObject = AudioDevices.CreateEnumerator();
             var enumerator = (IMMDeviceEnumerator)enumeratorObject;
             var fallback = AppAudio.None;
             if (enumerator.GetDefaultAudioEndpoint(0 /* eRender */, 1 /* eMultimedia */, out var defaultDevice) == 0 && defaultDevice != null)
@@ -72,7 +72,7 @@ public static class AppAudioVolume
         object? endpointObject = null;
         try
         {
-            enumeratorObject = new MMDeviceEnumerator();
+            enumeratorObject = AudioDevices.CreateEnumerator();
             var enumerator = (IMMDeviceEnumerator)enumeratorObject;
             if (enumerator.GetDevice(deviceId, out device) != 0 || device == null) return false;
             var iid = typeof(IAudioEndpointVolume).GUID;
@@ -184,7 +184,6 @@ public static class AppAudioVolume
         public IntPtr Pointer2;
     }
 
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] private class MMDeviceEnumerator { }
 
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator
