@@ -3,17 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>agPod Privacy Policy</title>
-  <meta name="description" content="How agPod handles your data, including read-only Google Calendar data.">
+  <title>pod Privacy Policy</title>
+  <meta name="description" content="How pod handles your data on Windows, including optional Last.fm, update checks, and read-only Google Calendar access.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 720 720'%3E%3Crect width='720' height='720' rx='200' fill='%23000'/%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M457.281 86C494.95 86 529.758 106.101 548.592 138.731L645.874 307.269C664.709 339.899 664.709 380.101 645.874 412.731L548.592 581.269C529.758 613.899 494.95 634 457.281 634H262.719C225.05 634 190.242 613.899 171.408 581.269L74.1258 412.731C55.2914 380.101 55.2914 339.899 74.1258 307.269L171.408 138.731C190.242 106.101 225.05 86 262.719 86H457.281ZM228.204 228.172C155.415 228.172 96.4076 287.193 96.4076 360C96.4076 432.807 155.415 491.828 228.204 491.828H491.796C564.585 491.828 623.592 432.807 623.592 360C623.592 287.193 564.585 228.172 491.796 228.172H228.204Z' fill='%23fff'/%3E%3Ccircle cx='228' cy='360' r='105' fill='%23fff'/%3E%3C/svg%3E">
   <style>
     :root {
-      --bg: #f6f6f6; --surface: #ffffff; --text: #1f1f1f; --muted: #5f5f5f;
-      --border: #e3e3e3; --accent: #0067c0;
+      --bg: #f6f6f6; --surface: #ffffff; --text: #181818; --muted: #5a5a5a;
+      --border: #e2e2e2; --accent: #0067c0;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #161616; --surface: #202020; --text: #f2f2f2; --muted: #a6a6a6;
-        --border: #333333; --accent: #4cc2ff;
+        --bg: #111111; --surface: #1b1b1b; --text: #f3f3f3; --muted: #a3a3a3;
+        --border: #2c2c2c; --accent: #5c9dff;
       }
     }
     * { box-sizing: border-box; }
@@ -21,7 +22,7 @@
       margin: 0; background: var(--bg); color: var(--text);
       font: 16px/1.65 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
     }
-    main { max-width: 720px; margin: 0 auto; padding: 48px 16px 72px; }
+    main { max-width: 720px; margin: 0 auto; padding: 48px 20px 72px; }
     nav a { font-size: 14px; }
     h1 { font-size: 34px; line-height: 1.2; margin: 16px 0 4px; letter-spacing: -0.02em; }
     .date { color: var(--muted); margin: 0 0 32px; }
@@ -31,7 +32,7 @@
     a { color: var(--accent); }
     .summary {
       background: var(--surface); border: 1px solid var(--border);
-      border-radius: 12px; padding: 16px 24px;
+      border-radius: 14px; padding: 16px 24px;
     }
     code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 0.9em; overflow-wrap: anywhere; }
     footer {
@@ -42,63 +43,74 @@
 </head>
 <body>
 <main>
-  <nav><a href="./">← agPod</a></nav>
+  <nav><a href="./">← pod</a></nav>
   <h1>Privacy policy</h1>
-  <p class="date">Effective 13 October 2026</p>
+  <p class="date">Effective 23 December 2026</p>
 
   <div class="summary">
-    <p><strong>In short:</strong> agPod runs entirely on your Windows computer. It has no server, no account system, no analytics and no tracking. If you turn on the Calendar module, agPod reads your Google Calendar data <em>read-only</em>, directly from Google to your computer, only to show it in the pod. It never sells, shares or transfers that data to anyone.</p>
+    <p><strong>In short:</strong> pod runs entirely on your Windows computer. It has no pod server, no account system, no analytics, and no tracking. Optional integrations (such as Last.fm scrobbling or read-only Google Calendar) connect directly from your computer to the service you configure, and never send data to the developer.</p>
   </div>
 
   <h2>Who this policy covers</h2>
-  <p>This policy describes the agPod desktop app for Windows. agPod connects to Google using an OAuth client that <strong>you</strong> create in <strong>your own</strong> Google Cloud project. The developer of agPod operates no servers and never receives your data.</p>
+  <p>This policy describes the pod desktop app for Windows. The developer of pod operates no servers and never receives your personal data.</p>
 
-  <h2>Google Calendar data (Calendar module)</h2>
-  <p>The Calendar module is optional and off by default. When you connect a Google account, agPod asks Google for read-only access using these permissions:</p>
+  <h2>Core Windows mods</h2>
+  <ul>
+    <li><strong>Music, Downloads, Screenshots, and Pomodoro</strong> run locally on your computer using Windows media session APIs, your Downloads and Screenshots folders, Windows on-device OCR, and local timer state. Nothing leaves your PC and pod never opens or uploads downloaded files.</li>
+    <li><strong>Wi-Fi sign-in (captive portal)</strong> checks network connectivity locally and only opens sanitized <code>http</code> or <code>https</code> portal sign-in URLs in your default browser when you click.</li>
+    <li><strong>Update check</strong> (when enabled) reads a static <code>version.json</code> manifest over HTTPS from this website and never downloads or installs updates automatically.</li>
+  </ul>
+
+  <h2>Last.fm Scrobbler (optional)</h2>
+  <p>The Scrobbler mod is off by default. If you enable it with your own Last.fm API key, secret, and account session, pod stores those credentials in Windows Credential Manager and sends only now-playing and scrobble track metadata directly to Last.fm over HTTPS.</p>
+
+  <h2>Antigravity mod (optional)</h2>
+  <p>If you enable the Antigravity mod, pod communicates only with Google Antigravity processes running locally on your computer (<code>127.0.0.1</code>) and local lifecycle hooks. Task status and approval logs stay on your computer and can be cleared at any time in Settings.</p>
+
+  <h2>Google Calendar data (optional, preview / upcoming)</h2>
+  <p>The Calendar mod is not part of v1 and is off by default. When unlocked and enabled, pod connects to Google using an OAuth client that <strong>you</strong> create in <strong>your own</strong> Google Cloud project, and asks Google for read-only access using these permissions:</p>
   <ul>
     <li><code>calendar.calendarlist.readonly</code>: to list your calendars with their names and colours, so you can choose which ones appear.</li>
     <li><code>calendar.events.readonly</code>: to read events from the calendars you enabled.</li>
   </ul>
-  <p>If those permissions are unavailable, agPod may instead request <code>calendar.readonly</code>, which is also read-only.</p>
-  <p><strong>What agPod reads:</strong> calendar names and colours, and for upcoming events their title, start and end times, time zone, location, description, attendee display names, meeting link, response status and the link to the event's page in Google Calendar.</p>
-  <p><strong>How agPod uses it:</strong> only to show your current and upcoming events in the pod, remind you before they start, and open a meeting or event page in your browser when you click. agPod never creates, edits or deletes events and never responds to invitations.</p>
-  <p><strong>What agPod does not do:</strong> it does not store attendee email addresses, does not send calendar data to the developer or any third party, does not use it for advertising, and does not use it to train any AI or machine-learning model.</p>
+  <p>If those permissions are unavailable, pod may instead request <code>calendar.readonly</code>, which is also read-only.</p>
+  <p><strong>What pod reads:</strong> calendar names and colours, and for upcoming events their title, start and end times, time zone, location, description, attendee display names, meeting link, response status, and the link to the event's page in Google Calendar.</p>
+  <p><strong>How pod uses it:</strong> only to show your current and upcoming events in the pod, remind you before they start, and open a meeting or event page in your browser when you click. pod never creates, edits, or deletes events and never responds to invitations.</p>
+  <p><strong>What pod does not do:</strong> it does not store attendee email addresses, does not send calendar data to the developer or any third party, does not use it for advertising, and does not use it to train any AI or machine-learning model.</p>
 
   <h2>Where your data is stored</h2>
   <ul>
-    <li><strong>Sign-in tokens</strong> and your OAuth client ID and secret are stored in Windows Credential Manager, protected by Windows for your user account.</li>
-    <li><strong>Upcoming events</strong> (about the next 48 hours) are cached in an encrypted file in your Windows profile, protected with Windows data protection (DPAPI), so the pod works when you're offline. Past events are deleted from the cache automatically.</li>
-    <li><strong>Settings</strong> such as which calendars are enabled and the connected account's address are stored in agPod's settings file on your computer.</li>
-    <li>agPod does not write calendar data, links or tokens to its log files.</li>
+    <li><strong>Sign-in tokens and API secrets</strong> (Google OAuth and Last.fm) are stored in Windows Credential Manager, protected by Windows for your user account.</li>
+    <li><strong>Upcoming Calendar events</strong> (about the next 48 hours, when enabled) are cached in an encrypted file in your Windows profile, protected with Windows data protection (DPAPI), so the pod works offline. Past events are deleted automatically.</li>
+    <li><strong>Settings, Pomodoro state, and local crash/decision logs</strong> are stored in pod's settings and app-data folders on your computer.</li>
+    <li>pod does not write calendar data, meeting links, or credentials to its log files.</li>
   </ul>
 
   <h2>Who data is shared with</h2>
-  <p>No one. Calendar data travels only between your computer and Google's servers over an encrypted connection. Notifications are shown by Windows on your own computer.</p>
-
-  <h2>Antigravity module</h2>
-  <p>The Antigravity module shows the status of the Google Antigravity coding agent. It communicates only with Antigravity processes running on your own computer. Task status and approval information stays on your computer; some of it may be written to local log files in your Windows profile.</p>
+  <p>No one. Any optional integration talks directly between your computer and the service you enabled over an encrypted connection. Notifications are shown locally by Windows.</p>
 
   <h2>Removing your data</h2>
   <ul>
-    <li><strong>Disconnect</strong> an account in agPod's Calendar settings to revoke its access and delete its tokens and cached events.</li>
-    <li><strong>Uninstalling</strong> agPod deletes its stored Google credentials and its calendar cache.</li>
-    <li>You can also revoke agPod's access at any time from your Google Account at <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>.</li>
+    <li><strong>Disconnect</strong> a Google or Last.fm account in pod's Settings to revoke or delete its stored tokens and cached events.</li>
+    <li><strong>Clear cache and logs</strong> or <strong>Erase everything</strong> in <strong>Settings → Privacy &amp; data</strong> to inspect and wipe stored settings, credentials, caches, and logs.</li>
+    <li><strong>Uninstalling</strong> pod removes stored credentials, settings, caches, startup entries, and hooks.</li>
+    <li>You can also revoke Google access at any time from your Google Account at <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>.</li>
   </ul>
 
   <h2>Google API Services User Data Policy</h2>
-  <p>agPod's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+  <p>pod's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 
   <h2>Children</h2>
-  <p>agPod is not directed at children under 13 and does not knowingly collect their information.</p>
+  <p>pod is not directed at children under 13 and does not knowingly collect their information.</p>
 
   <h2>Changes</h2>
   <p>If this policy changes, the updated version will be published on this page with a new effective date.</p>
 
   <h2>Contact</h2>
-  <p>Questions about this policy: <a href="https://github.com/by-shauryaaa">github.com/by-shauryaaa</a>.</p>
+  <p>Questions about this policy: <a href="https://github.com/by-shauryaaa/pod/issues">github.com/by-shauryaaa/pod/issues</a>.</p>
 
   <footer>
-    agPod is an independent project and is not affiliated with or endorsed by Google.
+    pod is an independent open-source project and is not affiliated with or endorsed by Google or Last.fm.
   </footer>
 </main>
 </body>

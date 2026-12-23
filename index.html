@@ -3,17 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>agPod</title>
-  <meta name="description" content="agPod is a small always-on-top desktop pod for Windows that shows your coding agent's status and your upcoming Google Calendar events.">
+  <title>pod — Always-on desktop pod for Windows</title>
+  <meta name="description" content="pod is a small, animated pill at the top of your Windows screen that shows what's happening on your PC the moment it matters, then gets out of the way.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 720 720'%3E%3Crect width='720' height='720' rx='200' fill='%23000'/%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M457.281 86C494.95 86 529.758 106.101 548.592 138.731L645.874 307.269C664.709 339.899 664.709 380.101 645.874 412.731L548.592 581.269C529.758 613.899 494.95 634 457.281 634H262.719C225.05 634 190.242 613.899 171.408 581.269L74.1258 412.731C55.2914 380.101 55.2914 339.899 74.1258 307.269L171.408 138.731C190.242 106.101 225.05 86 262.719 86H457.281ZM228.204 228.172C155.415 228.172 96.4076 287.193 96.4076 360C96.4076 432.807 155.415 491.828 228.204 491.828H491.796C564.585 491.828 623.592 432.807 623.592 360C623.592 287.193 564.585 228.172 491.796 228.172H228.204Z' fill='%23fff'/%3E%3Ccircle cx='228' cy='360' r='105' fill='%23fff'/%3E%3C/svg%3E">
   <style>
     :root {
-      --bg: #f6f6f6; --surface: #ffffff; --text: #1f1f1f; --muted: #5f5f5f;
-      --border: #e3e3e3; --accent: #0067c0; --pod: #000000; --card: #ededed;
+      --bg: #f6f6f6; --surface: #ffffff; --text: #181818; --muted: #5a5a5a;
+      --border: #e2e2e2; --accent: #0067c0; --btn-bg: #111111; --btn-fg: #ffffff;
+      --pod: #000000; --pill-light: #ededed;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #161616; --surface: #202020; --text: #f2f2f2; --muted: #a6a6a6;
-        --border: #333333; --accent: #4cc2ff; --pod: #000000; --card: #ededed;
+        --bg: #111111; --surface: #1b1b1b; --text: #f3f3f3; --muted: #a3a3a3;
+        --border: #2c2c2c; --accent: #5c9dff; --btn-bg: #f3f3f3; --btn-fg: #111111;
+        --pod: #000000; --pill-light: #ededed;
       }
     }
     * { box-sizing: border-box; }
@@ -21,26 +24,50 @@
       margin: 0; background: var(--bg); color: var(--text);
       font: 16px/1.6 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
     }
-    main { max-width: 720px; margin: 0 auto; padding: 56px 16px 72px; }
+    main { max-width: 780px; margin: 0 auto; padding: 56px 20px 72px; }
+    .hero-top {
+      display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 24px;
+    }
+    .logo { width: 42px; height: 42px; display: block; flex: none; }
     .pod {
-      display: inline-flex; gap: 3px; padding: 3px; border-radius: 23px;
-      background: var(--pod); margin-bottom: 28px;
+      display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: 24px;
+      background: var(--pod);
     }
     .pod span {
-      display: block; height: 40px; border-radius: 20px; background: var(--card);
+      display: inline-flex; align-items: center; justify-content: center;
+      height: 34px; border-radius: 17px; padding: 0 12px;
+      font-size: 13px; font-weight: 600; color: #000000; letter-spacing: -0.01em;
     }
-    .pod .mini { width: 40px; }
-    .pod .m { width: 150px; background: #9feeff; }
-    h1 { font-size: 40px; line-height: 1.15; margin: 0 0 12px; letter-spacing: -0.02em; }
-    .lead { font-size: 19px; color: var(--muted); margin: 0 0 40px; }
-    h2 { font-size: 20px; margin: 40px 0 12px; }
-    section {
+    .pod .pill-music { background: #b8e994; }
+    .pod .pill-focus { background: #ffd180; }
+    .pod .pill-shot { background: #8ce9e0; }
+    .pod .pill-mini { width: 34px; padding: 0; background: var(--pill-light); }
+    h1 { font-size: 44px; line-height: 1.1; margin: 0 0 14px; letter-spacing: -0.03em; }
+    .lead { font-size: 19px; color: var(--muted); margin: 0 0 24px; max-width: 62ch; }
+    .cta-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 44px; }
+    .btn {
+      display: inline-block; padding: 11px 20px; border-radius: 999px;
+      background: var(--btn-bg); color: var(--btn-fg); text-decoration: none;
+      font-weight: 600; font-size: 15px;
+    }
+    .btn:hover { opacity: 0.88; }
+    .meta { font-size: 14px; color: var(--muted); }
+    h2 { font-size: 20px; margin: 36px 0 12px; letter-spacing: -0.01em; }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px; margin-bottom: 16px;
+    }
+    section, .card {
       background: var(--surface); border: 1px solid var(--border);
-      border-radius: 12px; padding: 20px 24px; margin-bottom: 16px;
+      border-radius: 14px; padding: 18px 20px;
     }
-    section h2 { margin-top: 0; }
-    ul { padding-left: 20px; margin: 8px 0 0; }
-    li { margin: 4px 0; }
+    section { margin-bottom: 14px; }
+    section h2, .card h3 { margin-top: 0; margin-bottom: 6px; font-size: 17px; }
+    .card p, section p { margin: 0; color: var(--muted); font-size: 15px; }
+    section p + ul { margin-top: 10px; }
+    ul { padding-left: 20px; margin: 8px 0 0; color: var(--muted); font-size: 15px; }
+    li { margin: 5px 0; }
+    li strong { color: var(--text); }
     a { color: var(--accent); }
     footer {
       margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--border);
@@ -50,34 +77,88 @@
 </head>
 <body>
 <main>
-  <div class="pod" aria-hidden="true"><span class="mini"></span><span class="m"></span></div>
-  <h1>agPod</h1>
-  <p class="lead">A small pod that sits at the top of your Windows screen and shows what matters right now: your coding agent's status and your next meeting.</p>
+  <div class="hero-top">
+    <svg class="logo" viewBox="0 0 720 720" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <rect width="720" height="720" rx="200" fill="black"/>
+      <path fill-rule="evenodd" clip-rule="evenodd" d="M457.281 86C494.95 86 529.758 106.101 548.592 138.731L645.874 307.269C664.709 339.899 664.709 380.101 645.874 412.731L548.592 581.269C529.758 613.899 494.95 634 457.281 634H262.719C225.05 634 190.242 613.899 171.408 581.269L74.1258 412.731C55.2914 380.101 55.2914 339.899 74.1258 307.269L171.408 138.731C190.242 106.101 225.05 86 262.719 86H457.281ZM228.204 228.172C155.415 228.172 96.4076 287.193 96.4076 360C96.4076 432.807 155.415 491.828 228.204 491.828H491.796C564.585 491.828 623.592 432.807 623.592 360C623.592 287.193 564.585 228.172 491.796 228.172H228.204Z" fill="url(#pod_g)"/>
+      <circle cx="228.2" cy="360" r="105.4" fill="url(#pod_g)"/>
+      <defs>
+        <radialGradient id="pod_g" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(59.5 360) scale(601 658)">
+          <stop offset="0.48" stop-color="#C4C4C4"/>
+          <stop offset="0.64" stop-color="#FFFFFF"/>
+        </radialGradient>
+      </defs>
+    </svg>
+    <div class="pod" aria-hidden="true">
+      <span class="pill-mini"></span>
+      <span class="pill-music">Now playing</span>
+      <span class="pill-focus">25:00</span>
+      <span class="pill-shot">Capture</span>
+    </div>
+  </div>
+
+  <h1>pod</h1>
+  <p class="lead">A small, animated pill at the top of your Windows screen that shows what's happening on your PC the moment it matters, then gets out of the way.</p>
+
+  <div class="cta-row">
+    <a class="btn" href="https://github.com/by-shauryaaa/pod/releases">Download for Windows</a>
+    <span class="meta">Windows 10 &amp; 11 · x64 &amp; ARM64 · Runs locally · No account needed</span>
+  </div>
+
+  <h2>What's in the pod</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Music &amp; Scrobbler</h3>
+      <p>Album art in a progress ring, colours pulled from the cover, playback controls on hover, and optional Last.fm scrobbling.</p>
+    </div>
+    <div class="card">
+      <h3>Downloads</h3>
+      <p>Live progress and speed for browser downloads, then drag finished files straight into any app.</p>
+    </div>
+    <div class="card">
+      <h3>Screenshots</h3>
+      <p>Shows new Win+PrtScn or Snipping Tool captures for five seconds so you can drag them into a chat or copy text via on-device OCR.</p>
+    </div>
+    <div class="card">
+      <h3>Pomodoro</h3>
+      <p>A focus timer that stays tucked at the top of your screen during sessions, with one-tap start from the always-on bar.</p>
+    </div>
+    <div class="card">
+      <h3>Wi-Fi sign-in</h3>
+      <p>Detects captive-portal networks and lets you open the sign-in page in one click.</p>
+    </div>
+    <div class="card">
+      <h3>Always-on display &amp; drawer</h3>
+      <p>Stay slim with glanceable minis (date &amp; time, battery, Wi-Fi, recent files) or open the app drawer to launch any enabled mod.</p>
+    </div>
+  </div>
 
   <section>
-    <h2>Antigravity module</h2>
-    <p>Shows what your Google Antigravity coding agent is doing: working, finished, failed, or waiting for your approval. You can allow or deny a pending request straight from the pod. Everything stays on your computer; the pod talks only to Antigravity running locally.</p>
-  </section>
-
-  <section>
-    <h2>Calendar module (optional)</h2>
-    <p>Shows your upcoming and current Google Calendar events so you can see what's next at a glance and join an online meeting in one click.</p>
+    <h2>Extras &amp; privacy controls</h2>
     <ul>
-      <li><strong>Read-only.</strong> agPod never creates, edits or deletes events.</li>
-      <li><strong>Your own Google project.</strong> You connect agPod using an OAuth client that you create in your own Google Cloud project. agPod ships no shared credentials.</li>
-      <li><strong>Private by design.</strong> Calendar data goes only between your computer and Google. There is no agPod server, no analytics and no tracking.</li>
-      <li><strong>Privacy mode.</strong> One shortcut replaces event titles and details with "Busy" while you share your screen.</li>
+      <li><strong>Edge light.</strong> A soft ring of light around your screen for video calls, always or only when a camera is active.</li>
+      <li><strong>Festive mode.</strong> Optional GPU-drawn winter snow and holiday lights in December and early January.</li>
+      <li><strong>Privacy mode.</strong> Press <code>Ctrl+Alt+Shift+B</code> to hide song titles, filenames, and text while screen sharing.</li>
+      <li><strong>Full-screen hiding &amp; multi-display.</strong> Place the pod on any display and hide it automatically during full-screen apps or games.</li>
     </ul>
   </section>
 
-  <h2>Privacy</h2>
-  <p>Read the <a href="privacy.html">privacy policy</a> to see exactly what agPod reads, where it is stored and how to remove it.</p>
+  <section>
+    <h2>Optional &amp; upcoming mods</h2>
+    <ul>
+      <li><strong>Antigravity (optional).</strong> If you use Google Antigravity, pod can show live agent progress and let you allow or deny pending local requests from the pod.</li>
+      <li><strong>Google Calendar &amp; Weather (coming later).</strong> Not part of v1. Calendar remains optional and read-only using your own Google Cloud OAuth client.</li>
+    </ul>
+  </section>
+
+  <h2>Local by design</h2>
+  <p>pod runs entirely on your computer with no pod server, no analytics, and no telemetry. Read the <a href="privacy.html">privacy policy</a> or browse the source on <a href="https://github.com/by-shauryaaa/pod">GitHub</a>.</p>
 
   <footer>
-    agPod is an independent project and is not affiliated with or endorsed by Google.
-    Google Calendar and Google Antigravity are trademarks of Google LLC.
+    pod is open source under the MIT License and is not affiliated with or endorsed by Google or Last.fm.
     · <a href="privacy.html">Privacy policy</a>
-    · <a href="https://github.com/by-shauryaaa">Contact</a>
+    · <a href="https://github.com/by-shauryaaa/pod">GitHub</a>
+    · <a href="https://github.com/by-shauryaaa/pod/issues">Report a problem</a>
   </footer>
 </main>
 </body>
