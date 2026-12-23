@@ -31,6 +31,7 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     private EngineClient? _engine;
     private KeyHook? _hook;
     private string _keys = "";
+    private SpeechModel _model = ModelStore.Parakeet;
 
     public string Id => ModuleId;
     public string Name => "Dictation";
@@ -47,7 +48,7 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     public event EventHandler? PresentationChanged;
 
     // Where the text goes until pasting is built.
-    public Action<DictationResult> Deliver { get; set; } = Views.DictationTestWindow.Show;
+    public Action<DictationResult> Deliver { get; set; } = result => Views.DictationTestWindow.Show(result, ModelStore.Get(SettingsService.Instance.Dictation.Model).Name);
 
     // Replaced by tests.
     internal Func<Action<Action>, IDictationMic> CreateMic { get; set; } = post => new MicCapture(post);
@@ -82,7 +83,10 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     private void Apply()
     {
         var settings = SettingsService.Instance.Dictation;
-        bool on = _started && IsEnabled && ModelStore.Find() != null;
+        var model = ModelStore.Get(settings.Model);
+        bool on = _started && IsEnabled && ModelStore.Find(model) != null;
+        // The engine holds one model, so another one means starting over.
+        if (model != _model) { Deactivate(); _model = model; }
         string keys = on ? $"{settings.Shortcut}|{settings.HandsFreeShortcut}" : "";
         if (on && _session == null) Activate();
         if (_session != null) _session.DoubleTap = settings.DoubleTap;
@@ -100,10 +104,11 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     private void Activate()
     {
         var dispatcher = Dispatcher.CurrentDispatcher;
+        var model = _model;
         _timer = new DispatcherTimer(DispatcherPriority.Send);
         _timer.Tick += (_, _) => { _session?.Tick(Monotonic.Elapsed); Schedule(); };
         _mic = CreateMic(action => dispatcher.BeginInvoke(DispatcherPriority.Send, action));
-        _engine = new EngineClient(ModelStore.Find, UnloadAfter, EngineCommand);
+        _engine = new EngineClient(() => ModelStore.Find(model), UnloadAfter, EngineCommand);
         _session = new DictationSession(_mic, _engine, () => Monotonic.Elapsed);
         _session.Changed += OnSessionChanged;
         _session.Finished += result => Deliver(result);
@@ -114,6 +119,9 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     private void Deactivate()
     {
         if (_session == null) return;
+        _hook?.Dispose();
+        _hook = null;
+        _keys = "";
         UserActivity.Instance.SessionChanged -= OnLockChanged;
         SystemEvents.PowerModeChanged -= OnPowerChanged;
         _session.Stop();

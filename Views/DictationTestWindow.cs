@@ -22,10 +22,10 @@ public sealed class DictationTestWindow : Window
         Closed += (_, _) => _open = null;
     }
 
-    public static void Show(DictationResult result)
+    public static void Show(DictationResult result, string model)
     {
         if (_open == null) { _open = new DictationTestWindow(); _open.Show(); }
-        string note = $"{result.Spoken.TotalSeconds:F1} s of speech, ready {result.Waited.TotalSeconds:F2} s after you stopped, voice {result.Clarity:F0}x louder than the background" + (result.StoppedItself ? ", stopped by itself" : "");
+        string note = $"{model}: {result.Spoken.TotalSeconds:F1} s of speech, ready {result.Waited.TotalSeconds:F2} s after you stopped, voice {result.Clarity:F0}x louder than the background" + (result.StoppedItself ? ", stopped by itself" : "");
         _open._text.Text = $"{result.Text}\n({note})\n\n{_open._text.Text}";
         _open._text.ScrollToHome();
     }

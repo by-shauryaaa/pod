@@ -253,7 +253,7 @@ static class DictationTests
         async Task<string> Timed(string what, Task<string> task) { watch.Restart(); string text = await task; Console.WriteLine($"{what}: {watch.Elapsed.TotalSeconds:F2} s, {text.Length} characters"); return text; }
         static bool Alive(int id) { try { return !System.Diagnostics.Process.GetProcessById(id).HasExited; } catch (ArgumentException) { return false; } }
 
-        using var engine = new EngineClient(ModelStore.Find, TimeSpan.FromSeconds(2), () => new System.Diagnostics.ProcessStartInfo(exe, EngineProtocol.Command));
+        using var engine = new EngineClient(() => ModelStore.Find(Model), TimeSpan.FromSeconds(2), () => new System.Diagnostics.ProcessStartInfo(exe, EngineProtocol.Command));
         string first = await Timed("cold, with loading", engine.TranscribeAsync(pcm, default));
         Check(first.Length > 0, "the engine hears words");
         Check(await Timed("warm", engine.TranscribeAsync(pcm, default)) == first, "same sound, same words");
@@ -297,7 +297,7 @@ static class DictationTests
     public static async Task SplitAsync(string exe, string wav)
     {
         float[] pcm = ReadWav(wav);
-        using var engine = new EngineClient(ModelStore.Find, TimeSpan.FromMinutes(1), () => new System.Diagnostics.ProcessStartInfo(exe, EngineProtocol.Command));
+        using var engine = new EngineClient(() => ModelStore.Find(Model), TimeSpan.FromMinutes(1), () => new System.Diagnostics.ProcessStartInfo(exe, EngineProtocol.Command));
         static string[] Words(string s) => s.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => w.Trim('.', ',', '?', '!')).ToArray();
         string[] whole = Words(await engine.TranscribeAsync(pcm, default));
 
@@ -371,7 +371,7 @@ static class DictationTests
         module.CreateMic = post => new RecordedMic(pcm, post);
         module.EngineCommand = () => new System.Diagnostics.ProcessStartInfo(exe, EngineProtocol.Command);
         var live = SettingsService.Instance;
-        live.UpdateDictation(d => { d.Enabled = true; d.Shortcut = "F24"; });
+        live.UpdateDictation(d => { d.Enabled = true; d.Shortcut = "F24"; d.Model = Model.Id; });
         live.DeveloperMode = true;
         var window = createPod();
         window.Show();
@@ -464,12 +464,17 @@ static class DictationTests
         finally { Up(f24); module.Stop(); window.Close(); }
     }
 
+    // The live tests take the model from POD_MODEL: parakeet (the default) or cohere.
+    static SpeechModel Model => ModelStore.Get(Environment.GetEnvironmentVariable("POD_MODEL"));
+
     static void SettingsTests()
     {
         var s = new DictationSettings();
         Check(!s.Enabled && s.Shortcut == "CapsLock" && s.DoubleTap && s.HandsFreeShortcut == "", "off by default, on Caps Lock");
         s.Shortcut = "A"; s.HandsFreeShortcut = "Ctrl+C"; s.Normalize();
         Check(s.Shortcut == "CapsLock" && s.HandsFreeShortcut == "", "a hand-edited bad shortcut goes back to the default");
+        s.Model = "cohere"; s.Normalize(); Check(s.Model == "cohere", "the model choice is kept");
+        s.Model = "nonsense"; s.Normalize(); Check(s.Model == "parakeet", "an unknown model goes back to the default");
         s.HandsFreeShortcut = "CapsLock"; s.Normalize(); Check(s.HandsFreeShortcut == "", "one shortcut can't do both jobs");
 
         var live = SettingsService.Instance;

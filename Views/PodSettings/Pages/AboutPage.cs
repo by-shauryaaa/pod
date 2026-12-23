@@ -34,7 +34,8 @@ public sealed class AboutPage : SettingsPage
 
     // Controls
     private TextBlock _configPathTb = null!;
-    private FrameworkElement? _dictationRow;
+    private FrameworkElement? _dictationRow, _dictationModelRow;
+    private Border? _dictationModel;
     private CheckBox? _dictationSwitch;
     private CheckBox _devModeSwitch = null!;
     private UIElement? _stopPreviewRow;
@@ -298,10 +299,16 @@ public sealed class AboutPage : SettingsPage
             if (!_loading) SettingsService.Instance.DictationEnabled = on;
         }, "Dictation (early test)");
         _dictationRow = SettingsUi.Row("Dictation (early test)",
-            AgyPet.Modules.Dictation.ModelStore.Find() != null
-                ? "Hold Caps Lock to talk, or double-tap it for hands-free. Shift + Caps Lock switches capitals"
-                : "The speech model isn't on this PC yet, so it can't start",
+            "Hold Caps Lock to talk, or double-tap it for hands-free. Shift + Caps Lock switches capitals",
             _dictationSwitch);
+        var models = AgyPet.Modules.Dictation.ModelStore.All;
+        _dictationModel = SettingsUi.Segmented(models.Select(m => (m.Id, m.Name)).ToArray(), SettingsService.Instance.Dictation.Model, id =>
+        {
+            if (!_loading) SettingsService.Instance.UpdateDictation(d => d.Model = id);
+        }, "Dictation speech model");
+        var missing = models.Where(m => AgyPet.Modules.Dictation.ModelStore.Find(m) == null).Select(m => m.Name).ToList();
+        _dictationModelRow = SettingsUi.Row("Dictation speech model",
+            missing.Count == 0 ? "The test window shows which one wrote each text" : $"Not on this PC yet, so it can't start: {string.Join(", ", missing)}", _dictationModel);
 
         // Stop preview button
         var stopBtn = SettingsUi.Button("Stop", () =>
@@ -315,7 +322,7 @@ public sealed class AboutPage : SettingsPage
         var resetBtn = SettingsUi.ButtonDanger("Reset…", OnResetSettings, "Reset settings to defaults");
         var resetRow = SettingsUi.Row("Reset settings", "Keeps your mods and accounts", resetBtn);
 
-        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _dictationRow, _stopPreviewRow, resetRow);
+        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _dictationRow, _dictationModelRow, _stopPreviewRow, resetRow);
         UpdateDevModeRows();
 
         var sec = SettingsUi.Section("ADVANCED", _advancedCard);
@@ -325,7 +332,8 @@ public sealed class AboutPage : SettingsPage
 
     private void UpdateDevModeRows()
     {
-        if (_dictationRow != null) _dictationRow.Visibility = SettingsService.Instance.DeveloperMode ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var row in new[] { _dictationRow, _dictationModelRow })
+            if (row != null) row.Visibility = SettingsService.Instance.DeveloperMode ? Visibility.Visible : Visibility.Collapsed;
         if (_stopPreviewRow != null)
         {
             _stopPreviewRow.Visibility = SettingsService.Instance.DeveloperMode ? Visibility.Visible : Visibility.Collapsed;
@@ -383,6 +391,7 @@ public sealed class AboutPage : SettingsPage
             _configPathTb.Text = PetConfig.GetConfigPath();
             _devModeSwitch.IsChecked = SettingsService.Instance.DeveloperMode;
             if (_dictationSwitch != null) _dictationSwitch.IsChecked = SettingsService.Instance.DictationEnabled;
+            if (_dictationModel != null) SettingsUi.UpdateSegmented(_dictationModel, SettingsService.Instance.Dictation.Model);
             UpdateDevModeRows();
         }
         finally

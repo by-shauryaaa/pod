@@ -69,7 +69,13 @@ internal static class EngineHost
         SpeechNative.RunParams run;
         SpeechNative.transcribe_run_params_init(&run);
         int status;
-        fixed (float* samples = pcm) status = SpeechNative.transcribe_run(_session, samples, pcm.Length, &run);
+        // English only: a model that knows more languages would otherwise guess, and an accent can throw that off.
+        fixed (byte* english = "en\0"u8)
+        fixed (float* samples = pcm)
+        {
+            run.Language = english;
+            status = SpeechNative.transcribe_run(_session, samples, pcm.Length, &run);
+        }
         if (status == SpeechNative.Aborted) return "";
         SpeechNative.Require(status, "Transcribe");
         return SpeechNative.Text(SpeechNative.transcribe_full_text(_session));
