@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>0.9.1</Version>
+    <Version>1.0.0-beta</Version>
     <Product>pod</Product>
     <AssemblyTitle>pod</AssemblyTitle>
     <Description>pod - lives at the top of your screen: music, downloads, screenshots and more</Description>

@@ -241,7 +241,7 @@ public sealed class SettingsSidebar : Border
         mainGrid.Children.Add(scroll);
 
         // 4. Footer
-        var version = typeof(SettingsSidebar).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+        var version = AgyPet.Utils.UpdateCheck.Label;
         var footerTb = new TextBlock
         {
             Text = $"Version {version}",
@@ -275,7 +275,7 @@ public sealed class SettingsSidebar : Border
 
     private RadioButton CreateNavItem(string pageId, string title, Geometry icon)
     {
-        var rb = new RadioButton
+        var rb = new ClickableChoice
         {
 
             Style = null,
@@ -333,7 +333,7 @@ public sealed class SettingsSidebar : Border
 
     private RadioButton CreateModNavItem(string pageId, string title, Geometry icon, Color color, Func<bool> isEnabled, Func<bool>? isSoon = null)
     {
-        var rb = new RadioButton
+        var rb = new ClickableChoice
         {
 
             Style = null,

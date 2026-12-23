@@ -98,7 +98,7 @@ public sealed class AboutPage : SettingsPage
 
         // Version & update status
         var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        string version = typeof(PodSettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+        string version = UpdateCheck.Label;
         var versionTb = SettingsUi.CreateTextBlock($"pod {version}", 20, FontWeights.Bold, "Ps.Text");
         textStack.Children.Add(versionTb);
 
@@ -146,7 +146,7 @@ public sealed class AboutPage : SettingsPage
     {
         var c = SettingsService.Instance.CurrentConfig;
         bool available = result?.Outcome == UpdateCheck.Outcome.Available
-            || (result == null && c.LatestVersion is { } latest && Version.TryParse(latest, out var lv) && lv > UpdateCheck.Current);
+            || (result == null && UpdateCheck.IsNewer(c.LatestVersion));
         _downloadBtn.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
         if (_checking) _updateTb.Text = "Checking…";
         else if (available) _updateTb.Text = $"pod {result?.Version ?? c.LatestVersion} is available";

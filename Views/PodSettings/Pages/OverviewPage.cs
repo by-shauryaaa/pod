@@ -519,7 +519,7 @@ public sealed class OverviewPage : SettingsPage
 
         {
 
-            switchControl = new CheckBox
+            switchControl = new ClickableSwitch
 
             {
 

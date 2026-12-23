@@ -1,7 +1,7 @@
 ; Canonical Windows installer. Publish the release to dist\arm64 or dist\x64 before compiling.
 ; Keep this AppId stable for upgrades.
 #define MyAppName "pod"
-#define MyAppVersion "0.9.1"
+#define MyAppVersion "1.0.0-beta"
 #define MyAppPublisher "pod"
 #define MyAppExeName "AgyPet.exe"
 #ifndef MyAppPublishDir

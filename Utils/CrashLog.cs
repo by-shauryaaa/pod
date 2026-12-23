@@ -26,7 +26,7 @@ public static class CrashLog
                 path = Path.Combine(dir, $"crash-{stamp}-{n}.log");
             }
 
-            string version = typeof(CrashLog).Assembly.GetName().Version?.ToString(3) ?? "unknown";
+            string version = UpdateCheck.Label;
             var sb = new StringBuilder();
             sb.AppendLine($"pod {version} ({RuntimeInformation.OSArchitecture}, {Environment.OSVersion.VersionString})");
             sb.AppendLine($"Time (UTC): {now:O}");

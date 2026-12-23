@@ -55,6 +55,15 @@ public static class PodSettingsTests
         Check(AgyPet.Utils.UpdateCheck.Parse("not json", current).Outcome == AgyPet.Utils.UpdateCheck.Outcome.Failed, "garbage fails safely");
         Check(AgyPet.Utils.UpdateCheck.Parse("{\"version\":7}", current).Outcome == AgyPet.Utils.UpdateCheck.Outcome.Failed, "a non-string version fails safely");
 
+        // Beta builds: told about the finished version of the same number, but not about the beta they already have.
+        const string final = "{\"version\":\"1.0.0\"}", beta = "{\"version\":\"1.0.0\",\"beta\":true}";
+        Check(AgyPet.Utils.UpdateCheck.Parse(final, current, currentBeta: true).Outcome == AgyPet.Utils.UpdateCheck.Outcome.Available, "a beta is offered the finished version");
+        Check(AgyPet.Utils.UpdateCheck.Parse(beta, current, currentBeta: true).Outcome == AgyPet.Utils.UpdateCheck.Outcome.UpToDate, "a beta is not offered itself");
+        Check(AgyPet.Utils.UpdateCheck.Parse(beta, current).Outcome == AgyPet.Utils.UpdateCheck.Outcome.UpToDate, "the finished version is not offered its beta");
+        var fromPreview = AgyPet.Utils.UpdateCheck.Parse(beta, new Version(0, 9, 1));
+        Check(fromPreview.Outcome == AgyPet.Utils.UpdateCheck.Outcome.Available && fromPreview.Version == "1.0.0 beta", "an older build is offered the beta by name");
+        Check(AgyPet.Utils.UpdateCheck.Label == "1.0.0 beta" && AgyPet.Utils.UpdateCheck.IsNewer("1.0.0") && !AgyPet.Utils.UpdateCheck.IsNewer("1.0.0 beta") && !AgyPet.Utils.UpdateCheck.IsNewer("0.9.1"), "this build is 1.0.0 beta");
+
         // Privacy areas: nothing hides while privacy mode is off; each area follows its own switch.
         var s = SettingsService.Instance;
         bool privacyBefore = s.PrivacyMode;

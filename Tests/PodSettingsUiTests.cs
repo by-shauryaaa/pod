@@ -517,6 +517,7 @@ public static class PodSettingsUiTests
             TestMemoryLeak();
 
             // 7. Menus test
+            TestAssistiveToggles();
             TestMenus(generatedPngs);
 
 
@@ -779,6 +780,24 @@ public static class PodSettingsUiTests
         // Mods have their icon on a coloured chip; the rest sit straight on the row.
         if (((Grid)row.Content).Children[0] is System.Windows.Shapes.Path icon)
             Check(Contrast(((SolidColorBrush)icon.Fill).Color, back) >= 4.5, $"{theme}: the {page} icon shows when selected");
+    }
+
+    // A screen reader or Voice Access flips a switch without a click; the setting has to follow.
+    private static void TestAssistiveToggles()
+    {
+        bool? saved = null;
+        var toggle = SettingsUi.Switch(false, on => saved = on, "Test switch");
+        var togglePeer = (System.Windows.Automation.Provider.IToggleProvider)System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(toggle);
+        togglePeer.Toggle();
+        Check(saved == true && toggle.IsChecked == true, "a switch flipped by a screen reader saves");
+        togglePeer.Toggle();
+        Check(saved == false && toggle.IsChecked == false, "and flips back");
+
+        int picked = 1;
+        var segments = SettingsUi.Segmented(new[] { (1, "One"), (2, "Two") }, 1, v => picked = v, "Test choice");
+        var second = ((Panel)segments.Child).Children.OfType<RadioButton>().Last();
+        ((System.Windows.Automation.Provider.ISelectionItemProvider)System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(second)).Select();
+        Check(picked == 2 && second.IsChecked == true, "a choice picked by a screen reader saves");
     }
 
     // Opens the menu for real, submenus too, and reads the colour every item's text is drawn in.
