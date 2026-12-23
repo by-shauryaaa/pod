@@ -10,9 +10,10 @@ A pod for the top of your Windows screen that shows what's happening on your PC 
 ![Architectures](https://img.shields.io/badge/arch-x64%20%7C%20ARM64-555555)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
 ![WPF](https://img.shields.io/badge/UI-WPF-68217A)
-![Release](https://img.shields.io/badge/release-v0.9.1%20preview-orange)
+![Release](https://img.shields.io/badge/release-v1.0.0%20beta-orange)
 
 **[Download the latest installer](https://github.com/by-shauryaaa/pod/releases)** (x64 and ARM64 · Runs on your PC · No account needed)
+[Website](https://by-shauryaaa.github.io/pod/) · [Privacy policy](https://by-shauryaaa.github.io/pod/privacy.html)
 
 </div>
 
@@ -27,9 +28,10 @@ Everything beyond the pod itself is a *mod* you can switch on or off, and it run
 ## ✨ Features
 
 ### The pod
+- **First-run setup.** On your first launch, pod says hello and opens a short setup window to pick your mods, always-on display style, and startup option.
 - **Cards that come and go.** Each mod shows a card in the pod when it has something to say, then steps aside. Hover a card for controls; several cards share the pod.
 - **Always-on display (AOD).** When nothing is happening, the pod can stay as a slim row of *minis* (date & time, battery, music, Wi-Fi, recent downloads and more) instead of disappearing. Choose when it shows and which minis appear in **Settings → Always-on display**.
-- **All modules.** Hover a bottom corner of the pod and click to browse every enabled mod, then click one to open it. Also in the pod and tray menus.
+- **All modules.** Hover a bottom corner of the pod and click to open the app drawer, then click any mod's circle to stretch open its home card. Also in the pod and tray menus.
 - **Position.** Top left, centre or right, or drag it along the top edge (**Settings → Pod & tray**). Choose which display it lives on; it returns there when displays change.
 - **Pause and hiding.** *Pause the pod* from the menus, or hide it automatically during full-screen apps.
 - **Privacy mode** (`Ctrl+Alt+Shift+B`, changeable in **Settings → Privacy & data**) hides names, titles and images while you share your screen.
@@ -49,7 +51,7 @@ Everything beyond the pod itself is a *mod* you can switch on or off, and it run
 - **Festive.** From 1 December to 6 January, snow falls over the desktop, settles on the pod and taskbar, and frosts the pod with icicles. *Ultra Festive* adds Christmas lights, a snowman, Santa, and lights that dance to Christmas songs, plus minimal *Dune* (spice storm) and *Avengers: Doomsday* (top aurora and pod runes) modes triggered by matching music, on 17 December, and in rare cameos. Snow is drawn on the GPU and pauses on battery unless you allow it. **Settings → Festive**.
 
 ### Antigravity
-Turn it on or off in **Settings → Antigravity**.
+Turn it on or off in **Settings → Antigravity** (on first launch, pod checks whether Antigravity is installed and enables this mod only if found).
 - **Live status.** While an agent works, the pod shows the project and what it is doing, over an animated mesh gradient. Click it to expand the detail. When the task ends it shows **Task finished** (with the number of files edited) or **Task failed**, and a notice when you reach your model quota.
 - **Approvals from the pod.** When an agent asks permission (for example, to run a command), the pod shows the request with **Allow** and **Deny**, even while the pod is paused or hidden. pod reads these requests from Antigravity's own local server on `127.0.0.1` and only ever answers *once*; it never grants lasting permission. On an Antigravity version where answering hasn't been verified, the pod shows *Waiting for approval in Antigravity* instead, and clicking it brings Antigravity forward. Details: [Native/README.md](Native/README.md).
 - **Hooks.** pod adds lifecycle hooks to `~/.gemini/config/hooks.json` so it works in every workspace. They run the small `agPod-hook.exe` (about 60 ms per call), only record progress, and never decide anything for the agent.
@@ -123,3 +125,9 @@ ISCC /DMyAppPublishDir=dist\x64 /DMyAppOutputBaseFilename=pod-Setup-x64 /DMyAppA
 | `Hook/`, `HookCli/`, `Install/`, `Ipc/` | Hook handler, the `agPod-hook.exe` program, hook installation, named-pipe messaging |
 | `State/`, `Config/` | Pod state and settings |
 | `Tests/` | Test runner (`ApprovalTests.csproj`) with unit and on-screen tests |
+
+---
+
+## 📄 License
+
+pod is licensed under the [MIT License](LICENSE). Bundled fonts and icons keep their own licenses; see [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES).

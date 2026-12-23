@@ -22,7 +22,7 @@ body:
     id: version
     attributes:
       label: pod version
-      placeholder: e.g. 0.9.1
+      placeholder: e.g. 1.0.0 beta
     validations:
       required: true
   - type: dropdown
