@@ -298,7 +298,8 @@ public sealed class SettingsSidebar : Border
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
-        iconPath.SetResourceReference(Path.FillProperty, "Ps.SidebarText");
+        // The row's own colour, which turns over when the row is selected.
+        iconPath.SetBinding(Path.FillProperty, new System.Windows.Data.Binding(nameof(rb.Foreground)) { Source = rb });
         Grid.SetColumn(iconPath, 0);
         grid.Children.Add(iconPath);
 

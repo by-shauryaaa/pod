@@ -954,7 +954,7 @@ public sealed class OverviewPage : SettingsPage
 
     {
 
-        return HookInstaller.IsInstalled() ? "Hooks installed" : "Hooks not installed";
+        return !AntigravityProbe.IsInstalled() ? "Not on this PC" : HookInstaller.IsInstalled() ? "Connected" : "Not connected";
 
     }
 

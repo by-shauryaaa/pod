@@ -300,7 +300,7 @@ public sealed class AboutPage : SettingsPage
 
         // Reset settings
         var resetBtn = SettingsUi.ButtonDanger("Reset…", OnResetSettings, "Reset settings to defaults");
-        var resetRow = SettingsUi.Row("Reset settings", "Keeps accounts and Antigravity hooks", resetBtn);
+        var resetRow = SettingsUi.Row("Reset settings", "Keeps your mods and accounts", resetBtn);
 
         _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _stopPreviewRow, resetRow);
         UpdateDevModeRows();
@@ -322,7 +322,7 @@ public sealed class AboutPage : SettingsPage
     {
         var win = Window.GetWindow(this);
         var res = MessageBox.Show(win,
-            "Are you sure you want to reset all settings to defaults?\n\nThis will restore default window position, opacity and options, but will not remove Antigravity hooks.",
+            "Are you sure you want to reset all settings to defaults?\n\nThis will restore default window position, opacity and options, but keeps your mods and accounts.",
             "Reset Settings",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);

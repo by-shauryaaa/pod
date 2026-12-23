@@ -21,7 +21,7 @@ static partial class Program
             new AgyPet.Modules.Calendar.CalendarServices { Secrets = new AgyPet.Security.MemorySecretStore(), UseSystemEvents = false });
         var module = (ScreenshotsModule)ModuleRegistry.Get(ScreenshotsModule.ModuleId)!;
         module.UseServices(new ScreenshotsServices { ResolveFolder = () => Path.Combine(Path.GetTempPath(), "pod-screenshots-ui"),
-            FolderExists = _ => false, UseWatcher = false, UseSystemEvents = false, OpenFolder = _ => { }, Reveal = _ => { },
+            FolderExists = _ => false, CreateFolder = () => { }, UseWatcher = false, UseSystemEvents = false, OpenFolder = _ => { }, Reveal = _ => { },
             RevealMany = (_, _) => { }, SetClipboard = _ => true });
         SettingsService.Instance.ScreenshotsEnabled = true;
         SettingsService.Instance.EnableAntigravity = true;

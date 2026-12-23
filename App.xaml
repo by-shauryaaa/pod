@@ -257,7 +257,9 @@
                                                   TextBlock.FontFamily="{StaticResource Geist}"
                                                   TextBlock.FontSize="11"
                                                   TextBlock.FontWeight="SemiBold"
-                                                  TextBlock.Foreground="{DynamicResource PodMenu.TextSecondary}" />
+                                                  TextBlock.Foreground="{DynamicResource PodMenu.TextSecondary}">
+                                    <ContentPresenter.Resources><Style TargetType="TextBlock" /></ContentPresenter.Resources>
+                                </ContentPresenter>
                             </StackPanel>
                         </Border>
                     </ControlTemplate>
@@ -305,7 +307,10 @@
                                                       TextBlock.FontFamily="{StaticResource Geist}"
                                                       TextBlock.FontSize="13"
                                                       TextBlock.FontWeight="SemiBold"
-                                                      TextBlock.Foreground="{Binding Path=Foreground, RelativeSource={RelativeSource TemplatedParent}}" />
+                                                      TextBlock.Foreground="{Binding Path=Foreground, RelativeSource={RelativeSource TemplatedParent}}">
+                                        <!-- Without this, text with no access key takes the app-wide black instead of the menu's colour. -->
+                                        <ContentPresenter.Resources><Style TargetType="TextBlock" /></ContentPresenter.Resources>
+                                    </ContentPresenter>
 
                                     <!-- Col 2: Gesture Text -->
                                     <TextBlock x:Name="GestureText"

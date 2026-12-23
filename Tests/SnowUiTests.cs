@@ -25,6 +25,7 @@ static partial class Program
         AgyPet.Modules.ModuleRegistry.Modules.Add(probe);
         var settings = SettingsService.Instance;
         if (!settings.EnableAntigravity) settings.EnableAntigravity = true;
+        AgyPet.Native.BatteryStatus.Reader = () => new(true, 80, true, true, null, null); // Snow stops on battery; do not read this PC's.
         settings.UpdateSnow(s => { s.Schedule = SnowSchedule.Always; s.Intensity = 4; s.Coverage = SnowCoverage.WholeScreen; s.SettleOnPod = true; });
         PetStateManager.Instance.ResetToReady();
 

@@ -9,7 +9,6 @@ namespace AgyPet.Notifications;
 
 public static class ToastNotificationService
 {
-    public const string AppUserModelId = "Google.Antigravity.Pod";
     private static readonly HashSet<string> _seenNotificationKeys = new();
     private static bool _initialized = false;
 
@@ -195,6 +194,6 @@ public static class ToastNotificationService
 
     public static void SendTestNotification(string project = "demo-project")
     {
-        ShowToast("Test Notification · Pod", "This is a test notification from Antigravity Pod.", $"test:{Guid.NewGuid()}", project, "", 0);
+        ShowToast("Test Notification · Pod", "This is a test notification from pod.", $"test:{Guid.NewGuid()}", project, "", 0);
     }
 }

@@ -204,7 +204,10 @@ static class ScreenshotsTests
             Check(access.DrawerCard == null && access.Home is { OpenTitle.Length: > 0 }, "with nothing new the drawer has a home state");
             settings.ScreenshotsEnabled = false;
             Check(module.Presentation.Visibility == CardVisibility.Hidden && !module.IsTimerRunning && module.ThumbnailCount == 0, "disable clears everything");
-            settings.ScreenshotsEnabled = true; settings.ResetToDefaults(); Check(settings.ScreenshotsEnabled, "reset keeps the Screenshots setting");
+            settings.ScreenshotsEnabled = true; settings.EnableAntigravity = false; settings.SetupDone = true;
+            settings.ResetToDefaults(); Check(settings.ScreenshotsEnabled, "reset keeps the Screenshots setting");
+            Check(!settings.EnableAntigravity && settings.SetupDone, "reset doesn't switch Antigravity on or bring setup back");
+            settings.EnableAntigravity = true;
         }
         finally { module.Stop(); settings.ScreenshotsEnabled = false; settings.PrivacyMode = false; }
     }
@@ -284,6 +287,16 @@ static class ScreenshotsTests
     private static async Task Watcher()
     {
         string folder = Fixture();
+        // A new PC: no Screenshots folder yet.
+        string fresh = Path.Combine(folder, "Screenshots");
+        SettingsService.Instance.ScreenshotsEnabled = true;
+        var first = new ScreenshotsModule(new ScreenshotsServices { ResolveFolder = () => fresh, CreateFolder = () => Directory.CreateDirectory(fresh),
+            UseSystemEvents = false, OpenFolder = _ => { }, Reveal = _ => { }, RevealMany = (_, _) => { }, SetClipboard = _ => true });
+        first.Start();
+        WritePng(Path.Combine(fresh, "first.png"), 640, 360);
+        for (int i = 0; i < 100 && first.Snapshot.Form == ScreenshotForm.Hidden; i++) await Task.Delay(30);
+        Check(first.Snapshot.Form == ScreenshotForm.One, "the very first screenshot on a new PC is shown");
+        first.Stop();
         var module = new ScreenshotsModule(new ScreenshotsServices { ResolveFolder = () => folder, UseSystemEvents = false,
             OpenFolder = _ => { }, Reveal = _ => { }, RevealMany = (_, _) => { }, SetClipboard = _ => true });
         SettingsService.Instance.ScreenshotsEnabled = true;

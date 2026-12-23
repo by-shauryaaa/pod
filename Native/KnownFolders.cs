@@ -15,12 +15,16 @@ public static class KnownFolders
     public static string Screenshots => Resolve(new Guid("B7BEDE81-DF94-4682-A7D8-57A52620B86F"),
         () => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots"));
 
-    private static string Resolve(Guid id, Func<string> fallback)
+    // A new PC has no Screenshots folder until the first capture. Windows makes its own here, icon and all.
+    public static void CreateScreenshots() => Resolve(new Guid("B7BEDE81-DF94-4682-A7D8-57A52620B86F"), () => "", CreateFlag);
+    private const uint CreateFlag = 0x8000; // KF_FLAG_CREATE
+
+    private static string Resolve(Guid id, Func<string> fallback, uint flags = 0)
     {
         IntPtr path = IntPtr.Zero;
         try
         {
-            if (SHGetKnownFolderPath(ref id, 0, IntPtr.Zero, out path) == 0
+            if (SHGetKnownFolderPath(ref id, flags, IntPtr.Zero, out path) == 0
                 && Marshal.PtrToStringUni(path) is { Length: > 0 } value) return value;
         }
         finally { if (path != IntPtr.Zero) Marshal.FreeCoTaskMem(path); }

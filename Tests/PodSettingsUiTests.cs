@@ -144,6 +144,7 @@ public static class PodSettingsUiTests
 
             window.Height = 700;
 
+            Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             window.Show();
 
 
@@ -186,6 +187,7 @@ public static class PodSettingsUiTests
 
 
 
+                        AssertSelectedRowReadable(window, page, theme);
                         string pagePng = $"obj/settings2-{page}-{theme.ToLowerInvariant()}.png";
 
                         RenderElement(window.CurrentPage, pagePng, (Brush)window.Resources["Ps.Main"]);
@@ -511,6 +513,7 @@ public static class PodSettingsUiTests
 
             // 8. Memory: open and close the window 5 times; after full GC, no instances remain
 
+            Application.Current.MainWindow = null; // WPF took the first window for the main one; in the app that is the pod.
             TestMemoryLeak();
 
             // 7. Menus test
@@ -711,6 +714,8 @@ public static class PodSettingsUiTests
 
         {
 
+            // A closed window lets go once what it queued has run.
+            Application.Current.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.SystemIdle);
             GC.Collect();
 
             GC.WaitForPendingFinalizers();
@@ -751,6 +756,57 @@ public static class PodSettingsUiTests
 
     }
 
+
+    private static double Contrast(Color a, Color b)
+    {
+        double Lum(Color c)
+        {
+            double F(byte v) { double x = v / 255.0; return x <= .03928 ? x / 12.92 : Math.Pow((x + .055) / 1.055, 2.4); }
+            return .2126 * F(c.R) + .7152 * F(c.G) + .0722 * F(c.B);
+        }
+        double x = Lum(a), y = Lum(b);
+        return (Math.Max(x, y) + .05) / (Math.Min(x, y) + .05);
+    }
+
+    // The selected page's own text and icon must show on the selection's background.
+    private static void AssertSelectedRowReadable(Window window, string page, string theme)
+    {
+        var row = FindVisualChildren<RadioButton>(window).Single(r => (r.Tag as string) == page && r.GroupName == "SidebarNav");
+        Check(row.IsChecked == true, $"{page} is the selected row");
+        var back = ((SolidColorBrush)window.Resources["Ps.NavSelectedBg"]).Color;
+        var title = FindVisualChildren<TextBlock>(row).First(t => t.Text.Length > 1);
+        Check(Contrast(((SolidColorBrush)title.Foreground).Color, back) >= 4.5, $"{theme}: the {page} title shows when selected");
+        // Mods have their icon on a coloured chip; the rest sit straight on the row.
+        if (((Grid)row.Content).Children[0] is System.Windows.Shapes.Path icon)
+            Check(Contrast(((SolidColorBrush)icon.Fill).Color, back) >= 4.5, $"{theme}: the {page} icon shows when selected");
+    }
+
+    // Opens the menu for real, submenus too, and reads the colour every item's text is drawn in.
+    private static void AssertMenuReadable(ContextMenu menu, string name)
+    {
+        void Pump() => menu.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        var back = ((SolidColorBrush)Application.Current.Resources["PodMenu.Bg"]).Color;
+        int seen = 0;
+        void Look(ItemsControl parent)
+        {
+            foreach (var item in parent.Items.OfType<MenuItem>().Where(i => i.Header is string && i.IsEnabled && !i.IsHighlighted))
+            {
+                item.ApplyTemplate(); item.UpdateLayout();
+                var text = FindVisualChildren<TextBlock>(item).First(t => t.Name != "GestureText");
+                Check(Contrast(((SolidColorBrush)text.Foreground).Color, back) >= 4.5, $"{name}: {item.Header} is readable ({text.Foreground})");
+                seen++;
+                if (!item.HasItems) continue;
+                item.IsSubmenuOpen = true; Pump();
+                Check(item.Items.Count == 4, "four ways to pause");
+                Look(item);
+                item.IsSubmenuOpen = false;
+            }
+        }
+        menu.IsOpen = true; Pump();
+        Look(menu);
+        menu.IsOpen = false; Pump();
+        Check(seen >= 8, $"{name}: looked at every item ({seen})");
+    }
 
     private static void TestMenus(List<string> generatedPngs)
     {
@@ -797,6 +853,9 @@ public static class PodSettingsUiTests
             string podMenuPng = $"obj/menu-pod-{theme.ToLowerInvariant()}.png";
             RenderElement(podMenu, podMenuPng, (Brush)Application.Current.Resources["PodMenu.Bg"]);
             generatedPngs.Add(podMenuPng);
+
+            AssertMenuReadable(PodMenus.BuildPod(quietPod, musicModule), $"{theme} pod menu");
+            AssertMenuReadable(PodMenus.BuildTray(quietPod, () => { }, () => { }), $"{theme} tray menu");
 
             // Pause test: while paused, item 7 is "Resume the pod"
             PodPause.PauseIndefinitely();

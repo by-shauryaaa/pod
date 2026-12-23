@@ -20,6 +20,7 @@ public sealed class ScreenshotsServices
     public Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
     public Func<string> ResolveFolder { get; init; } = () => KnownFolders.Screenshots;
     public Func<string, bool> FolderExists { get; init; } = Directory.Exists;
+    public Action CreateFolder { get; init; } = KnownFolders.CreateScreenshots;
     public Func<string, bool> FileExists { get; init; } = File.Exists;
     public Func<string, DateTime?> CreatedUtc { get; init; } = path =>
     { try { return File.GetCreationTimeUtc(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; } };
@@ -149,6 +150,12 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
     public void RetryFolder()
     {
         string folder = Services.ResolveFolder();
+        if (_active && !Services.FolderExists(folder))
+        {
+            // Nothing can be watched until it exists, and the first screenshot would go unseen.
+            Services.CreateFolder();
+            folder = Services.ResolveFolder();
+        }
         if (!string.Equals(Folder, folder, StringComparison.OrdinalIgnoreCase)) { _watcher?.Dispose(); _watcher = null; }
         Folder = folder;
         if (!_active) { StatusChanged?.Invoke(this, EventArgs.Empty); return; }
@@ -164,7 +171,7 @@ public sealed class ScreenshotsModule : IPodCardModule, IPodModuleAccess, IModul
         {
             _watcher?.Dispose(); _watcher = null;
             Status = Services.FolderExists(Folder) ? "Screenshots folder unavailable"
-                : "Screenshots folder not found yet. Take a screenshot with Win+PrtScn to create it.";
+                : "Screenshots folder not found.";
         }
         StatusChanged?.Invoke(this, EventArgs.Empty);
         Update();

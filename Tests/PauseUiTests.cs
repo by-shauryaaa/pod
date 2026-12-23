@@ -47,6 +47,7 @@ static partial class Program
         var settings = SettingsService.Instance;
         settings.EnableAntigravity = true;
         settings.UpdatePomodoro(p => { p.Enabled = true; p.FocusMinutes = 25; });
+        AgyPet.Native.BatteryStatus.Reader = () => new(true, 80, true, true, null, null); // Snow stops on battery; do not read this PC's.
         settings.UpdateSnow(s => { s.Schedule = SnowSchedule.Always; s.Coverage = SnowCoverage.WholeScreen; });
         settings.UpdateFestive(f => { f.Schedule = FestiveSchedule.ChristmasWeek; f.Lights = f.Snowman = f.Santa = true; });
         PetStateManager.Instance.ResetToReady();

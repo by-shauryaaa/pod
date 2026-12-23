@@ -422,6 +422,9 @@ public class SettingsService : INotifyPropertyChanged
         fresh.Screenshots = _currentConfig.Screenshots;
         fresh.Music = _currentConfig.Music;
         fresh.Scrobbler = _currentConfig.Scrobbler;
+        // Like every other mod, Antigravity stays as it was; and a reset isn't a new PC, so setup doesn't run again.
+        fresh.EnableAntigravity = _currentConfig.EnableAntigravity;
+        fresh.SetupVersion = _currentConfig.SetupVersion;
         CurrentConfig = fresh;
         Save();
         NotifyAllProperties();
