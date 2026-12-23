@@ -208,6 +208,7 @@ public static class ModuleRegistry
         new Downloads.DownloadsModule(),
         new Music.MusicModule(),
         new Screenshots.ScreenshotsModule(),
+        new Dictation.DictationModule(),
         new Scrobbler.ScrobblerModule(),
         new Welcome.WelcomeModule()
     };

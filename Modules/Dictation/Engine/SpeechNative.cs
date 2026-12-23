@@ -1,12 +1,13 @@
+using System;
 using System.Runtime.InteropServices;
 
-namespace DictationProbe;
+namespace AgyPet.Modules.Dictation.Engine;
 
 // The few transcribe.cpp 0.6.0 functions pod needs. Struct layouts are checked against the DLL before use.
 internal static unsafe partial class SpeechNative
 {
     private const string Dll = "pod-speech";
-    public const int Ok = 0, BackendCpu = 1, FeatureVocabulary = 7;
+    public const int Ok = 0, Aborted = 13, BackendCpu = 1, FeatureVocabulary = 7;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct ModelLoadParams { public ulong Size; public int Backend; public nint Device; public byte NoMmap, MetadataOnly; }
@@ -46,6 +47,7 @@ internal static unsafe partial class SpeechNative
     [LibraryImport(Dll)] public static partial void transcribe_session_free(nint session);
     [LibraryImport(Dll)] public static partial void transcribe_run_params_init(RunParams* p);
     [LibraryImport(Dll)] public static partial int transcribe_run(nint session, float* pcm, int samples, RunParams* p);
+    [LibraryImport(Dll)] public static partial void transcribe_set_abort_callback(nint session, delegate* unmanaged[Cdecl]<nint, byte> callback, nint userData);
     [LibraryImport(Dll)] public static partial nint transcribe_full_text(nint session);
     [LibraryImport(Dll)] public static partial void transcribe_timings_init(Timings* t);
     [LibraryImport(Dll)] public static partial int transcribe_get_timings(nint session, Timings* t);

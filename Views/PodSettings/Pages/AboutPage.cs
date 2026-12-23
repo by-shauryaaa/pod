@@ -34,6 +34,8 @@ public sealed class AboutPage : SettingsPage
 
     // Controls
     private TextBlock _configPathTb = null!;
+    private FrameworkElement? _dictationRow;
+    private CheckBox? _dictationSwitch;
     private CheckBox _devModeSwitch = null!;
     private UIElement? _stopPreviewRow;
     private Border _advancedCard = null!;
@@ -290,6 +292,17 @@ public sealed class AboutPage : SettingsPage
             "Shows \"Preview states\" on each mod's page",
             _devModeSwitch);
 
+        // Dictation has no page of its own until it's further along.
+        _dictationSwitch = (CheckBox)SettingsUi.Switch(SettingsService.Instance.DictationEnabled, on =>
+        {
+            if (!_loading) SettingsService.Instance.DictationEnabled = on;
+        }, "Dictation (early test)");
+        _dictationRow = SettingsUi.Row("Dictation (early test)",
+            AgyPet.Modules.Dictation.ModelStore.Find() != null
+                ? "Hold Caps Lock to talk, or double-tap it for hands-free. Shift + Caps Lock switches capitals"
+                : "The speech model isn't on this PC yet, so it can't start",
+            _dictationSwitch);
+
         // Stop preview button
         var stopBtn = SettingsUi.Button("Stop", () =>
         {
@@ -302,7 +315,7 @@ public sealed class AboutPage : SettingsPage
         var resetBtn = SettingsUi.ButtonDanger("Reset…", OnResetSettings, "Reset settings to defaults");
         var resetRow = SettingsUi.Row("Reset settings", "Keeps your mods and accounts", resetBtn);
 
-        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _stopPreviewRow, resetRow);
+        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _dictationRow, _stopPreviewRow, resetRow);
         UpdateDevModeRows();
 
         var sec = SettingsUi.Section("ADVANCED", _advancedCard);
@@ -312,6 +325,7 @@ public sealed class AboutPage : SettingsPage
 
     private void UpdateDevModeRows()
     {
+        if (_dictationRow != null) _dictationRow.Visibility = SettingsService.Instance.DeveloperMode ? Visibility.Visible : Visibility.Collapsed;
         if (_stopPreviewRow != null)
         {
             _stopPreviewRow.Visibility = SettingsService.Instance.DeveloperMode ? Visibility.Visible : Visibility.Collapsed;
@@ -368,6 +382,7 @@ public sealed class AboutPage : SettingsPage
         {
             _configPathTb.Text = PetConfig.GetConfigPath();
             _devModeSwitch.IsChecked = SettingsService.Instance.DeveloperMode;
+            if (_dictationSwitch != null) _dictationSwitch.IsChecked = SettingsService.Instance.DictationEnabled;
             UpdateDevModeRows();
         }
         finally

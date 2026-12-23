@@ -10,6 +10,11 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
+  <!-- The same binding pod uses. -->
+  <ItemGroup>
+    <Compile Include="..\..\Modules\Dictation\Engine\SpeechNative.cs" Link="SpeechNative.cs" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(EngineDll)' != ''">
     <None Include="$(EngineDll)" Link="pod-speech.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

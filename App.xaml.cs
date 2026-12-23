@@ -45,6 +45,13 @@ public partial class App : Application
                 return;
             }
 
+            if (command == AgyPet.Modules.Dictation.Engine.EngineProtocol.Command)
+            {
+                // Like hooks, it talks over redirected pipes. Pod starts it; it's no use on its own.
+                Environment.Exit(Console.IsInputRedirected ? await AgyPet.Modules.Dictation.Engine.EngineHost.RunAsync() : 1);
+                return;
+            }
+
             if (!Console.IsInputRedirected && !Console.IsOutputRedirected)
             {
                 AttachConsole(ATTACH_PARENT_PROCESS);

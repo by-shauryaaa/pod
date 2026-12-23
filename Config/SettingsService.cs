@@ -205,6 +205,26 @@ public class SettingsService : INotifyPropertyChanged
         if (wasEnabled != _currentConfig.Calendar.Enabled) { OnPropertyChanged(nameof(CalendarEnabled)); OnPropertyChanged(nameof(CalendarActive)); }
     }
 
+    public bool DictationEnabled
+    {
+        get => _currentConfig.Dictation.Enabled;
+        set { if (_currentConfig.Dictation.Enabled != value) { _currentConfig.Dictation.Enabled = value; SaveAndNotify(); OnPropertyChanged(nameof(DictationActive)); } }
+    }
+
+    // Unfinished: only Developer mode unlocks it, and the stored switch is kept while it's locked.
+    public bool DictationActive => DictationEnabled && DeveloperMode;
+
+    public DictationSettings Dictation => _currentConfig.Dictation;
+
+    public void UpdateDictation(Action<DictationSettings> change)
+    {
+        change(_currentConfig.Dictation);
+        _currentConfig.Dictation.Normalize();
+        SaveAndNotify(nameof(Dictation));
+        OnPropertyChanged(nameof(DictationEnabled));
+        OnPropertyChanged(nameof(DictationActive));
+    }
+
     public bool SetupDone
     {
         get => _currentConfig.SetupVersion >= AppConfigData.CurrentSetupVersion;
@@ -405,7 +425,7 @@ public class SettingsService : INotifyPropertyChanged
     public bool DeveloperMode
     {
         get => _currentConfig.DeveloperMode;
-        set { if (_currentConfig.DeveloperMode != value) { _currentConfig.DeveloperMode = value; SaveAndNotify(); OnPropertyChanged(nameof(CalendarActive)); } }
+        set { if (_currentConfig.DeveloperMode != value) { _currentConfig.DeveloperMode = value; SaveAndNotify(); OnPropertyChanged(nameof(CalendarActive)); OnPropertyChanged(nameof(DictationActive)); } }
     }
 
     public void ResetToDefaults()
@@ -422,6 +442,7 @@ public class SettingsService : INotifyPropertyChanged
         fresh.Screenshots = _currentConfig.Screenshots;
         fresh.Music = _currentConfig.Music;
         fresh.Scrobbler = _currentConfig.Scrobbler;
+        fresh.Dictation = _currentConfig.Dictation;
         // Like every other mod, Antigravity stays as it was; and a reset isn't a new PC, so setup doesn't run again.
         fresh.EnableAntigravity = _currentConfig.EnableAntigravity;
         fresh.SetupVersion = _currentConfig.SetupVersion;
@@ -484,6 +505,9 @@ public class SettingsService : INotifyPropertyChanged
         OnPropertyChanged(nameof(Music));
         OnPropertyChanged(nameof(ScrobblerEnabled));
         OnPropertyChanged(nameof(Scrobbler));
+        OnPropertyChanged(nameof(DictationEnabled));
+        OnPropertyChanged(nameof(DictationActive));
+        OnPropertyChanged(nameof(Dictation));
         OnPropertyChanged(nameof(AodEnabled));
         OnPropertyChanged(nameof(Aod));
         OnPropertyChanged(nameof(EdgeLight));

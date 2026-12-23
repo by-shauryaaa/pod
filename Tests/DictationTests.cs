@@ -1,0 +1,481 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using AgyPet.Config;
+using AgyPet.Modules.Dictation;
+using AgyPet.Modules.Dictation.Engine;
+
+static class DictationTests
+{
+    static void Check(bool condition, string message) { if (!condition) throw new Exception("Dictation: " + message); }
+    static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);
+
+    public static void Run()
+    {
+        ShortcutTests();
+        MatcherTests();
+        TriggerTests();
+        GateTests();
+        SessionTests();
+        ProtocolTests().GetAwaiter().GetResult();
+        SettingsTests();
+        Console.WriteLine("Dictation shortcuts, key matching, hold and hands-free timing, silence and splitting, session states, engine messages and settings tests passed.");
+    }
+
+    static void ShortcutTests()
+    {
+        foreach (string ok in new[] { "CapsLock", "F8", "F24", "Pause", "Scroll", "Insert", "Ctrl+Win", "Ctrl+Alt+Shift", "Ctrl+Shift+Space", "Alt+D", "Ctrl+F5", "Ctrl+Win+Space" })
+        {
+            Check(DictationShortcut.TryParse(ok, out var s, out string? error), $"{ok} is allowed ({error})");
+            Check(DictationShortcut.TryParse(s.ToString(), out var again, out _) && again == s, $"{ok} survives being saved ({s})");
+        }
+        foreach (string bad in new[] { "", "A", "5", "D5", "Space", "Return", "Tab", "Back", "Left", "Escape", "Ctrl", "Win", "Shift", "F5", "F11", "Win+L", "Win+Space", "Shift+A",
+            "Shift+CapsLock", "Ctrl+C", "Ctrl+V", "Alt+Tab", "Alt+F4", "Ctrl+Alt+Delete", "Ctrl+Alt+Shift+Win", "Ctrl+Alt+Shift+K", "Ctrl+A+B", "Nonsense" })
+            Check(!DictationShortcut.TryParse(bad, out _, out string? error) && !string.IsNullOrEmpty(error), $"\"{bad}\" is refused with a reason");
+    }
+
+    static void MatcherTests()
+    {
+        const int caps = 0x14, space = 0x20, d = 0x44, lctrl = 0xA2, lalt = 0xA4, lwin = 0x5B;
+        static ShortcutMatcher For(string s) { Check(DictationShortcut.TryParse(s, out var k, out _), s); return new ShortcutMatcher(k); }
+
+        var m = For("CapsLock");
+        Check(m.Handle(caps, true, KeyMods.None) == new KeyVerdict(true, KeySignal.Press), "Caps Lock down is ours");
+        Check(m.Handle(caps, true, KeyMods.None) == new KeyVerdict(true, KeySignal.None), "auto-repeat is swallowed and says nothing");
+        Check(m.Handle(d, true, KeyMods.None) == default, "other keys pass while talking");
+        Check(m.Handle(caps, false, KeyMods.None) == new KeyVerdict(true, KeySignal.Release), "Caps Lock up is ours");
+        Check(m.Handle(caps, true, KeyMods.Shift) == default && m.Handle(caps, false, KeyMods.None) == default, "Shift + Caps Lock switches capitals, even if Shift comes up first");
+        Check(m.Handle(caps, true, KeyMods.None, () => true) == default && m.Handle(caps, true, KeyMods.None) == default && m.Handle(caps, false, KeyMods.None) == default, "a full-screen game keeps the whole key press");
+        Check(m.Handle(caps, true, KeyMods.None).Signal == KeySignal.Press, "and the next press is ours again");
+
+        m = For("Alt+D");
+        Check(m.Handle(d, true, KeyMods.None) == default && m.Handle(d, false, KeyMods.None) == default, "D alone types d");
+        Check(m.Handle(d, true, KeyMods.Alt | KeyMods.Ctrl) == default && m.Handle(d, false, KeyMods.Alt) == default, "extra modifiers don't match");
+        Check(m.Handle(d, true, KeyMods.Alt) == new KeyVerdict(true, KeySignal.Press, true), "Alt + D starts, and stops the menu bar opening");
+        Check(m.Handle(lalt, false, KeyMods.Alt) == new KeyVerdict(false, KeySignal.Release), "letting go of Alt first counts");
+        Check(m.Handle(d, true, KeyMods.None) == new KeyVerdict(true, KeySignal.None) && m.Handle(d, false, KeyMods.None) == new KeyVerdict(true, KeySignal.None), "and the D still held isn't typed");
+        Check(m.Handle(d, true, KeyMods.None) == default, "then D is a letter again");
+
+        m = For("Ctrl+Win");
+        Check(m.Handle(lctrl, true, KeyMods.None) == default, "Ctrl alone does nothing");
+        Check(m.Handle(lwin, true, KeyMods.Ctrl) == new KeyVerdict(false, KeySignal.Press, true), "Ctrl + Win starts, and stops the Start menu opening");
+        Check(m.Handle(lwin, true, KeyMods.Ctrl | KeyMods.Win) == default, "auto-repeat says nothing");
+        Check(m.Handle(d, true, KeyMods.Ctrl | KeyMods.Win) == new KeyVerdict(false, KeySignal.Interrupt), "Ctrl + Win + D belongs to Windows");
+        Check(m.Handle(lctrl, false, KeyMods.Ctrl | KeyMods.Win) == default && m.Handle(lwin, false, KeyMods.Win) == default, "nothing more after that");
+        Check(m.Handle(lwin, true, KeyMods.None) == default && m.Handle(lctrl, true, KeyMods.Win).Signal == KeySignal.Press && m.Handle(lwin, false, KeyMods.Ctrl | KeyMods.Win).Signal == KeySignal.Release, "either order works");
+
+        m = For("Ctrl+Shift+Space");
+        Check(m.Handle(space, true, KeyMods.Ctrl | KeyMods.Shift) == new KeyVerdict(true, KeySignal.Press), "no mask needed without Alt or Win");
+    }
+
+    static void TriggerTests()
+    {
+        var acts = new List<TriggerAction>();
+        DictationTrigger New(bool doubleTap = true) { acts.Clear(); return new DictationTrigger(acts.Add) { DoubleTap = doubleTap }; }
+        void Expect(string what, params TriggerAction[] want) { Check(acts.SequenceEqual(want), $"{what}: got {string.Join(", ", acts)}"); acts.Clear(); }
+
+        var t = New();
+        t.Press(Ms(0)); Expect("key down opens the microphone at once", TriggerAction.OpenMic);
+        t.Tick(Ms(199)); Expect("not a hold yet");
+        t.Tick(Ms(200)); Expect("a hold at 0.2 s", TriggerAction.Begin);
+        t.Release(Ms(900)); Expect("letting go finishes", TriggerAction.Finish);
+        Check(!t.IsActive && t.Deadline == null, "back to rest");
+
+        t = New(); t.Press(Ms(0)); t.Release(Ms(199)); acts.Clear();
+        t.Tick(Ms(499)); Expect("a tap waits for a second one");
+        t.Tick(Ms(500)); Expect("a single tap does nothing", TriggerAction.Discard);
+
+        t = New(); t.Press(Ms(0)); t.Release(Ms(250)); Expect("a late timer still counts as a hold", TriggerAction.OpenMic, TriggerAction.Begin, TriggerAction.Finish);
+
+        t = New(); t.Press(Ms(0)); t.Release(Ms(80)); t.Press(Ms(499)); Expect("second tap in time", TriggerAction.OpenMic, TriggerAction.Begin);
+        t.Release(Ms(798)); Expect("goes hands-free", TriggerAction.HandsFree);
+        Check(t.IsHandsFree, "hands-free");
+        t.Press(Ms(1297)); Expect("a quick third tap cancels", TriggerAction.Cancel);
+        t.Release(Ms(1350)); Expect("its release says nothing");
+
+        t = New(); t.Press(Ms(0)); t.Release(Ms(80)); t.Press(Ms(300)); t.Release(Ms(380)); acts.Clear();
+        t.Press(Ms(880)); Expect("from 0.5 s on, one press finishes", TriggerAction.Finish);
+
+        t = New(); t.Press(Ms(0)); t.Release(Ms(80)); t.Press(Ms(300)); acts.Clear(); t.Release(Ms(600)); Expect("a second tap held 0.3 s is a hold", TriggerAction.Finish);
+        t = New(); t.Press(Ms(0)); t.Release(Ms(80)); t.Press(Ms(500)); Expect("too late for a double tap: a new first tap", TriggerAction.OpenMic, TriggerAction.Discard, TriggerAction.OpenMic);
+        t = New(doubleTap: false); t.Press(Ms(0)); t.Release(Ms(100)); Expect("with double-tap off, a tap ends at once", TriggerAction.OpenMic, TriggerAction.Discard);
+
+        t = New(); t.ToggleHandsFree(Ms(0)); Expect("one press of the hands-free shortcut starts", TriggerAction.OpenMic, TriggerAction.Begin);
+        t.ToggleHandsFree(Ms(5000)); Expect("one press stops", TriggerAction.Finish);
+        t = New(); t.ToggleHandsFree(Ms(0)); acts.Clear(); t.Finish(Ms(100)); Expect("a click on the card never cancels", TriggerAction.Finish);
+
+        t = New(); t.Press(Ms(0)); acts.Clear(); t.Cancel(); Expect("Esc before the card shows is silent", TriggerAction.Discard);
+        t = New(); t.Press(Ms(0)); t.Tick(Ms(200)); acts.Clear(); t.Cancel(); Expect("Esc while holding cancels", TriggerAction.Cancel);
+        t.Release(Ms(400)); Expect("and the release says nothing");
+    }
+
+    static readonly Random Rng = new(7);
+    static float[] Sound(double seconds, double volume)
+    {
+        var s = new float[(int)(seconds * SpeechGate.SampleRate)];
+        // Speech rises and falls several times a second; a room's hiss stays level.
+        for (int i = 0; i < s.Length; i++) s[i] = (float)((Rng.NextDouble() * 2 - 1) * (0.002 + volume * Math.Pow(Math.Sin(i * Math.PI / 4000), 2)));
+        return s;
+    }
+    static float[] Quiet(double seconds) => Sound(seconds, 0);
+
+    static void GateTests()
+    {
+        static SpeechGate Of(params float[][] parts) { var g = new SpeechGate(); foreach (var p in parts) g.Add(p); return g; }
+        Check(!Of().MayHaveSpeech() && !Of(new float[16000]).MayHaveSpeech() && !Of(Quiet(3)).MayHaveSpeech(), "nothing, silence and hiss aren't speech");
+        Check(Of(Sound(1, .3)).MayHaveSpeech() && Of(Sound(.3, .3)).MayHaveSpeech(), "speech is, however short");
+        Check(Of(Quiet(1), Sound(1, .02), Quiet(1)).MayHaveSpeech(), "so is speech into a very quiet microphone");
+
+        Check(Of(Sound(10, .3), Quiet(2), Sound(2, .3)).FindSplit() == 0, "nothing under 15 s is cut");
+        Check(Of(Sound(20, .3)).FindSplit() == 0, "no cut without a pause");
+        Check(Of(Sound(12, .3), Quiet(.6), Sound(6, .3)).FindSplit() == 0, "a short pause isn't enough");
+        var gate = Of(Sound(12, .3), Quiet(1.4), Sound(4, .3));
+        double cut = gate.FindSplit() / 16000.0;
+        Check(cut is > 12.2 and < 13.3, $"cuts in the middle of a long pause (at {cut:F2} s)");
+        Check(gate.CutAt(gate.FindSplit()) && gate.FindSplit() == 0 && gate.MayHaveSpeech(), "and carries on with the rest");
+        cut = Of(Sound(70, .3)).FindSplit() / 16000.0;
+        Check(cut is > 30 and <= 70, "someone who never pauses is cut after a minute anyway");
+
+        gate = Of(Sound(15, .3), Quiet(2));
+        Check(Math.Abs(gate.QuietSeconds()!.Value - 2) < .2, "counts the quiet at the end");
+        gate.CutAt(gate.FindSplit());
+        gate.Add(Quiet(16));
+        Check(!gate.MayHaveSpeech() && gate.QuietSeconds() == null, "after speech, hiss alone is still quiet");
+    }
+
+    sealed class FakeMic : IDictationMic
+    {
+        public int Id, Stops, Discards;
+        public float[]? Tail;
+        public int Start() => ++Id;
+        public void Stop(int id, Action done) { Stops++; if (Tail != null) Heard?.Invoke(id, Tail); done(); }
+        public void Discard(int id) => Discards++;
+        public event Action<int, float[]>? Heard;
+        public event Action<int, DictationProblem>? Failed;
+        public void Say(float[] s) => Heard?.Invoke(Id, s);
+        public void SayAs(int id, float[] s) => Heard?.Invoke(id, s);
+        public void Fail(DictationProblem p) => Failed?.Invoke(Id, p);
+    }
+
+    sealed class FakeEngine : ISpeechEngine
+    {
+        public int Prepared;
+        public readonly List<(float[] Pcm, CancellationToken Ct, TaskCompletionSource<string> Answer)> Asked = new();
+        public void Prepare() => Prepared++;
+        public Task<string> TranscribeAsync(float[] pcm, CancellationToken ct) { var a = new TaskCompletionSource<string>(); Asked.Add((pcm, ct, a)); return a.Task; }
+    }
+
+    static void SessionTests()
+    {
+        TimeSpan now = default;
+        FakeMic mic = null!; FakeEngine engine = null!; DictationSession s = null!; List<DictationResult> texts = null!;
+        void New() { now = Ms(1000); mic = new(); engine = new(); texts = new(); s = new(mic, engine, () => now); s.Finished += texts.Add; }
+        void At(double ms) { now = Ms(1000 + ms); s.Tick(now); }
+        void Hold(double ms, params float[][] sound) { s.Press(now); At(200); foreach (var x in sound) mic.Say(x); At(ms); s.Release(now); At(ms + 150); }
+
+        New(); s.Press(now);
+        Check(mic.Id == 1 && engine.Prepared == 1 && s.Phase == DictationPhase.Idle && s.IsBusy, "key down opens the microphone and loads the model, showing nothing");
+        At(200); Check(s.Phase == DictationPhase.Listening, "the card appears at 0.2 s");
+        mic.Say(Sound(1, .3)); At(1500); s.Release(now);
+        Check(s.Phase == DictationPhase.Working && mic.Stops == 0, "keeps recording just after letting go");
+        mic.Tail = Sound(.1, .3); At(1650);
+        Check(mic.Stops == 1 && engine.Asked.Count == 1 && engine.Asked[0].Pcm.Length == 17600, "the last word is included");
+        s.Press(now); Check(mic.Id == 1, "presses while working are ignored");
+        now += Ms(300); engine.Asked[0].Answer.SetResult(" Hello there. ");
+        Check(texts.Single() is { Text: "Hello there.", StoppedItself: false } r && r.Spoken == Ms(1100) && r.Waited == Ms(450), "the text arrives, trimmed and timed");
+        Check(s.Phase == DictationPhase.Done && !s.IsBusy, "done");
+        now += Ms(1399); s.Tick(now); Check(s.Phase == DictationPhase.Done, "stays 1.4 s");
+        now += Ms(1); s.Tick(now); Check(s.Phase == DictationPhase.Idle && s.Deadline == null, "then rests with no timer");
+
+        New(); s.Press(now); At(50); s.Release(now); At(500);
+        Check(mic.Discards == 1 && s.Phase == DictationPhase.Idle && engine.Asked.Count == 0, "a stray tap leaves no trace");
+        New(); Hold(400, Quiet(.4)); Check(s.Phase == DictationPhase.Idle && engine.Asked.Count == 0, "a brief hold without a word closes quietly");
+        New(); Hold(2000, Quiet(2)); Check(s.Phase == DictationPhase.NoSound && engine.Asked.Count == 0, "a long one says nothing was heard");
+        s.Retry(now); Check(s is { Phase: DictationPhase.Listening, IsHandsFree: true } && mic.Id == 2, "Retry listens with nothing held");
+        New(); Hold(2000, Sound(2, .3)); engine.Asked[0].Answer.SetResult(" "); Check(s.Phase == DictationPhase.NoSound && texts.Count == 0, "no words is no sound too");
+
+        New(); s.Press(now); At(200); mic.Say(Sound(1, .3)); s.Cancel();
+        Check(s.Phase == DictationPhase.Cancelled && mic.Discards == 1, "Esc while talking cancels");
+        New(); Hold(1000, Sound(1, .3)); s.Cancel();
+        Check(s.Phase == DictationPhase.Cancelled && engine.Asked[0].Ct.IsCancellationRequested, "Esc while working cancels");
+        engine.Asked[0].Answer.SetResult("too late"); Check(texts.Count == 0 && s.Phase == DictationPhase.Cancelled, "and a late answer is dropped");
+
+        New(); s.Press(now); At(200); mic.Say(Sound(.5, .3)); s.Cancel(); s.Press(now); now += Ms(200); s.Tick(now);
+        mic.SayAs(1, Sound(5, .3)); mic.Say(Sound(1, .3)); now += Ms(800); s.Release(now); now += Ms(150); s.Tick(now);
+        Check(engine.Asked.Single().Pcm.Length == 16000, "sound from an old recording never leaks into a new one");
+
+        New(); s.Press(now); At(200); mic.Fail(DictationProblem.MicrophoneBlocked);
+        Check(s is { Phase: DictationPhase.Problem, Problem: DictationProblem.MicrophoneBlocked, IsBusy: false }, "a blocked microphone is named");
+        New(); Hold(1000, Sound(1, .3)); engine.Asked[0].Answer.SetException(new IOException("gone"));
+        Check(s is { Phase: DictationPhase.Problem, Problem: DictationProblem.EngineFailed }, "an engine failure is named");
+        s.Retry(now); Check(engine.Asked.Count == 2 && engine.Asked[1].Pcm.SequenceEqual(engine.Asked[0].Pcm) && s.Phase == DictationPhase.Working && mic.Id == 1, "Retry reuses the recording");
+        engine.Asked[1].Answer.SetException(new IOException("again")); s.Retry(now); Check(engine.Asked.Count == 3, "as often as needed");
+        engine.Asked[2].Answer.SetResult("Saved."); Check(texts.Single().Text == "Saved.", "and nothing is lost");
+
+        New(); s.ToggleHandsFree(now); mic.Say(Sound(16, .3)); mic.Say(Quiet(1.5)); mic.Say(Sound(3, .3));
+        Check(engine.Asked.Count == 1 && s.Phase == DictationPhase.Listening, "a long recording is worked on during pauses");
+        At(20000); s.Click(now); At(20150); Check(engine.Asked.Count == 2 && engine.Asked.Sum(a => a.Pcm.Length) == 16000 * 41 / 2, "no sound is lost at the cut");
+        engine.Asked[1].Answer.SetResult("Second."); Check(texts.Count == 0, "waits for every piece");
+        engine.Asked[0].Answer.SetResult("First."); Check(texts.Single().Text == "First. Second.", "and keeps them in order");
+
+        New(); s.ToggleHandsFree(now); mic.Say(Sound(5, .3)); int asked = 0;
+        for (int i = 1; i <= 130 && s.Phase == DictationPhase.Listening; i++) { now = Ms(1000 + 5000 + i * 1000); mic.Say(Quiet(1)); asked = i; }
+        Check(s.Phase == DictationPhase.Working && asked is >= 118 and <= 122, $"a forgotten one stops after 2 minutes of quiet (after {asked} s)");
+        now += Ms(150); s.Tick(now); foreach (var a in engine.Asked.ToList()) a.Answer.TrySetResult("Words.");
+        Check(engine.Asked.Count == 1 && texts.Single() is { Text: "Words.", StoppedItself: true }, "keeps the words, never sends the silence, and says it stopped itself");
+
+        New(); s.Press(now); At(200); mic.Say(Sound(1, .3)); s.Stop(); Check(s.Phase == DictationPhase.Idle && mic.Discards == 1 && s.Deadline == null, "switching the mod off ends everything");
+    }
+
+    static async Task ProtocolTests()
+    {
+        using var pipe = new MemoryStream();
+        EngineProtocol.Write(pipe, EngineMessage.Transcribe, 42, new byte[] { 1, 2, 3 });
+        EngineProtocol.Write(pipe, EngineMessage.Cancel, 43, default);
+        long whole = pipe.Length;
+        pipe.Position = 0;
+        Check(await EngineProtocol.ReadAsync(pipe) is { Kind: EngineMessage.Transcribe, Id: 42, Body: [1, 2, 3] }, "messages arrive whole");
+        Check(await EngineProtocol.ReadAsync(pipe) is { Kind: EngineMessage.Cancel, Id: 43, Body.Length: 0 }, "and empty");
+        Check(await EngineProtocol.ReadAsync(pipe) == null, "the end means the other side has gone");
+        pipe.SetLength(whole - 9 - 1); pipe.Position = 0;
+        Check(await EngineProtocol.ReadAsync(pipe) == null, "so does half a message");
+    }
+
+    // Needs the engine and the model, so it isn't part of the normal run: --dictation-engine <AgyPet.exe> <16 kHz mono wav>
+    public static async Task EngineAsync(string exe, string wav)
+    {
+        float[] pcm = ReadWav(wav);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        async Task<string> Timed(string what, Task<string> task) { watch.Restart(); string text = await task; Console.WriteLine($"{what}: {watch.Elapsed.TotalSeconds:F2} s, {text.Length} characters"); return text; }
+        static bool Alive(int id) { try { return !System.Diagnostics.Process.GetProcessById(id).HasExited; } catch (ArgumentException) { return false; } }
+
+        using var engine = new EngineClient(ModelStore.Find, TimeSpan.FromSeconds(2), () => new System.Diagnostics.ProcessStartInfo(exe, EngineProtocol.Command));
+        string first = await Timed("cold, with loading", engine.TranscribeAsync(pcm, default));
+        Check(first.Length > 0, "the engine hears words");
+        Check(await Timed("warm", engine.TranscribeAsync(pcm, default)) == first, "same sound, same words");
+
+        int before = engine.ProcessId!.Value;
+        var interrupted = engine.TranscribeAsync(pcm, default);
+        await Task.Delay(100);
+        Check(!interrupted.IsCompleted, "still working when it's killed");
+        System.Diagnostics.Process.GetProcessById(before).Kill();
+        Check(await Timed("killed mid-sentence, then recovered", interrupted) == first && engine.ProcessId != before, "a killed engine comes back without losing the recording");
+
+        using (var cts = new CancellationTokenSource())
+        {
+            var cancelled = engine.TranscribeAsync(pcm, cts.Token);
+            await Task.Delay(100);
+            cts.Cancel();
+            watch.Restart();
+            await engine.TranscribeAsync(new float[1600], default);
+            Console.WriteLine($"engine free again {watch.Elapsed.TotalSeconds:F2} s after a cancel");
+            bool threw = false;
+            try { await cancelled; } catch (OperationCanceledException) { threw = true; }
+            Check(threw && await Timed("next one after a cancel", engine.TranscribeAsync(pcm, default)) == first, "cancelling stops one and leaves the next alone");
+        }
+
+        // A quiet microphone: 4% of full volume.
+        float scale = .04f / pcm.Max(Math.Abs);
+        Check(await Timed("very quiet recording", engine.TranscribeAsync(pcm.Select(s => s * scale).ToArray(), default)) == first, "a quiet microphone gives the same words");
+
+        int idle = engine.ProcessId!.Value;
+        await Task.Delay(3000);
+        Check(engine.ProcessId == null && !Alive(idle), "closes when unused");
+        Check(await Timed("after closing", engine.TranscribeAsync(pcm, default)) == first, "and starts again when needed");
+        int last = engine.ProcessId!.Value;
+        engine.Dispose();
+        await Task.Delay(500);
+        Check(!Alive(last), "nothing is left running");
+        Console.WriteLine("Dictation engine tests passed.");
+    }
+
+    // Does cutting a long recording change the words? --dictation-split <AgyPet.exe> <long 16 kHz mono wav>
+    public static async Task SplitAsync(string exe, string wav)
+    {
+        float[] pcm = ReadWav(wav);
+        using var engine = new EngineClient(ModelStore.Find, TimeSpan.FromMinutes(1), () => new System.Diagnostics.ProcessStartInfo(exe, EngineProtocol.Command));
+        static string[] Words(string s) => s.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => w.Trim('.', ',', '?', '!')).ToArray();
+        string[] whole = Words(await engine.TranscribeAsync(pcm, default));
+
+        var gate = new SpeechGate();
+        var texts = new List<string>();
+        var lengths = new List<double>();
+        int start = 0;
+        for (int i = 0; i < pcm.Length; i += 800)
+        {
+            gate.Add(pcm.AsSpan(i, Math.Min(800, pcm.Length - i)));
+            if (gate.FindSplit() is not (> 0 and var cut)) continue;
+            if (gate.CutAt(cut)) texts.Add(await engine.TranscribeAsync(pcm[start..(start + cut)], default));
+            lengths.Add(cut / 16000.0);
+            start += cut;
+        }
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        texts.Add(await engine.TranscribeAsync(pcm[start..], default));
+        lengths.Add((pcm.Length - start) / 16000.0);
+        string[] parts = Words(string.Join(" ", texts));
+
+        var row = Enumerable.Range(0, parts.Length + 1).ToArray();
+        for (int i = 1; i <= whole.Length; i++)
+            for (int j = 1, corner = row[0], _ = row[0] = i; j <= parts.Length; j++)
+                (corner, row[j]) = (row[j], Math.Min(Math.Min(row[j], row[j - 1]) + 1, corner + (whole[i - 1] == parts[j - 1] ? 0 : 1)));
+        Console.WriteLine($"{pcm.Length / 16000.0:F0} s cut into {string.Join(", ", lengths.Select(l => l.ToString("F0")))} s. {row[^1]} of {whole.Length} words differ. Left to do when you stop: {watch.Elapsed.TotalSeconds:F2} s");
+    }
+
+    static float[] ReadWav(string wav)
+    {
+        byte[] file = File.ReadAllBytes(wav);
+        int data = file.AsSpan().IndexOf("data"u8) + 8;
+        bool floats = BitConverter.ToUInt16(file, 20) == 3;
+        var pcm = new float[(file.Length - data) / (floats ? 4 : 2)];
+        for (int i = 0; i < pcm.Length; i++) pcm[i] = floats ? BitConverter.ToSingle(file, data + i * 4) : BitConverter.ToInt16(file, data + i * 2) / 32768f;
+        return pcm;
+    }
+
+    // "Says" the same sentence each time it is opened, all at once.
+    sealed class RecordedMic(float[] pcm, Action<Action> post) : IDictationMic
+    {
+        private int _id;
+        public int Start() { int id = ++_id; post(() => Heard?.Invoke(id, pcm)); return id; }
+        public void Stop(int id, Action done) => post(done);
+        public void Discard(int id) { }
+        public event Action<int, float[]>? Heard;
+        public event Action<int, DictationProblem>? Failed { add { } remove { } }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, nuint extra);
+
+    // The whole path with real key presses, on F24 because nothing else uses it: --ui-dictation <AgyPet.exe> <16 kHz mono wav>
+    public static void Ui(string exe, string wav, Func<AgyPet.MainWindow> createPod)
+    {
+        const byte f24 = 0x87, esc = 0x1B;
+        static void Down(byte k) => keybd_event(k, 0, 0, 0);
+        static void Up(byte k) => keybd_event(k, 0, 2, 0);
+        static void Pump(double ms)
+        {
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = Ms(ms) };
+            timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+            timer.Start();
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+        }
+        static bool Until(Func<bool> done, double ms) { var w = System.Diagnostics.Stopwatch.StartNew(); while (!done() && w.ElapsedMilliseconds < ms) Pump(10); return done(); }
+
+        float[] pcm = ReadWav(wav);
+        var module = (DictationModule)AgyPet.Modules.ModuleRegistry.Get(DictationModule.ModuleId)!;
+        var results = new List<DictationResult>();
+        module.Deliver = results.Add;
+        module.CreateMic = post => new RecordedMic(pcm, post);
+        module.EngineCommand = () => new System.Diagnostics.ProcessStartInfo(exe, EngineProtocol.Command);
+        var live = SettingsService.Instance;
+        live.UpdateDictation(d => { d.Enabled = true; d.Shortcut = "F24"; });
+        live.DeveloperMode = true;
+        var window = createPod();
+        window.Show();
+        module.Start();
+        try
+        {
+            var session = module.Session ?? throw new Exception("Dictation: the mod is on");
+            void Shot(string name)
+            {
+                window.UpdateLayout();
+                var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)window.Width, 120, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                image.Render(window);
+                var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                using var file = File.Create($"obj/dictation-{name}.png");
+                png.Save(file);
+            }
+            Down(f24); Pump(60); Up(f24); Pump(600);
+            Check(results.Count == 0 && session.Phase == DictationPhase.Idle, "a stray tap does nothing");
+
+            for (int i = 1; i <= 20; i++)
+            {
+                Down(f24); Pump(300);
+                Check(session.Phase == DictationPhase.Listening && !session.IsHandsFree, $"hold {i} listens");
+                if (i == 1) { Pump(500); Shot("hold"); }
+                Up(f24);
+                Check(Until(() => results.Count == i, 5000), $"hold {i} gives text ({session.Phase})");
+            }
+            var holds = results.ToList(); results.Clear();
+            for (int i = 1; i <= 20; i++)
+            {
+                Down(f24); Pump(50); Up(f24); Pump(80); Down(f24); Pump(50); Up(f24);
+                Check(Until(() => session.IsHandsFree, 300), $"double-tap {i} goes hands-free");
+                Pump(550);
+                if (i == 1) Shot("handsfree");
+                Down(f24); Pump(40); Up(f24);
+                Check(Until(() => results.Count == i, 5000), $"double-tap {i} gives text ({session.Phase})");
+            }
+            if (results.Concat(holds).Select(r => r.Text).Distinct().Count() != 1) throw new Exception("Dictation: the same words every time");
+            var waits = results.Concat(holds.Skip(1)).Select(r => r.Waited.TotalSeconds).Order().ToList();
+            Console.WriteLine($"20 holds and 20 double-taps, all the same words. {pcm.Length / 16000.0:F1} s of speech ready after {waits[waits.Count / 2]:F2} s (slowest {waits[^1]:F2} s, first with loading {holds[0].Waited.TotalSeconds:F2} s)");
+
+            // Only sent while pod is taking Esc, so it can't reach another app.
+            Down(f24); Pump(300); Check(session.IsBusy, "listening before Esc"); Down(esc); Up(esc); Pump(50);
+            Check(session.Phase == DictationPhase.Cancelled, "Esc cancels"); Up(f24); Pump(1200);
+            Check(results.Count == 20 && session.Phase == DictationPhase.Idle, "and nothing arrives later");
+
+            // The real microphone, never printing what it hears.
+            module.Stop();
+            int heard = 0; float peak = 0;
+            using (var mic = new AgyPet.Native.MicCapture(a => window.Dispatcher.BeginInvoke(a)))
+            {
+                DictationProblem problem = DictationProblem.None;
+                var watch = new System.Diagnostics.Stopwatch(); double first = 0;
+                mic.Heard += (_, s) => { if (heard == 0) first = watch.Elapsed.TotalMilliseconds; heard += s.Length; peak = Math.Max(peak, s.Max(Math.Abs)); };
+                mic.Failed += (_, p) => problem = p;
+                Pump(1500);
+                Check(heard == 0, "a prepared microphone hears nothing");
+                Console.WriteLine("Windows shows the microphone in use while only prepared: " + InUse());
+                watch.Start(); int id = mic.Start(); Pump(1000);
+                string during = InUse();
+                bool stopped = false; mic.Stop(id, () => stopped = true); Check(Until(() => stopped, 1000), "stops");
+                Check(problem == DictationProblem.None && heard is > 14000 and < 18000, $"a second of sound arrives ({heard} samples, {problem})");
+                int before = heard; Pump(400); Check(heard == before, "and none after stopping");
+                Console.WriteLine($"Microphone: first sound after {first:F0} ms, {heard / 16000.0:F2} s heard in 1 s, peak {peak:P1}. In use while recording: {during}, after: {InUse()}");
+            }
+
+            static string InUse()
+            {
+                // Started from a packaged app such as Claude, the test is filed under that app.
+                using var root = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone");
+                var names = new List<string>();
+                foreach (var parent in new[] { root, root?.OpenSubKey("NonPackaged") })
+                    foreach (string name in parent?.GetSubKeyNames() ?? [])
+                    {
+                        using var key = parent!.OpenSubKey(name);
+                        if (key?.GetValue("LastUsedTimeStop") is long stop && stop == 0) names.Add(name.Split('#')[^1].Split('_')[0]);
+                    }
+                return names.Count == 0 ? "no" : "yes, by " + string.Join(" and ", names);
+            }
+
+            // Scroll Lock stands in for Caps Lock, which other dictation apps may be listening for.
+            const int scrollLock = 0x91;
+            bool on = AgyPet.Native.KeyHook.IsSwitchedOn(scrollLock);
+            AgyPet.Native.KeyHook.Tap(scrollLock); Pump(80); bool switched = AgyPet.Native.KeyHook.IsSwitchedOn(scrollLock) != on;
+            AgyPet.Native.KeyHook.Tap(scrollLock); Pump(80);
+            Check(switched && AgyPet.Native.KeyHook.IsSwitchedOn(scrollLock) == on, "a lock key can be read, switched and put back");
+            Console.WriteLine("Dictation live test passed.");
+        }
+        finally { Up(f24); module.Stop(); window.Close(); }
+    }
+
+    static void SettingsTests()
+    {
+        var s = new DictationSettings();
+        Check(!s.Enabled && s.Shortcut == "CapsLock" && s.DoubleTap && s.HandsFreeShortcut == "", "off by default, on Caps Lock");
+        s.Shortcut = "A"; s.HandsFreeShortcut = "Ctrl+C"; s.Normalize();
+        Check(s.Shortcut == "CapsLock" && s.HandsFreeShortcut == "", "a hand-edited bad shortcut goes back to the default");
+        s.HandsFreeShortcut = "CapsLock"; s.Normalize(); Check(s.HandsFreeShortcut == "", "one shortcut can't do both jobs");
+
+        var live = SettingsService.Instance;
+        bool dev = live.DeveloperMode;
+        live.DictationEnabled = true;
+        live.DeveloperMode = false; Check(!live.DictationActive, "locked without Developer mode");
+        live.DeveloperMode = true; Check(live.DictationActive, "unlocked with it");
+        live.DictationEnabled = false; live.DeveloperMode = dev;
+    }
+}
