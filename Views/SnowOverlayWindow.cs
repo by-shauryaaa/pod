@@ -113,7 +113,7 @@ public sealed unsafe class SnowOverlayWindow : IDisposable
         _hwnd = PInvoke.CreateWindowEx(
             (WINDOW_EX_STYLE)exStyle,
             _className,
-            "agPod snow",
+            "pod snow",
             WINDOW_STYLE.WS_POPUP,
             0, 0, 100, 100,
             HWND.Null,

@@ -21,7 +21,7 @@ public sealed class WifiMini : IMiniProvider
     public string MiniId => Id;
     public string MiniName => "Wi-Fi";
     public string MiniDescription => "Whether you're online, and the network's name";
-    public Geometry MiniIcon => _module.IsInternetConnected ? MaterialSymbols.WifiLock : MaterialSymbols.WifiAlert;
+    public Geometry MiniIcon => _module.IsInternetConnected ? MaterialSymbols.Wifi : MaterialSymbols.WifiOff;
     public bool DefaultEnabled => false;
     public bool IsExpandable => false;
 
@@ -34,7 +34,7 @@ public sealed class WifiMini : IMiniProvider
             if (!_module.IsEnabled) return MiniPresentation.Hidden;
             bool connected = _module.IsInternetConnected;
             Color surface = connected ? PodVisualSpec.Malachite : PodVisualSpec.Canary;
-            Geometry icon = connected ? MaterialSymbols.WifiLock : MaterialSymbols.WifiAlert;
+            Geometry icon = connected ? MaterialSymbols.Wifi : MaterialSymbols.WifiOff;
             string text = connected
                 ? (_module.IsPrivacy ? "Connected" : _module.NetworkName)
                 : "Not connected";

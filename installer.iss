@@ -1,14 +1,14 @@
 ; Canonical Windows installer. Publish the release to dist\arm64 or dist\x64 before compiling.
 ; Keep this AppId stable for upgrades.
-#define MyAppName "agPod"
-#define MyAppVersion "0.9.1"
-#define MyAppPublisher "Google Antigravity Community"
+#define MyAppName "pod"
+#define MyAppVersion "1.0.0-beta"
+#define MyAppPublisher "pod"
 #define MyAppExeName "AgyPet.exe"
 #ifndef MyAppPublishDir
   #define MyAppPublishDir "dist"
 #endif
 #ifndef MyAppOutputBaseFilename
-  #define MyAppOutputBaseFilename "agPod-Setup"
+  #define MyAppOutputBaseFilename "pod-Setup"
 #endif
 #ifndef MyAppArchAllowed
   #define MyAppArchAllowed "x64compatible arm64"
@@ -23,7 +23,10 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={localappdata}\agPod
-DisableDirPage=no
+; Always the per-user folder: only this user, SYSTEM and Administrators can write there. A folder picked
+; elsewhere (such as C:\agPod) would let any user on the PC replace agPod.exe, which then runs as you.
+DisableDirPage=yes
+UsePreviousAppDir=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=dist
@@ -50,10 +53,14 @@ Type: files; Name: "{app}\D3DCompiler_47_cor3.dll"
 Type: files; Name: "{app}\vcruntime140_cor3.dll"
 Type: files; Name: "{app}\AgyPet.deps.json"
 Type: files; Name: "{app}\AgyPet.runtimeconfig.json"
+; Shortcuts from when the app was called agPod.
+Type: files; Name: "{autoprograms}\agPod.lnk"
+Type: files; Name: "{autodesktop}\agPod.lnk"
 
 [Files]
 Source: "{#MyAppPublishDir}\AgyPet.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MyAppPublishDir}\agPod-hook.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "THIRD-PARTY-LICENSES"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
@@ -61,8 +68,8 @@ Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Classes\AppUserModelId\Google.Antigravity.Pod"; ValueType: string; ValueName: "DisplayName"; ValueData: "agPod"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\AppUserModelId\Google.Antigravity.Pod"; ValueType: string; ValueName: "IconUri"; ValueData: """{app}\{#MyAppExeName}"",0"; Flags: uninsdeletekey
+; An unused name from early versions.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\Google.Antigravity.Pod"; ValueType: none; Flags: deletekey dontcreatekey
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "AgyPet"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue; Tasks: startupicon
 
 [Run]
@@ -70,11 +77,9 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "install"; Flags: runhidden
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-; Revoke Google Calendar access and delete its stored credentials and event cache.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "purge-calendar-data"; Flags: runhidden waituntilterminated; RunOnceId: "PurgeCalendarData"
-; Delete the Last.fm key, secret and session from Credential Manager.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "purge-scrobbler-data"; Flags: runhidden waituntilterminated; RunOnceId: "PurgeScrobblerData"
-Filename: "{app}\{#MyAppExeName}"; Parameters: "uninstall"; Flags: runhidden; RunOnceId: "UninstallHooks"
+; Remove stored credentials, settings (config.json, AOD, Pomodoro), caches, logs and startup entry.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "purge-all-data"; Flags: runhidden waituntilterminated; RunOnceId: "PurgeAllData"
+Filename: "{app}\{#MyAppExeName}"; Parameters: "uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "UninstallHooks"
 
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;

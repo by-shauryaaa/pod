@@ -476,7 +476,7 @@ public sealed class AodPage : SettingsPage
         if (id.StartsWith("wifi") || id.StartsWith("captive")) return (ModColors.Wifi, SettingsIcons.Wifi);
         if (id.StartsWith("antigravity")) return (ModColors.Antigravity, SettingsIcons.Antigravity);
         if (id == "datetime") return (Colors.White, provider.MiniIcon);
-        if (id == "battery") return (Color.FromRgb(0x4C, 0xAF, 0x50), provider.MiniIcon);
+        if (id == "battery") return (PodPalette.Green, provider.MiniIcon);
 
         return (Colors.White, provider.MiniIcon);
     }

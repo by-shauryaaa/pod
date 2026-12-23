@@ -84,18 +84,20 @@ public partial class MainWindow
     private void EdgeLightTick()
     {
         if (_edgeLightDisposed) return;
+        // Not even the camera is checked during a pause, and a light turned on by hand doesn't come back after it.
+        if (_paused) _edgeLightManual = null;
         var s = SettingsService.Instance.EdgeLight;
         bool previewing = DateTime.Now < _edgeLightPreviewUntil;
-        bool triggered = EdgeLightRules.Triggered(s.Mode, EdgeLightCameraOn(s.Mode));
+        bool triggered = !_paused && EdgeLightRules.Triggered(s.Mode, EdgeLightCameraOn(s.Mode));
         // A tray toggle lasts until what the settings ask for changes.
         if (triggered != _edgeLightTriggered) { _edgeLightTriggered = triggered; _edgeLightManual = null; }
-        bool show = EdgeLightRules.ShouldShow(triggered, _edgeLightManual, previewing, UserActivity.Instance.IsLocked);
+        bool show = !_paused && EdgeLightRules.ShouldShow(triggered, _edgeLightManual, previewing, UserActivity.Instance.IsLocked);
 
         if (show) ShowEdgeLight(s);
-        else _edgeLightWindow?.HideLight(EdgeLightAnimates);
+        else _edgeLightWindow?.HideLight(EdgeLightAnimates && !_paused);
 
         // Watch the camera while it can turn the light on; otherwise only while something is showing.
-        bool watch = show || previewing || s.Mode != EdgeLightMode.Off || _edgeLightManual != null;
+        bool watch = !_paused && (show || previewing || s.Mode != EdgeLightMode.Off || _edgeLightManual != null);
         if (watch && !_edgeLightWatch.IsEnabled) _edgeLightWatch.Start();
         else if (!watch) _edgeLightWatch.Stop();
         if (!show) _edgeLightPointer.Stop();

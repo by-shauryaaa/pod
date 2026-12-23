@@ -59,8 +59,8 @@ public sealed record PresenterInput(
 
 public static class CalendarPresenter
 {
-    public static readonly Color DefaultChipColor = Color.FromRgb(0x9F, 0xEE, 0xFF);
-    public static readonly Color PrivacyChipColor = Color.FromRgb(0xCC, 0xCC, 0xCC);
+    public static readonly Color DefaultChipColor = PodPalette.Sky;
+    public static readonly Color PrivacyChipColor = PodPalette.Paper;
     public const string Busy = "Busy";
 
     public static CalendarCardViewModel? Build(PresenterInput input)

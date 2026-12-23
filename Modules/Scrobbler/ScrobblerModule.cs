@@ -33,11 +33,11 @@ public sealed class ScrobblerServices
 public enum ScrobblerState { Disabled, NotConnected, Starting, Unavailable, Listening, ReconnectNeeded, CheckKey }
 
 // Scrobbles what Windows' media controls report to Last.fm (plan §3). Its card is hidden except for a 2 s flash
-// after each accepted scrobble; it has no icon, so it stays out of the drawer.
-public sealed class ScrobblerModule : IPodCardModule, IModuleLifecycle, IPodDrawerHidden
+// after each accepted scrobble; the drawer has its last scrobble and the way to your profile.
+public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleLifecycle
 {
     public const string ModuleId = "scrobbler";
-    public static readonly Color Surface = Color.FromRgb(237, 237, 237);
+    public static readonly Color Surface = PodPalette.Paper;
     public static readonly TimeSpan FlashTime = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan LeaveHold = TimeSpan.FromSeconds(1);
 
@@ -84,7 +84,7 @@ public sealed class ScrobblerModule : IPodCardModule, IModuleLifecycle, IPodDraw
     public LastFmApp? SavedApp => _app;
     public ScrobblerState State { get; private set; } = ScrobblerState.Disabled;
     public string Status { get; private set; } = "Disabled";
-    public (string Title, DateTimeOffset At)? LastScrobble { get; private set; }
+    public (string Title, string Artist, DateTimeOffset At)? LastScrobble { get; private set; }
     public int LostPlays { get; private set; }
     // AUMIDs seen this session, for the Settings ignore list.
     public IReadOnlyList<string> SeenApps => _seenApps;
@@ -242,7 +242,7 @@ public sealed class ScrobblerModule : IPodCardModule, IModuleLifecycle, IPodDraw
         switch (outcome.Result)
         {
             case ScrobbleResult.Accepted:
-                LastScrobble = (request.Title, Services.WallClock());
+                LastScrobble = (request.Title, request.Artist, Services.WallClock());
                 _lastProblem = null;
                 if (request.PlayId >= 0) Flash(request.PlayId, request.Title, request.Artist);
                 break;
@@ -414,6 +414,46 @@ public sealed class ScrobblerModule : IPodCardModule, IModuleLifecycle, IPodDraw
         _flash = null;
         Publish();
         Schedule();
+    }
+
+    // --- All modules drawer ---
+
+    public Geometry LauncherIcon => MaterialSymbols.Artist;
+    public Color LauncherColor => Surface;
+    // The flash is too short to be worth opening; the drawer always shows the home state.
+    public CardPresentation? DrawerCard => null;
+
+    public DrawerHome? Home
+    {
+        get
+        {
+            static void OpenSettings() => MainWindow.Instance?.OpenSettingsWindow(ModuleId);
+            bool reconnect = State is ScrobblerState.ReconnectNeeded or ScrobblerState.CheckKey;
+            if (!IsConnected || reconnect)
+                return new DrawerHome(reconnect ? Status : "Connect Last.fm", null, reconnect ? Status : "Connect Last.fm", $"off|{Status}", () => new FrameworkElement[]
+                {
+                    PodHome.Note("Every song you finish gets saved to your profile."),
+                    PodHome.Row(PodHome.Button(reconnect ? "Fix it" : "Connect", OpenSettings, filled: true, Surface))
+                });
+            string note = AgyPet.Utils.PodPrivacy.Hides(AgyPet.Utils.PodPrivacy.Music) ? "Songs you finish are sent to your profile."
+                : LastScrobble is { } last ? $"Last sent\n{last.Title}\n{last.Artist}, {Ago(Services.WallClock() - last.At)}"
+                : "Songs you finish show up here.";
+            return new DrawerHome("Last.fm is on", null, "Last.fm is on", note, () => new FrameworkElement[]
+                { PodHome.Note(note), PodHome.Row(PodHome.Button("Your profile", OpenProfile, filled: true, Surface)) });
+        }
+    }
+
+    public void HomeClicked()
+    {
+        if (IsConnected) OpenProfile();
+        else MainWindow.Instance?.OpenSettingsWindow(ModuleId);
+    }
+
+    private void OpenProfile()
+    {
+        if (Username is not { Length: > 0 } user) return;
+        try { Services.OpenBrowser(new Uri("https://www.last.fm/user/" + Uri.EscapeDataString(user))); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
     }
 
     // Settings → Demo: shows the flash without scrobbling anything.

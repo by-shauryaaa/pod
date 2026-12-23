@@ -3,7 +3,7 @@ using AgyPet.Security;
 
 namespace AgyPet.Modules.Scrobbler.LastFm;
 
-// The user's own Last.fm API account (last.fm/api/account/create). agPod ships none.
+// The user's own Last.fm API account (last.fm/api/account/create). pod ships none.
 public sealed class LastFmApp
 {
     public string ApiKey { get; init; } = "";

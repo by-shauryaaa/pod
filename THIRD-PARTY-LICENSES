@@ -1,21 +1,11 @@
 # THIRD-PARTY SOFTWARE LICENSES
 
-This software bundles and embeds the following third-party fonts:
+This software bundles and embeds the following third-party fonts and icons. The SIL Open Font License below applies to Geist and Geist Mono.
 
 --------------------------------------------------------------------------------
 1. Geist & Geist Mono
    Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
    License: SIL Open Font License, Version 1.1 (https://openfontlicense.org)
-
---------------------------------------------------------------------------------
-2. General Sans
-   Copyright (c) Indian Type Foundry (https://www.indiantypefoundry.com)
-   License: SIL Open Font License, Version 1.1 (https://scripts.sil.org/OFL)
-
---------------------------------------------------------------------------------
-3. Azeret Mono
-   Copyright 2021 The Azeret Project Authors (https://github.com/displaay/azeret)
-   License: SIL Open Font License, Version 1.1 (https://scripts.sil.org/OFL)
 
 --------------------------------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
@@ -59,8 +49,8 @@ THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
 This software also embeds the following third-party icons:
 
 --------------------------------------------------------------------------------
-4. Material Symbols (Outlined): event_upcoming, today, cake, location_on, group,
-   meeting_room, globe_clock, play_arrow, pause, add, remove, timer
+2. Material Symbols Rounded (weight 400, grade 0, fill on): every icon in pod's
+   interface except the Antigravity logo, drawn from its path data
    Copyright Google LLC (https://github.com/google/material-design-icons)
    License: Apache License, Version 2.0
 

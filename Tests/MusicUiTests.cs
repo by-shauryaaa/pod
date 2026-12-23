@@ -240,12 +240,15 @@ static partial class Program
                 clock.Restart();
                 return;
             }
-            Check(Drawer().AccessView is ModuleAccessView, "Music access view in the drawer");
+            var music = Drawer().OpenCircle!;
+            bool live = module.Presentation.Visibility != CardVisibility.Hidden;
+            Check(music.ShowsCard == live && (!live || music.OpenView is MusicCardView), "Music opens its own card while there is a song to show");
+            Check(music.Width == 200 && (!live || music.Height > 200), $"at the card's own size ({music.Width} × {music.Height})");
             window.CloseModuleDrawer();
-            var settings = new AgyPet.Views.SettingsWindow { Width = 760, Height = 1100 };
+            var settings = new AgyPet.Views.PodSettings.PodSettingsWindow { Width = 1000, Height = 1100 };
             settings.NavigateTo("music"); settings.Show(); settings.UpdateLayout();
             var texts = Descendants<TextBlock>(settings).Select(t => t.Text).ToList();
-            Check(texts.Contains("Music Module") && texts.Contains("Spotify") && texts.Contains("Brave"), "Settings page lists the apps seen");
+            Check(texts.Contains("Spotify") && texts.Contains("Brave"), "Settings page lists the apps seen");
             SaveVisual(settings, "obj/music-settings.png");
             settings.Close();
             timer.Stop(); window.Close();

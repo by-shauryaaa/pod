@@ -30,6 +30,7 @@ public sealed class AntigravityPage : SettingsPage
     private Path _hookPillIcon = null!;
     private TextBlock _hookPillText = null!;
     private TextBlock _hookStatusTb = null!;
+    private bool _notInstalled;
     private System.Windows.Controls.Button _repairBtn = null!;
     private System.Windows.Controls.Button _actionBtn = null!;
     private TextBlock _versionTb = null!;
@@ -70,7 +71,7 @@ public sealed class AntigravityPage : SettingsPage
         var modInfo = new ModInfo(
             "antigravity",
             "Antigravity",
-            "Agent progress, approvals and results. Optional: nothing else in agPod needs it.",
+            "Agent progress, approvals and results. Optional: nothing else in pod needs it.",
             ModColors.Antigravity,
             SettingsIcons.Antigravity);
 
@@ -83,6 +84,16 @@ public sealed class AntigravityPage : SettingsPage
         var (root, body) = SettingsUi.ModPage(modInfo, _enableSwitch);
         _mainStack = body;
         Content = root;
+
+        if (!AntigravityProbe.IsInstalled() && !HookInstaller.IsInstalled())
+        {
+            // Nothing to connect to: say so instead of showing hook controls that can't work.
+            _notInstalled = true;
+            _enableSwitch.IsEnabled = false;
+            _mainStack.Children.Add(SettingsUi.Card(SettingsUi.Row("Antigravity isn't installed on this PC",
+                "This mod shows what Google Antigravity's agent is doing. Install Antigravity, then come back and switch it on.")));
+            return;
+        }
 
         BuildConnectionSection();
         BuildCardSection();
@@ -151,13 +162,14 @@ public sealed class AntigravityPage : SettingsPage
 
     private void RefreshHookStatus()
     {
+        if (_notInstalled) return;
         bool installed = HookInstaller.IsInstalled();
         var (statusText, _) = HookInstaller.GetDetailedStatus(PetStateManager.Instance.LastHookEventTime);
         _hookStatusTb.Text = statusText;
 
         if (installed)
         {
-            _hookPill.Background = new SolidColorBrush(Color.FromRgb(0x0B, 0xDA, 0x51));
+            _hookPill.Background = new SolidColorBrush(PodPalette.Green);
             _hookPillIcon.Data = SettingsIcons.StatusOk;
             _hookPillIcon.Fill = Brushes.Black;
             _hookPillText.Text = "Installed";
@@ -193,15 +205,16 @@ public sealed class AntigravityPage : SettingsPage
         var win = Window.GetWindow(this);
         if (HookInstaller.IsInstalled())
         {
-            if (MessageBox.Show(win, "Uninstall global hooks? Pod will stop receiving hook-based task updates. Native approval monitoring will remain available.",
-                    "Pod", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            var (ok, msg) = HookInstaller.Uninstall();
-            MessageBox.Show(win, msg, "Pod", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            if (MessageBox.Show(win, "Remove the hooks? This switches the Antigravity mod off; switch it back on to reconnect.",
+                    "pod", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            SettingsService.Instance.EnableAntigravity = false;
+            if (HookInstaller.IsInstalled()) HookInstaller.Uninstall();
         }
         else
         {
-            var (ok, msg) = HookInstaller.Install();
-            MessageBox.Show(win, msg, "Pod", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            SettingsService.Instance.EnableAntigravity = true;
+            var (ok, msg) = HookInstaller.IsInstalled() ? (true, "Connected to Antigravity.") : HookInstaller.Install();
+            MessageBox.Show(win, msg, "pod", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
         RefreshHookStatus();
     }
@@ -285,6 +298,7 @@ public sealed class AntigravityPage : SettingsPage
 
     private void RefreshApprovalStatus()
     {
+        if (_notInstalled) return;
         if (!SettingsService.Instance.EnableNativeApprovals)
         {
             _approvalStatusTb.Text = "Status: Disabled (notify-only layout)";
@@ -415,6 +429,7 @@ public sealed class AntigravityPage : SettingsPage
 
     private void OnSettingsReload()
     {
+        if (_notInstalled) return;
         _loading = true;
         _enableSwitch.IsChecked = SettingsService.Instance.EnableAntigravity;
 
@@ -449,6 +464,7 @@ public sealed class AntigravityPage : SettingsPage
 
     public override void OnSettingsChanged(string? propertyName)
     {
+        if (_notInstalled) return;
         if (propertyName is nameof(SettingsService.EnableAntigravity)
             or nameof(SettingsService.EnableNativeApprovals)
             or nameof(SettingsService.MaxVisibleFeedSteps)

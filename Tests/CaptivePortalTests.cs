@@ -353,9 +353,8 @@ static class CaptivePortalTests
         Check(module.CurrentState == PortalState.SigningIn, "Enters SigningIn after click");
 
         // Drawer access
-        var accessView = module.CreateAccessView();
-        module.ApplyAccessContent(accessView, false);
-        Check(accessView is ModuleAccessView, "Drawer access view created");
+        var access = (IPodModuleAccess)module;
+        Check(access.DrawerCard != null, "The drawer opens the card while signing in");
 
         // Demo states
         module.ShowDemo(CaptivePortalDemoKind.Connected);
@@ -392,7 +391,7 @@ static class CaptivePortalTests
         var presConnected = mini.MiniPresentation;
         Check(presConnected.Visible, "Connected mini is visible");
         Check(presConnected.Surface == PodVisualSpec.Malachite, "Connected mini surface is Malachite");
-        Check(presConnected.Icon == MaterialSymbols.WifiLock, "Connected mini icon is WifiLock");
+        Check(presConnected.Icon == MaterialSymbols.Wifi, "Connected mini icon is wifi");
         Check(presConnected.Text == "KIET", "Connected mini text is network name");
 
         // Mini: Click when connected opens ms-availablenetworks:
@@ -401,14 +400,14 @@ static class CaptivePortalTests
         Check(openedUri == "ms-availablenetworks:", "Connected click opens ms-availablenetworks:");
 
         // Mini: Privacy mode displays "Connected" when connected
-        SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = true);
+        SettingsService.Instance.PrivacyMode = true;
         try
         {
             Check(mini.MiniPresentation.Text == "Connected", "Privacy mode mini text is Connected");
         }
         finally
         {
-            SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = false);
+            SettingsService.Instance.PrivacyMode = false;
         }
 
         // Mini: Not connected state with portal URL
@@ -418,7 +417,7 @@ static class CaptivePortalTests
         var presNotConnected = mini.MiniPresentation;
         Check(presNotConnected.Visible, "Not connected mini is visible");
         Check(presNotConnected.Surface == PodVisualSpec.Canary, "Not connected mini surface is Canary");
-        Check(presNotConnected.Icon == MaterialSymbols.WifiAlert, "Not connected mini icon is WifiAlert");
+        Check(presNotConnected.Icon == MaterialSymbols.WifiOff, "Not connected mini icon is wifi_off");
         Check(presNotConnected.Text == "Not connected", "Not connected mini text is Not connected");
 
         // Mini: Click when portal is known opens portal URL

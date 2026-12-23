@@ -22,7 +22,7 @@ public sealed class MusicMini : IMiniProvider
     public string MiniId => Id;
     public string MiniName => "Music";
     public string MiniDescription => "Resume the last song, or open your music app";
-    public Geometry MiniIcon => MaterialSymbols.PlayCircle;
+    public Geometry MiniIcon => MaterialSymbols.MusicNote;
     public bool DefaultEnabled => false;
     public bool IsExpandable => false;
 

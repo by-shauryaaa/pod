@@ -31,7 +31,7 @@ public class AppConfigData
     public int InactiveConversationRetentionMinutes { get; set; } = 10;
     public int DecisionLogRetentionDays { get; set; } = 7;
     public bool EnableDecisionLogging { get; set; } = true;
-    // agPod shows things in the pod; Windows notifications are opt-in (master switch and each mod's own).
+    // pod shows things in the pod; Windows notifications are opt-in (master switch and each mod's own).
     public bool EnableToasts { get; set; } = false;
     public bool ToastDoNotDisturb { get; set; } = false;
     // 1 = notifications default to off. Configs saved before it existed are moved to off once (see PetConfig.Load).
@@ -53,6 +53,10 @@ public class AppConfigData
     public TrayClickAction TrayClickAction { get; set; } = TrayClickAction.Aod;
     public bool DeveloperMode { get; set; } = false;
 
+    // 0 until the first-run setup (the pod's hello and the setup window) has finished; configs from before it existed count as done.
+    public int SetupVersion { get; set; }
+    public const int CurrentSetupVersion = 1;
+
     // Settings → Pod & tray.
     public bool HideInFullscreen { get; set; } = true;
     [JsonConverter(typeof(JsonStringEnumConverter<AnimationMode>))]
@@ -64,7 +68,11 @@ public class AppConfigData
     public bool AntigravityHideWhenIdle { get; set; } = true;
     public bool AntigravityApprovalToasts { get; set; } = false;
 
-    // Settings → Privacy & data: what privacy mode hides, by area (see Utils/PodPrivacy).
+    // Settings → Privacy & data: app-wide privacy mode and what it hides, by area (see Utils/PodPrivacy).
+    public bool PrivacyMode { get; set; } = false;
+    public string PrivacyHotkey { get; set; } = "Ctrl+Alt+Shift+B";
+    // 1 = privacy mode and shortcut live at top level rather than under Calendar.
+    public int PrivacyDefaults { get; set; } = 1;
     public Dictionary<string, bool> PrivacyHides { get; set; } = new();
 
     // Settings → About & updates.
@@ -158,7 +166,15 @@ public static class PetConfig
                     if (!Enum.IsDefined(data.TrayClickAction)) data.TrayClickAction = TrayClickAction.Aod;
                     if (!Enum.IsDefined(data.AnimationMode)) data.AnimationMode = AnimationMode.FollowWindows;
                     data.Display ??= "";
+                    data.PrivacyHotkey ??= "";
                     data.PrivacyHides ??= new();
+                    bool saveNeeded = false;
+                    if (!json.Contains("\"SetupVersion\"", StringComparison.Ordinal))
+                    {
+                        // Someone already using pod: don't show them the first-run setup.
+                        data.SetupVersion = AppConfigData.CurrentSetupVersion;
+                        saveNeeded = true;
+                    }
                     if (!json.Contains("\"NotificationDefaults\"", StringComparison.Ordinal))
                     {
                         // Notifications used to be on by default; turn them all off once, then keep whatever the user picks.
@@ -167,8 +183,23 @@ public static class PetConfig
                         (data.Pomodoro ??= new()).NotificationsEnabled = false;
                         data.Downloads.NotificationsEnabled = false;
                         data.NotificationDefaults = 1;
-                        Save(data);
+                        saveNeeded = true;
                     }
+                    if (!json.Contains("\"PrivacyDefaults\"", StringComparison.Ordinal))
+                    {
+                        // Privacy mode and its shortcut used to live inside CalendarSettings; migrate them once.
+                        var calExt = data.Calendar?.ExtensionData;
+                        if (calExt != null)
+                        {
+                            if (calExt.Remove("PrivacyMode", out var pm) && pm.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                                data.PrivacyMode = pm.GetBoolean();
+                            if (calExt.Remove("PrivacyHotkey", out var ph) && ph.ValueKind == JsonValueKind.String)
+                                data.PrivacyHotkey = ph.GetString() ?? "";
+                        }
+                        data.PrivacyDefaults = 1;
+                        saveNeeded = true;
+                    }
+                    if (saveNeeded) Save(data);
                     return data;
                 }
             }

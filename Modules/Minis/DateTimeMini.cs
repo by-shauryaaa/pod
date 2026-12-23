@@ -23,7 +23,7 @@ public sealed record DateTimeMiniOptions(
 public sealed class DateTimeMini : IMiniProvider
 {
     public const string Id = "datetime";
-    public static readonly Color Surface = Colors.White;
+    public static readonly Color Surface = PodPalette.White;
 
     public static readonly MiniToggleOption ShowDateOption = new("showDate", "Show date", null, true);
     public static readonly MiniChoiceOption DateFormatOption = new("dateFormat", "Date format", null, new (string, string)[]

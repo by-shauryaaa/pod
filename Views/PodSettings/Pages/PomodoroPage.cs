@@ -182,7 +182,7 @@ public sealed class PomodoroPage : SettingsPage
         var s = SettingsService.Instance;
         var toastNote = SettingsUi.CreateTextBlock(
             !s.EnableToasts || s.ToastDoNotDisturb
-                ? "Notifications are off for agPod (General settings or Do not disturb)."
+                ? "Notifications are off for pod (General settings or Do not disturb)."
                 : "A Windows notification when a focus or break ends",
             12,
             FontWeights.Medium,

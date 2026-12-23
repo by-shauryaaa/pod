@@ -173,7 +173,6 @@ public static class SettingsSearchIndex
         ("about", "advanced", "Settings file"),
         ("about", "advanced", "Error logs"),
         ("about", "advanced", "Developer mode"),
-        ("about", "advanced", "Classic settings"),
         ("about", "advanced", "Reset settings"),
     };
 }

@@ -819,14 +819,14 @@ static class CalendarTests
 
         var settings = SettingsService.Instance;
         settings.DeveloperMode = true; // Calendar is "Coming soon" unless Developer mode is on.
+        settings.PrivacyMode = false;
+        settings.PrivacyHotkey = "";
         settings.UpdateCalendar(c =>
         {
             c.Enabled = true;
             c.Accounts = new() { new CalendarAccountConfig { Id = "acc", Label = "me@example.com" } };
             c.Calendars = new() { new CalendarSelection { AccountId = "acc", CalendarId = "me@example.com", Enabled = true, IsPrimary = true, Name = "Personal", ColorHex = "#D084E7" } };
             c.GoogleClientConfigured = true;
-            c.PrivacyMode = false;
-            c.PrivacyHotkey = "";
         });
 
         var module = new CalendarModule(services);
@@ -844,12 +844,12 @@ static class CalendarTests
                 "manual access shows a future event outside its reminder window");
             Check(module.Presentation == notificationBeforeAccess && ReferenceEquals(module.CurrentResult, phaseBeforeAccess)
                 && reminders.Count == 0, "manual access does not activate the notification or fire a reminder");
-            settings.UpdateCalendar(c => c.PrivacyMode = true);
+            settings.PrivacyMode = true;
             var privateAccess = module.BuildAccessModel(true)!;
             Check(privateAccess.Title == "Busy" && privateAccess.Description == null && privateAccess.MeetingText == null
                 && !privateAccess.ShowMore && !privateAccess.AllowTooltips && privateAccess.ShowJoin,
                 "manual future event is redacted in privacy mode while preserving explicit Join");
-            settings.UpdateCalendar(c => c.PrivacyMode = false);
+            settings.PrivacyMode = false;
 
             // Two minutes before the reminder: refresh first, so a cancellation is caught before toasting.
             int requestsBefore = google.Requests.Count;
@@ -887,10 +887,10 @@ static class CalendarTests
             module.More(module.CurrentResult!.Primary!.Event.InstanceKey);
             Check(opened.Count == 2 && opened[1].Host == "www.google.com", "More opens the Google event page");
 
-            settings.UpdateCalendar(c => c.PrivacyMode = true);
+            settings.PrivacyMode = true;
             module.More(module.CurrentResult!.Primary!.Event.InstanceKey);
             Check(opened.Count == 2, "More is disabled in privacy mode");
-            settings.UpdateCalendar(c => c.PrivacyMode = false);
+            settings.PrivacyMode = false;
 
             // Cancellation: the card disappears and the delivered toast is withdrawn.
             string key = module.CurrentResult!.Primary!.Event.InstanceKey;

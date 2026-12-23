@@ -346,7 +346,7 @@ public static class SettingsUi
 
     public static CheckBox Switch(bool on, Action<bool> changed, string automationName)
     {
-        var cb = new CheckBox { IsChecked = on };
+        var cb = new ClickableSwitch { IsChecked = on };
         cb.SetResourceReference(CheckBox.StyleProperty, "PsSwitch");
         AutomationProperties.SetName(cb, automationName);
         cb.Click += (_, _) => changed(cb.IsChecked == true);
@@ -373,7 +373,7 @@ public static class SettingsUi
 
         foreach (var opt in options)
         {
-            var rb = new RadioButton
+            var rb = new ClickableChoice
             {
                 Content = opt.Label,
                 GroupName = groupName,

@@ -8,7 +8,7 @@ using AgyPet.Security;
 
 namespace AgyPet.Utils;
 
-// What agPod keeps on this PC, for Settings → Privacy & data: clearing the cache and logs, and erasing everything.
+// What pod keeps on this PC, for Settings → Privacy & data: clearing the cache and logs, and erasing everything.
 public static class AppDataStore
 {
     private static string Roaming => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
@@ -30,9 +30,10 @@ public static class AppDataStore
             Path.Combine(LegacyDir, "native-approvals.log"),
             Path.Combine(LegacyDir, "hooks.jsonl")
         };
+        if (Directory.Exists(RoamingDir)) files.AddRange(SafeFiles(RoamingDir, "crash-*.log"));
         string calendarCache = Path.Combine(LocalDir, "calendar");
         if (Directory.Exists(calendarCache)) files.AddRange(SafeFiles(calendarCache));
-        return files.Where(File.Exists);
+        return files.Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists);
     }
 
     public static long CacheAndLogSize() => CacheAndLogFiles().Sum(f => { try { return new FileInfo(f).Length; } catch (IOException) { return 0L; } });
@@ -50,22 +51,48 @@ public static class AppDataStore
     }
 
     // Signs out of Google and Last.fm, deletes settings, cache and logs. Antigravity hooks and startup stay as they are.
-    public static async Task EraseEverythingAsync()
+    public static async Task EraseEverythingAsync(ISecretStore? secrets = null, System.Net.Http.HttpClient? http = null)
     {
+        var store = secrets ?? CredentialManagerStore.Instance;
         using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
         {
-            try { await CalendarSyncService.PurgeAllAsync(CredentialManagerStore.Instance, CalendarServices.SharedHttp, cts.Token); }
+            try { await CalendarSyncService.PurgeAllAsync(store, http ?? CalendarServices.SharedHttp, cts.Token); }
             catch (Exception) { }
         }
-        try { LastFmCredentials.DeleteAll(CredentialManagerStore.Instance); } catch (Exception) { }
+        try { LastFmCredentials.DeleteAll(store); } catch (Exception) { }
         ClearCacheAndLogs();
-        foreach (string file in new[] { PetConfig.GetConfigPath(), Path.Combine(LegacyDir, "config.json"), Path.Combine(LocalDir, "pomodoro.json") })
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            PetConfig.GetConfigPath(),
+            Path.Combine(RoamingDir, "config.json"),
+            Path.Combine(LegacyDir, "config.json"),
+            Path.Combine(RoamingDir, "native-capabilities.json"),
+            Path.Combine(LegacyDir, "native-capabilities.json"),
+            Path.Combine(LocalDir, "pomodoro.json")
+        };
+        foreach (string file in paths)
         {
             try { if (File.Exists(file)) File.Delete(file); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         try { Directory.Delete(Path.Combine(LocalDir, "calendar"), recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException) { }
+    }
+
+    // Uninstall cleanup: erases all stored credentials, settings, caches, logs, Windows startup entry and empty data folders.
+    public static async Task PurgeForUninstallAsync(ISecretStore? secrets = null, System.Net.Http.HttpClient? http = null, Action? disableStartup = null)
+    {
+        await EraseEverythingAsync(secrets, http);
+        try { (disableStartup ?? (() => StartupRegistration.SetEnabled(false)))(); } catch (Exception) { }
+        foreach (string dir in new[] { RoamingDir, LegacyDir })
+        {
+            try
+            {
+                if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+                    Directory.Delete(dir, recursive: false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException) { }
+        }
     }
 
     // Starts a fresh copy once this one has exited, then exits.
@@ -88,9 +115,9 @@ public static class AppDataStore
         _ => $"{bytes / (1024.0 * 1024.0):0.0} MB"
     };
 
-    private static IEnumerable<string> SafeFiles(string dir)
+    private static IEnumerable<string> SafeFiles(string dir, string searchPattern = "*")
     {
-        try { return Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).ToList(); }
+        try { return Directory.EnumerateFiles(dir, searchPattern, SearchOption.AllDirectories).ToList(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Array.Empty<string>(); }
     }
 }

@@ -251,7 +251,6 @@ public partial class MainWindow : Window
 
 
 
-    private Views.SettingsWindow? _settingsWindow;
 
     private Views.PodSettings.PodSettingsWindow? _podSettingsWindow;
 
@@ -328,75 +327,6 @@ public partial class MainWindow : Window
         catch { }
 
     }
-
-
-
-    public void OpenClassicSettingsWindow(string? targetPage = null)
-
-    {
-
-        if (_settingsWindow == null)
-
-        {
-
-            _settingsWindow = new Views.SettingsWindow();
-
-            _settingsWindow.Closed += (s, e) => _settingsWindow = null;
-
-            if (!string.IsNullOrEmpty(targetPage)) _settingsWindow.NavigateTo(targetPage);
-
-            _settingsWindow.Show();
-
-        }
-
-        else
-
-        {
-
-            if (!string.IsNullOrEmpty(targetPage)) _settingsWindow.NavigateTo(targetPage);
-
-            if (_settingsWindow.WindowState == WindowState.Minimized)
-
-                _settingsWindow.WindowState = WindowState.Normal;
-
-        }
-
-
-
-        try
-
-        {
-
-            _settingsWindow.Topmost = true;
-
-            _settingsWindow.Topmost = false;
-
-            _settingsWindow.Activate();
-
-            _settingsWindow.Focus();
-
-
-
-            IntPtr hwnd = new WindowInteropHelper(_settingsWindow).EnsureHandle();
-
-            if (hwnd != IntPtr.Zero)
-
-            {
-
-                ShowWindow(hwnd, SW_RESTORE);
-
-                BringWindowToTop(hwnd);
-
-                SetForegroundWindow(hwnd);
-
-            }
-
-        }
-
-        catch { }
-
-    }
-
 
 
     public MainWindow()
@@ -603,7 +533,8 @@ public partial class MainWindow : Window
 
     {
 
-        if (_launcherView.Visibility == Visibility.Visible && IsInside(_launcherView, clientPt)) return true;
+        // An open drawer card hangs below the shell.
+        if (_launcherView.OpenCircle is { } open && IsInside(open, clientPt)) return true;
 
         if (!_aodOverCards && ShellBorder.Visibility == Visibility.Visible && IsInside(ShellBorder, clientPt)) return true;
 
@@ -783,7 +714,7 @@ public partial class MainWindow : Window
 
             if (approvals.Count > 0) _demoTimer?.Stop();
 
-            PetStateManager.Instance.SyncNativeApprovals(approvals);
+            if (!_paused) PetStateManager.Instance.SyncNativeApprovals(approvals);
 
         });
 
@@ -827,7 +758,8 @@ public partial class MainWindow : Window
 
 
 
-        foreach (var module in ModuleRegistry.Modules.OfType<IModuleLifecycle>()) module.Start();
+        StartModules();
+        StartFirstRunIfNeeded();
 
     }
 
@@ -930,7 +862,6 @@ public partial class MainWindow : Window
 
         PodPause.Changed -= OnPodPauseChanged;
         _pauseTimer.Stop();
-        _settingsWindow?.Close();
         _podSettingsWindow?.Close();
 
         StopRendering();
@@ -974,6 +905,8 @@ public partial class MainWindow : Window
             if (_launcher.IsOpen) CloseModuleDrawer();
 
             _launcherMorphClock.Reset();
+
+            _drawerShifting = false;
 
             if (_anchorCard != null) return;
 
@@ -1105,7 +1038,7 @@ public partial class MainWindow : Window
 
         shellWidth = LauncherShellWidth(shellWidth);
 
-        double left = CenteredLeft(shellWidth);
+        double left = ShellLeft(shellWidth);
 
         if (_anchorBlend > 0 && _anchorIndex >= 0)
 
@@ -1183,7 +1116,7 @@ public partial class MainWindow : Window
 
         if (_launcher.IsOpen)
 
-            Height = Math.Max(Height, Math.Max(_launcherHeight, _launcherTargetHeight) + 19.0);
+            Height = Math.Max(Height, _launcherView.HangHeight + 19.0);
 
     }
 
@@ -1250,6 +1183,7 @@ public partial class MainWindow : Window
 
 
         bool animating = TickLauncherRadius();
+        animating |= TickDrawer();
 
         foreach (var card in _cards) animating |= card.Tick();
 
@@ -1277,7 +1211,7 @@ public partial class MainWindow : Window
 
         UpdateShellLayout();
 
-        animating |= _launcherMorphClock.IsRunning;
+        animating |= _launcherMorphClock.IsRunning || _drawerShifting;
 
 
 
@@ -1653,8 +1587,10 @@ public partial class MainWindow : Window
         }
 
         string desc = PodPause.Describe();
-        string tip = string.IsNullOrEmpty(desc) ? "agPod" : $"agPod · {desc}";
+        string tip = string.IsNullOrEmpty(desc) ? "pod" : $"pod · {desc}";
         _trayIconManager?.SetTooltip(tip);
+
+        ApplyPause();
 
         UpdateWindowVisibility();
     }

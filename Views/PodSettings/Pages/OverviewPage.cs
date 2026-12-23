@@ -519,7 +519,7 @@ public sealed class OverviewPage : SettingsPage
 
         {
 
-            switchControl = new CheckBox
+            switchControl = new ClickableSwitch
 
             {
 
@@ -954,7 +954,7 @@ public sealed class OverviewPage : SettingsPage
 
     {
 
-        return HookInstaller.IsInstalled() ? "Hooks installed" : "Hooks not installed";
+        return !AntigravityProbe.IsInstalled() ? "Not on this PC" : HookInstaller.IsInstalled() ? "Connected" : "Not connected";
 
     }
 
@@ -978,13 +978,13 @@ public sealed class OverviewPage : SettingsPage
 
             "Launch at startup",
 
-            "Start agPod when you sign in to Windows",
+            "Start pod when you sign in to Windows",
 
             startupSwitch);
 
 
 
-        var hotkeyText = SettingsService.Instance.Calendar.PrivacyHotkey;
+        var hotkeyText = SettingsService.Instance.PrivacyHotkey;
 
         if (string.IsNullOrWhiteSpace(hotkeyText)) hotkeyText = "No shortcut";
 
@@ -1012,11 +1012,11 @@ public sealed class OverviewPage : SettingsPage
 
 
 
-        var privacySwitch = SettingsUi.Switch(SettingsService.Instance.Calendar.PrivacyMode, on =>
+        var privacySwitch = SettingsUi.Switch(SettingsService.Instance.PrivacyMode, on =>
 
         {
 
-            SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = on);
+            SettingsService.Instance.PrivacyMode = on;
 
         }, "Privacy mode");
 

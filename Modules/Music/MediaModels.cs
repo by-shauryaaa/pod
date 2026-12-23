@@ -42,7 +42,9 @@ public sealed record MediaSessionSnapshot(
     MediaTimeline Timeline,
     MediaControls Controls,
     // Opens the album art, or returns null when the session has none; never throws.
-    Func<CancellationToken, Task<Stream?>>? OpenThumbnail = null)
+    Func<CancellationToken, Task<Stream?>>? OpenThumbnail = null,
+    // Grows whenever the app may have changed the art, so a picture that arrives after the title is noticed.
+    long ThumbnailStamp = 0)
 {
     // Same app and same song: the tracker treats a change of this key as a track change.
     public string TrackKey => string.Join('\u001f', AppId, Track.Title, Track.Artist, Track.Album);

@@ -1,11 +1,12 @@
 using System.Windows.Media;
+using AgyPet.Controls;
 
 namespace AgyPet.Modules.Music;
 
 // Picks the card surface from album art: the dominant hue, lightened until black text keeps 7:1 contrast.
 public static class ArtPalette
 {
-    public static readonly Color Neutral = Color.FromRgb(228, 228, 228); // #E4E4E4, for greyscale art
+    public static readonly Color Neutral = PodPalette.Paper; // for greyscale art
     public const double TargetLightness = 0.76, MinSaturation = 0.35, MaxSaturation = 0.85, MinContrast = 7.0;
 
     // Premultiplied BGRA pixels (WPF Pbgra32). Returns null when there are no pixels.

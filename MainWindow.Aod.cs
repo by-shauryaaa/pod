@@ -199,7 +199,7 @@ public partial class MainWindow
     {
         if (_aodDisposed) return;
         var settings = SettingsService.Instance.Aod;
-        bool locked = UserActivity.Instance.IsLocked;
+        bool locked = UserActivity.Instance.IsLocked || PodPause.IsPaused; // Paused is as good as locked: nothing to show or watch.
         bool cardsVisible = _cards.Any(c => c.Applied.Visibility != CardVisibility.Hidden);
         if (_aodOverCards && (!_aod.IsPeeking || !cardsVisible || !settings.Enabled || !settings.OverCards || !CanShowAodOverCards()))
             SetAodOverCards(false);
@@ -265,7 +265,7 @@ public partial class MainWindow
 
     private void UpdateBurnInTimer(AodSettings settings)
     {
-        bool on = settings.Enabled && settings.BurnIn && settings.Trigger == AodTrigger.Always;
+        bool on = !_paused && settings.Enabled && settings.BurnIn && settings.Trigger == AodTrigger.Always;
         if (on) { if (!_burnInTimer.IsEnabled) _burnInTimer.Start(); return; }
         _burnInTimer.Stop();
         if (_burnIn == default) return;
@@ -302,6 +302,7 @@ public partial class MainWindow
         : TrayClickResult.None;
 
     public bool CanShowAodFromMenu =>
+        !PodPause.IsPaused &&
         SettingsService.Instance.Aod.Enabled &&
         !_aodTarget &&
         !_cards.Any(c => c.Applied.Visibility != CardVisibility.Hidden) &&
@@ -311,6 +312,7 @@ public partial class MainWindow
 
     private void OnTrayClicked()
     {
+        if (PodPause.IsPaused) return; // The tray menu has Resume.
         switch (DecideTrayClick(SettingsService.Instance.CurrentConfig))
         {
             case TrayClickResult.TogglePeek:

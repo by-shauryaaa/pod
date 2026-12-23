@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AgyPet.Config;
 
@@ -17,11 +19,13 @@ public class CalendarSettings
     public bool ShowWholeDuration { get; set; } = false;
     public bool HideDeclined { get; set; } = true;
     public bool ShowBirthdays { get; set; } = true;
-    public bool PrivacyMode { get; set; } = false;
-    public string PrivacyHotkey { get; set; } = "Ctrl+Alt+Shift+B";
     public bool GoogleClientConfigured { get; set; } = false;
     public List<CalendarAccountConfig> Accounts { get; set; } = new();
     public List<CalendarSelection> Calendars { get; set; } = new();
+
+    // Preserves legacy keys (e.g. old PrivacyMode/PrivacyHotkey) until migrated by PetConfig.Load.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 
     // Meetings never open before their card appears (their earliest reminder, or "Starting now").
     public static readonly int[] AutoExpandLeadChoices = { 0, 1, 2, 5, 10, 15 };

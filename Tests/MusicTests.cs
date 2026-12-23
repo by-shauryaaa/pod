@@ -15,7 +15,7 @@ static class MusicTests
     private static void Check(bool value, string message) { if (!value) throw new Exception("Music: " + message); }
     public static void Run()
     {
-        Models(); Positions(); Paused(); Transitions(); Selection(); AppNames(); AppMatching(); Palette(); ArtLoader(); Module(); ModuleControls(); RunDispatcher(ModuleArt); VolumeAndMini();
+        Models(); Positions(); Paused(); Transitions(); Selection(); AppNames(); AppMatching(); Palette(); ArtLoader(); Module(); ModuleControls(); RunDispatcher(ModuleArt); RunDispatcher(LateArt); VolumeAndMini();
         Console.WriteLine("Music: text cleaning, track identity, timeline, tracker (positions, pause grace, transitions, session choice), app matching, palette, album art loader, module, controls, volume bar and mini tests passed.");
     }
 
@@ -441,6 +441,69 @@ static class MusicTests
         module.Stop();
     }
 
+    // Apps often send the new title with the previous song's cover still attached, and the right one a moment later.
+    private static async Task LateArt()
+    {
+        var settings = AgyPet.Config.SettingsService.Instance;
+        settings.UpdateMusic(m => { m.Enabled = true; m.UseArtColours = true; m.ShowTransition = true; m.IgnoredApps = new(); });
+        var red = Png(120, 120, Color.FromRgb(200, 30, 40), Color.FromRgb(120, 10, 20));
+        var blue = Png(120, 120, Color.FromRgb(20, 60, 200), Color.FromRgb(10, 30, 120));
+        var green = Png(120, 120, Color.FromRgb(20, 180, 60), Color.FromRgb(10, 90, 30));
+        var now = TimeSpan.Zero; var fake = new FakeMediaSource { CurrentSessionId = "s1" };
+        var module = new MusicModule(new MusicServices { Clock = () => now, WallClock = () => Wall(now), UseSystemEvents = false,
+            CreateSource = _ => Task.FromResult<IMediaSource?>(fake), Delay = _ => Task.Delay(15) });
+        module.Start();
+        long stamp = 0;
+        MediaSessionSnapshot Song(string title, string album, byte[] art) => Snap("s1", title, reported: now.TotalSeconds) is var s
+            ? s with { Track = s.Track with { Album = album }, OpenThumbnail = Thumbnail(art), ThumbnailStamp = ++stamp } : null!;
+        void Send(MediaSessionSnapshot song) { fake.Sessions = new[] { song }; fake.Raise(); }
+        async Task Until(Func<bool> done, string what) { for (int i = 0; i < 200 && !done(); i++) await Task.Delay(10); Check(done(), what); }
+        bool Is(MediaSessionSnapshot song, Func<Color, bool> colour) => module.ArtFor(song.TrackKey).Tint is { } tint && colour(tint);
+        static bool Red(Color c) => c.R > c.B && c.R > c.G;
+        static bool Blue(Color c) => c.B > c.R && c.B > c.G;
+        static bool Green(Color c) => c.G > c.R && c.G > c.B;
+
+        var a = Song("A", "First", red); Send(a);
+        await Until(() => Is(a, Red), "the first song's own cover");
+
+        // The app announces the new cover: the first picture must not stick.
+        now = S(10); var b = Song("B", "Second", red); Send(b);
+        await Task.Delay(5); now = S(10.4); module.Evaluate();
+        Check(module.State.Form == NowPlayingForm.Playing && module.State.Track.Title == "A", "the change waits while the cover is still the last song's");
+        b = Song("B", "Second", blue); Send(b);
+        await Until(() => Is(b, Blue), "the cover that arrives after the title replaces the last song's");
+        now = S(13); module.Evaluate(); now = S(15); module.Evaluate();
+        Check(module.State.Track.Title == "B" && module.Presentation.CardColor is var card && Blue(card), "and the card takes its colour");
+
+        // The app says nothing more, so pod looks again by itself.
+        now = S(20); var c = Song("C", "Third", blue);
+        fake.OnReread = () => { if (fake.Rereads.Count == 2) Send(Song("C", "Third", green)); else Send(Song("C", "Third", blue)); };
+        Send(c);
+        await Until(() => Is(c, Green), "without an event, the cover is read again until it changes");
+        await Task.Delay(120);
+        Check(fake.Rereads.Count == 2, $"and then left alone ({fake.Rereads.Count} reads)");
+
+        // Back to a song already seen, again with the wrong cover first: the good one stays.
+        now = S(30); var back = Song("A", "First", green); Send(back);
+        await Task.Delay(60);
+        Check(Is(a, Red), "returning to a song keeps its own cover");
+
+        // Two singles that really share a cover: shown once it is clear it won't change.
+        fake.Rereads.Clear(); now = S(40);
+        var d = Song("D", "Fourth", red); fake.OnReread = () => Send(Song("D", "Fourth", red)); Send(d);
+        await Until(() => fake.Rereads.Count == 4, "a shared cover is checked four times");
+        await Task.Delay(80); now = S(40.5); module.Evaluate();
+        Check(module.State.Form == NowPlayingForm.Next && Is(d, Red), "then accepted");
+
+        // Songs from one album share a cover without any of that.
+        fake.Rereads.Clear(); fake.OnReread = null; now = S(50); module.Evaluate();
+        var e = Song("E", "Fourth", red); Send(e);
+        await Until(() => Is(e, Red), "same album, same cover");
+        await Task.Delay(60);
+        Check(fake.Rereads.Count == 0, "no second look within an album");
+        module.Stop();
+    }
+
     private static void VolumeAndMini()
     {
         // 1. Output pill contents
@@ -722,6 +785,9 @@ sealed class FakeMediaSource : IMediaSource
     public List<string> Commands { get; } = new();
     public bool Disposed { get; private set; }
     public void Raise() => Changed?.Invoke(this, EventArgs.Empty);
+    public List<string> Rereads { get; } = new();
+    public Action? OnReread { get; set; }
+    public void Reread(string id) { Rereads.Add(id); OnReread?.Invoke(); }
     public Task<bool> TogglePlayPauseAsync(string id) { Commands.Add("toggle " + id); return Task.FromResult(true); }
     public Task<bool> NextAsync(string id) { Commands.Add("next " + id); return Task.FromResult(true); }
     public Task<bool> PreviousAsync(string id) { Commands.Add("previous " + id); return Task.FromResult(true); }

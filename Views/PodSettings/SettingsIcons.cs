@@ -17,7 +17,7 @@ public static class SettingsIcons
     public static Geometry Downloads => MaterialSymbols.DownloadRounded;
     public static Geometry Wifi => MaterialSymbols.WifiRounded;
     public static Geometry Weather => MaterialSymbols.PartlyCloudyDay;
-    public static Geometry Antigravity => MaterialSymbols.RocketLaunch;
+    public static Geometry Antigravity => MaterialSymbols.Antigravity;
     public static Geometry Privacy => MaterialSymbols.Shield;
     public static Geometry About => MaterialSymbols.Info;
     public static Geometry Info => MaterialSymbols.Info;

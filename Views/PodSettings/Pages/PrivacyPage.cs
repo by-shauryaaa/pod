@@ -47,7 +47,7 @@ public sealed class PrivacyPage : SettingsPage
     {
         _navigate = navigate;
 
-        _mainStack = SettingsUi.Page("Privacy & data", "One privacy switch for the whole pod, and what agPod keeps on this PC.");
+        _mainStack = SettingsUi.Page("Privacy & data", "One privacy switch for the whole pod, and what it keeps on this PC.");
         Content = _mainStack;
 
         BuildPrivacyModeSection();
@@ -57,13 +57,11 @@ public sealed class PrivacyPage : SettingsPage
 
     private void BuildPrivacyModeSection()
     {
-        var c = SettingsService.Instance.Calendar;
-
         // Privacy switch
-        _privacySwitch = (CheckBox)SettingsUi.Switch(c.PrivacyMode, on =>
+        _privacySwitch = (CheckBox)SettingsUi.Switch(SettingsService.Instance.PrivacyMode, on =>
         {
             if (_loading) return;
-            SettingsService.Instance.UpdateCalendar(cfg => cfg.PrivacyMode = on);
+            SettingsService.Instance.PrivacyMode = on;
         }, "Privacy mode");
 
         var privacyRow = SettingsUi.Row(
@@ -98,14 +96,14 @@ public sealed class PrivacyPage : SettingsPage
                 _hotkeyDescTb.Text = "Use at least one of Ctrl, Alt, Shift or Win with a key.";
                 return;
             }
-            SettingsService.Instance.UpdateCalendar(cfg => cfg.PrivacyHotkey = gesture);
+            SettingsService.Instance.PrivacyHotkey = gesture;
             _hotkeyBox.Text = gesture;
             RefreshHotkeyStatus();
         };
 
         _clearHotkeyBtn = SettingsUi.Button("Clear", () =>
         {
-            SettingsService.Instance.UpdateCalendar(cfg => cfg.PrivacyHotkey = "");
+            SettingsService.Instance.PrivacyHotkey = "";
             _hotkeyBox.Text = "Not set";
             RefreshHotkeyStatus();
         }, "Clear shortcut");
@@ -170,7 +168,7 @@ public sealed class PrivacyPage : SettingsPage
 
         var dndRow = SettingsUi.Row(
             "Do not disturb",
-            "Silence agPod's notifications without changing anything else",
+            "Silence pod's notifications without changing anything else",
             _dndSwitch);
 
         var card = SettingsUi.Card(toastsRow, dndRow);
@@ -222,7 +220,7 @@ public sealed class PrivacyPage : SettingsPage
 
         // Erase everything
         var eraseBtn = SettingsUi.ButtonDanger("Erase…", EraseEverything, "Erase everything");
-        var eraseRow = SettingsUi.Row("Erase everything", "Signs out of every account, deletes settings, cache and logs, and restarts agPod", eraseBtn);
+        var eraseRow = SettingsUi.Row("Erase everything", "Signs out of every account, deletes settings, cache and logs, and restarts pod", eraseBtn);
 
         var card = SettingsUi.Card(calRow, musRow, cacheRow, eraseRow);
         var sec = SettingsUi.Section("STORED ON THIS PC", card);
@@ -232,9 +230,9 @@ public sealed class PrivacyPage : SettingsPage
 
     private void RefreshHotkeyStatus()
     {
-        var c = SettingsService.Instance.Calendar;
-        _hotkeyBox.Text = string.IsNullOrEmpty(c.PrivacyHotkey) ? "Not set" : c.PrivacyHotkey;
-        _hotkeyDescTb.Text = string.IsNullOrEmpty(c.PrivacyHotkey) ? "No shortcut. Click the box and press a key combination."
+        string hotkey = SettingsService.Instance.PrivacyHotkey;
+        _hotkeyBox.Text = string.IsNullOrEmpty(hotkey) ? "Not set" : hotkey;
+        _hotkeyDescTb.Text = string.IsNullOrEmpty(hotkey) ? "No shortcut. Click the box and press a key combination."
             : PrivacyShortcut.HotkeyFailed ? "That shortcut is used by another app. Choose a different one."
             : "Click the box and press a key combination to change it";
     }
@@ -257,8 +255,8 @@ public sealed class PrivacyPage : SettingsPage
     {
         var owner = Window.GetWindow(this);
         if (MessageBox.Show(owner!,
-                "Erase everything agPod keeps on this PC?\n\nThis signs out of Google and Last.fm, deletes your settings, cache and logs, "
-                + "and restarts agPod. Antigravity hooks stay installed.",
+                "Erase everything pod keeps on this PC?\n\nThis signs out of Google and Last.fm, deletes your settings, cache and logs, "
+                + "and restarts pod. Antigravity hooks stay installed.",
                 "Erase everything", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         await AppDataStore.EraseEverythingAsync();
         AppDataStore.Restart();
@@ -278,7 +276,8 @@ public sealed class PrivacyPage : SettingsPage
     {
         _settingsHandler = (_, e) =>
         {
-            if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.CalendarEnabled) or nameof(SettingsService.PrivacyHides)
+            if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.CalendarEnabled)
+                or nameof(SettingsService.PrivacyMode) or nameof(SettingsService.PrivacyHotkey) or nameof(SettingsService.PrivacyHides)
                 or nameof(SettingsService.EnableToasts) or nameof(SettingsService.ToastDoNotDisturb))
             {
                 Dispatcher.BeginInvoke(OnSettingsReload);
@@ -303,7 +302,7 @@ public sealed class PrivacyPage : SettingsPage
         _loading = true;
         try
         {
-            _privacySwitch.IsChecked = SettingsService.Instance.Calendar.PrivacyMode;
+            _privacySwitch.IsChecked = SettingsService.Instance.PrivacyMode;
             _toastsSwitch.IsChecked = SettingsService.Instance.EnableToasts;
             _dndSwitch.IsChecked = SettingsService.Instance.ToastDoNotDisturb;
             RefreshHotkeyStatus();

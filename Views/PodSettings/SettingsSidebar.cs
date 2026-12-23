@@ -68,8 +68,8 @@ public sealed class SettingsSidebar : Border
 
         var brandText = new TextBlock
         {
-            Text = "ag",
-            FontSize = 13,
+            Text = "pod",
+            FontSize = 11,
             FontWeight = FontWeights.Bold,
             FontFamily = GeistFont,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -83,7 +83,7 @@ public sealed class SettingsSidebar : Border
         var titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var agPodTb = new TextBlock
         {
-            Text = "agPod",
+            Text = "pod",
             FontSize = 15,
             FontWeight = FontWeights.Bold,
             FontFamily = GeistFont
@@ -241,7 +241,7 @@ public sealed class SettingsSidebar : Border
         mainGrid.Children.Add(scroll);
 
         // 4. Footer
-        var version = typeof(SettingsSidebar).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+        var version = AgyPet.Utils.UpdateCheck.Label;
         var footerTb = new TextBlock
         {
             Text = $"Version {version}",
@@ -275,7 +275,7 @@ public sealed class SettingsSidebar : Border
 
     private RadioButton CreateNavItem(string pageId, string title, Geometry icon)
     {
-        var rb = new RadioButton
+        var rb = new ClickableChoice
         {
 
             Style = null,
@@ -298,7 +298,8 @@ public sealed class SettingsSidebar : Border
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
-        iconPath.SetResourceReference(Path.FillProperty, "Ps.SidebarText");
+        // The row's own colour, which turns over when the row is selected.
+        iconPath.SetBinding(Path.FillProperty, new System.Windows.Data.Binding(nameof(rb.Foreground)) { Source = rb });
         Grid.SetColumn(iconPath, 0);
         grid.Children.Add(iconPath);
 
@@ -332,7 +333,7 @@ public sealed class SettingsSidebar : Border
 
     private RadioButton CreateModNavItem(string pageId, string title, Geometry icon, Color color, Func<bool> isEnabled, Func<bool>? isSoon = null)
     {
-        var rb = new RadioButton
+        var rb = new ClickableChoice
         {
 
             Style = null,

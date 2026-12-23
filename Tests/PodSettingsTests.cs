@@ -55,14 +55,23 @@ public static class PodSettingsTests
         Check(AgyPet.Utils.UpdateCheck.Parse("not json", current).Outcome == AgyPet.Utils.UpdateCheck.Outcome.Failed, "garbage fails safely");
         Check(AgyPet.Utils.UpdateCheck.Parse("{\"version\":7}", current).Outcome == AgyPet.Utils.UpdateCheck.Outcome.Failed, "a non-string version fails safely");
 
+        // Beta builds: told about the finished version of the same number, but not about the beta they already have.
+        const string final = "{\"version\":\"1.0.0\"}", beta = "{\"version\":\"1.0.0\",\"beta\":true}";
+        Check(AgyPet.Utils.UpdateCheck.Parse(final, current, currentBeta: true).Outcome == AgyPet.Utils.UpdateCheck.Outcome.Available, "a beta is offered the finished version");
+        Check(AgyPet.Utils.UpdateCheck.Parse(beta, current, currentBeta: true).Outcome == AgyPet.Utils.UpdateCheck.Outcome.UpToDate, "a beta is not offered itself");
+        Check(AgyPet.Utils.UpdateCheck.Parse(beta, current).Outcome == AgyPet.Utils.UpdateCheck.Outcome.UpToDate, "the finished version is not offered its beta");
+        var fromPreview = AgyPet.Utils.UpdateCheck.Parse(beta, new Version(0, 9, 1));
+        Check(fromPreview.Outcome == AgyPet.Utils.UpdateCheck.Outcome.Available && fromPreview.Version == "1.0.0 beta", "an older build is offered the beta by name");
+        Check(AgyPet.Utils.UpdateCheck.Label == "1.0.0 beta" && AgyPet.Utils.UpdateCheck.IsNewer("1.0.0") && !AgyPet.Utils.UpdateCheck.IsNewer("1.0.0 beta") && !AgyPet.Utils.UpdateCheck.IsNewer("0.9.1"), "this build is 1.0.0 beta");
+
         // Privacy areas: nothing hides while privacy mode is off; each area follows its own switch.
         var s = SettingsService.Instance;
-        bool privacyBefore = s.Calendar.PrivacyMode;
+        bool privacyBefore = s.PrivacyMode;
         try
         {
-            s.UpdateCalendar(cal => cal.PrivacyMode = false);
+            s.PrivacyMode = false;
             Check(!AgyPet.Utils.PodPrivacy.Hides(AgyPet.Utils.PodPrivacy.Downloads), "privacy mode off hides nothing");
-            s.UpdateCalendar(cal => cal.PrivacyMode = true);
+            s.PrivacyMode = true;
             Check(AgyPet.Utils.PodPrivacy.Hides(AgyPet.Utils.PodPrivacy.Downloads) && !AgyPet.Utils.PodPrivacy.Hides(AgyPet.Utils.PodPrivacy.Music),
                 "privacy mode hides the default areas");
             s.SetPrivacyHide(AgyPet.Utils.PodPrivacy.Music, true);
@@ -74,7 +83,26 @@ public static class PodSettingsTests
         {
             s.SetPrivacyHide(AgyPet.Utils.PodPrivacy.Music, false);
             s.SetPrivacyHide(AgyPet.Utils.PodPrivacy.Downloads, true);
-            s.UpdateCalendar(cal => cal.PrivacyMode = privacyBefore);
+            s.PrivacyMode = privacyBefore;
+        }
+
+        // Privacy migration: legacy Calendar.PrivacyMode and Calendar.PrivacyHotkey move to top level once.
+        var savedCfgPath = PetConfig.PathOverride;
+        string legacyPrivacyJson = Path.Combine(Path.GetTempPath(), $"agpod-privacy-mig-{Guid.NewGuid():N}.json");
+        try
+        {
+            PetConfig.PathOverride = legacyPrivacyJson;
+            File.WriteAllText(legacyPrivacyJson, "{\"Calendar\":{\"PrivacyMode\":true,\"PrivacyHotkey\":\"Ctrl+Shift+P\"}}");
+            var migrated = PetConfig.Load();
+            Check(migrated.PrivacyMode && migrated.PrivacyHotkey == "Ctrl+Shift+P", "legacy Calendar privacy settings migrate to top level");
+            string savedText = File.ReadAllText(legacyPrivacyJson);
+            Check(savedText.Contains("\"PrivacyDefaults\"") && (migrated.Calendar.ExtensionData == null || !migrated.Calendar.ExtensionData.ContainsKey("PrivacyMode")),
+                "legacy Calendar privacy keys are stripped after migration");
+        }
+        finally
+        {
+            PetConfig.PathOverride = savedCfgPath;
+            if (File.Exists(legacyPrivacyJson)) File.Delete(legacyPrivacyJson);
         }
 
         // Animations.
@@ -111,6 +139,46 @@ public static class PodSettingsTests
             Check(AgyPet.Utils.AppDataStore.CacheAndLogSize() == 10, "cache and logs are measured");
             Check(AgyPet.Utils.AppDataStore.ClearCacheAndLogs() == 0 && AgyPet.Utils.AppDataStore.CacheAndLogSize() == 0, "cache and logs are cleared");
             Check(File.Exists(keep), "clearing keeps the settings");
+
+            // Full uninstall purge removes credentials, configs, pomodoro state, capabilities cache, logs, startup and empty folders.
+            File.WriteAllText(Path.Combine(AgyPet.Utils.AppDataStore.RoamingDir, "native-capabilities.json"), "{}");
+            File.WriteAllText(Path.Combine(AgyPet.Utils.AppDataStore.LegacyDir, "config.json"), "{}");
+            File.WriteAllText(Path.Combine(AgyPet.Utils.AppDataStore.LocalDir, "pomodoro.json"), "{}");
+            File.WriteAllText(Path.Combine(AgyPet.Utils.AppDataStore.LocalDir, "calendar", "events.json"), "{}");
+            var secrets = new AgyPet.Security.MemorySecretStore();
+            AgyPet.Modules.Scrobbler.LastFm.LastFmCredentials.SaveApp(secrets, new AgyPet.Modules.Scrobbler.LastFm.LastFmApp
+            {
+                ApiKey = "0123456789abcdef0123456789abcdef",
+                Secret = "fedcba9876543210fedcba9876543210"
+            });
+            AgyPet.Modules.Scrobbler.LastFm.LastFmCredentials.SaveSession(secrets, new AgyPet.Modules.Scrobbler.LastFm.LastFmSession
+            {
+                Key = "sk",
+                Username = "u"
+            });
+            bool startupCleared = false;
+            AgyPet.Utils.AppDataStore.PurgeForUninstallAsync(secrets, new System.Net.Http.HttpClient(), () => startupCleared = true).GetAwaiter().GetResult();
+            Check(startupCleared, "uninstall purge disables startup registration");
+            Check(!Directory.Exists(AgyPet.Utils.AppDataStore.RoamingDir) && !Directory.Exists(AgyPet.Utils.AppDataStore.LegacyDir), "uninstall purge removes empty roaming folders");
+            Check(!File.Exists(Path.Combine(AgyPet.Utils.AppDataStore.LocalDir, "pomodoro.json")) && !Directory.Exists(Path.Combine(AgyPet.Utils.AppDataStore.LocalDir, "calendar")),
+                "uninstall purge removes pomodoro state and calendar cache");
+            Check(AgyPet.Modules.Scrobbler.LastFm.LastFmCredentials.LoadSession(secrets) == null && AgyPet.Modules.Scrobbler.LastFm.LastFmCredentials.LoadApp(secrets) == null,
+                "uninstall purge clears Last.fm secrets");
+
+            // Crash log rotation: writes timestamped files, keeps newest MaxFiles, and AppDataStore clears them.
+            var baseTime = new DateTime(2026, 12, 17, 4, 0, 0, DateTimeKind.Utc);
+            for (int i = 0; i < AgyPet.Utils.CrashLog.MaxFiles + 3; i++)
+            {
+                AgyPet.Utils.CrashLog.Write("Test", new InvalidOperationException($"err-{i}"), dirOverride: AgyPet.Utils.AppDataStore.RoamingDir, utcNow: baseTime.AddSeconds(i));
+            }
+            var kept = Directory.GetFiles(AgyPet.Utils.AppDataStore.RoamingDir, "crash-*.log").OrderBy(f => f, StringComparer.Ordinal).ToArray();
+            Check(kept.Length == AgyPet.Utils.CrashLog.MaxFiles, $"crash log rotation keeps at most {AgyPet.Utils.CrashLog.MaxFiles} files");
+            Check(!File.ReadAllText(kept[0]).Contains("err-0") && File.ReadAllText(kept[^1]).Contains($"err-{AgyPet.Utils.CrashLog.MaxFiles + 2}"),
+                "crash log rotation drops oldest and keeps newest");
+            Check(AgyPet.Utils.AppDataStore.CacheAndLogFiles().Count(f => Path.GetFileName(f).StartsWith("crash-")) == AgyPet.Utils.CrashLog.MaxFiles,
+                "AppDataStore enumerates rotated crash logs");
+            Check(AgyPet.Utils.AppDataStore.ClearCacheAndLogs() == 0 && Directory.GetFiles(AgyPet.Utils.AppDataStore.RoamingDir, "crash-*.log").Length == 0,
+                "AppDataStore clears rotated crash logs");
         }
         finally
         {
@@ -409,6 +477,18 @@ public static class PodSettingsTests
         {
             double cr = ContrastRatio(mc, Colors.Black);
             Check(cr >= 7.0, $"ModColor {mc} vs Black >= 7.0: {cr:F2}");
+        }
+    
+        // The whole pod palette, and the flat colour of every Antigravity state.
+        foreach (var (name, color) in AgyPet.Controls.PodPalette.All)
+        {
+            double cr = ContrastRatio(color, Colors.Black);
+            Check(cr >= 7.0, $"PodPalette.{name} vs Black >= 7.0: {cr:F2}");
+        }
+        foreach (AgyPet.Models.PetState state in Enum.GetValues<AgyPet.Models.PetState>())
+        {
+            var c = AgyPet.Controls.PodVisualSpec.GetCardColor(state);
+            Check(AgyPet.Controls.PodPalette.All.Any(t => t.Color == c), $"Antigravity {state} uses a palette colour");
         }
     }
 

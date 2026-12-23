@@ -16,7 +16,8 @@ namespace AgyPet.Controls;
 // Downloads card (M = 150). Rebuilt per docs/standard-mods-plan.md §3.2, §3.3.
 public sealed class DownloadsCardView : Grid
 {
-    private readonly Grid _normal = new() { Height = PodVisualSpec.CardHeightCollapsed, ClipToBounds = true };
+    // No fixed height: the 30-high header plus the padding is exactly the 40-high card.
+    private readonly Grid _normal = new() { VerticalAlignment = VerticalAlignment.Top };
     private readonly StackPanel _expanded = new() { Margin = PodVisualSpec.ExpandedPadding };
 
     private readonly System.Windows.Shapes.Path _normalIcon = new()
@@ -46,6 +47,8 @@ public sealed class DownloadsCardView : Grid
 
     public string Title => _titleText;
     public string Subtitle => _subtitleText;
+    public FrameworkElement NormalTitleText => _normalTitle;
+    public FrameworkElement NormalSubtitleText => _normalSubtitle;
     public Geometry NormalIcon => _normalIcon.Data;
     public Geometry ExpandedIcon => _expandedIcon.Data;
     public Button OpenFolderButton => _openFolderButton;
@@ -298,7 +301,7 @@ public sealed class DownloadsCardView : Grid
         {
             string extension = Path.GetExtension(text), stem = text[..(text.Length - extension.Length)];
             int n = stem.Length;
-            do { n--; result = stem[..Math.Max(0, n)] + "…" + extension; } while (n > 0 && Measure(result, style) > width);
+            do { n--; result = stem[..Math.Max(0, n)].TrimEnd(' ', '.', '-', '_') + "…" + extension; } while (n > 0 && Measure(result, style) > width);
         }
         if (_trimCache.Count >= 256) _trimCache.Clear();
         _trimCache[key] = result; return result;

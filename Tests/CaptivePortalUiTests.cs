@@ -192,13 +192,13 @@ static partial class Program
                     if (kind == CaptivePortalDemoKind.MiniConnected)
                     {
                         Check(pres.Surface == PodVisualSpec.Malachite, "MiniConnected uses Malachite");
-                        Check(pres.Icon == MaterialSymbols.WifiLock, "MiniConnected uses WifiLock");
+                        Check(pres.Icon == MaterialSymbols.Wifi, "MiniConnected uses wifi");
                         Check(pres.Text == "KIET", "MiniConnected shows KIET");
                     }
                     else
                     {
                         Check(pres.Surface == PodVisualSpec.Canary, "MiniNotConnected uses Canary");
-                        Check(pres.Icon == MaterialSymbols.WifiAlert, "MiniNotConnected uses WifiAlert");
+                        Check(pres.Icon == MaterialSymbols.WifiOff, "MiniNotConnected uses wifi_off");
                         Check(pres.Text == "Not connected", "MiniNotConnected shows Not connected");
                     }
                     SaveMini(kind.ToString(), pres);
@@ -248,10 +248,10 @@ static partial class Program
             if (index == kinds.Length + 2)
             {
                 var drawer = (PodLauncherView)typeof(MainWindow).GetField("_launcherView", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                Check(drawer.AccessView is ModuleAccessView, "CaptivePortal access view available in drawer");
+                Check(drawer.AccessView is CaptivePortalCardView && drawer.OpenCircle!.Width == 150, "sign-in needed: the drawer opens the mod's own card");
                 window.CloseModuleDrawer();
 
-                var settings = new AgyPet.Views.SettingsWindow();
+                var settings = new AgyPet.Views.PodSettings.PodSettingsWindow();
                 settings.NavigateTo("captiveportal");
                 settings.Show();
                 settings.UpdateLayout();

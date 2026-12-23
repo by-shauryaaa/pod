@@ -88,7 +88,7 @@ public static class PodSettingsUiTests
 
 
 
-            // Seed config like RunSettingsPreview. Developer mode unlocks Calendar ("Coming soon" otherwise).
+            // Seed config. Developer mode unlocks Calendar ("Coming soon" otherwise).
 
             SettingsService.Instance.DeveloperMode = true;
 
@@ -144,6 +144,7 @@ public static class PodSettingsUiTests
 
             window.Height = 700;
 
+            Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             window.Show();
 
 
@@ -186,6 +187,7 @@ public static class PodSettingsUiTests
 
 
 
+                        AssertSelectedRowReadable(window, page, theme);
                         string pagePng = $"obj/settings2-{page}-{theme.ToLowerInvariant()}.png";
 
                         RenderElement(window.CurrentPage, pagePng, (Brush)window.Resources["Ps.Main"]);
@@ -406,11 +408,11 @@ public static class PodSettingsUiTests
 
 
 
-            // 4. Greyed checks: what's still "Soon" (About's Report a problem, Weather) is disabled and writes nothing.
+            // 4. Report a problem opens the issue tracker; Weather still has Soon tags.
             window.NavigateTo("about");
             window.UpdateLayout();
-            Check(FindVisualChildren<Button>(window.CurrentPage).Any(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Report a problem") && !b.IsEnabled),
-                "Report a problem is greyed until it has somewhere to go");
+            Check(FindVisualChildren<Button>(window.CurrentPage).Any(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Report a problem") && b.IsEnabled),
+                "Report a problem is enabled");
             foreach (var page in new[] { "weather" })
 
             {
@@ -511,9 +513,11 @@ public static class PodSettingsUiTests
 
             // 8. Memory: open and close the window 5 times; after full GC, no instances remain
 
+            Application.Current.MainWindow = null; // WPF took the first window for the main one; in the app that is the pod.
             TestMemoryLeak();
 
             // 7. Menus test
+            TestAssistiveToggles();
             TestMenus(generatedPngs);
 
 
@@ -711,6 +715,8 @@ public static class PodSettingsUiTests
 
         {
 
+            // A closed window lets go once what it queued has run.
+            Application.Current.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.SystemIdle);
             GC.Collect();
 
             GC.WaitForPendingFinalizers();
@@ -752,6 +758,75 @@ public static class PodSettingsUiTests
     }
 
 
+    private static double Contrast(Color a, Color b)
+    {
+        double Lum(Color c)
+        {
+            double F(byte v) { double x = v / 255.0; return x <= .03928 ? x / 12.92 : Math.Pow((x + .055) / 1.055, 2.4); }
+            return .2126 * F(c.R) + .7152 * F(c.G) + .0722 * F(c.B);
+        }
+        double x = Lum(a), y = Lum(b);
+        return (Math.Max(x, y) + .05) / (Math.Min(x, y) + .05);
+    }
+
+    // The selected page's own text and icon must show on the selection's background.
+    private static void AssertSelectedRowReadable(Window window, string page, string theme)
+    {
+        var row = FindVisualChildren<RadioButton>(window).Single(r => (r.Tag as string) == page && r.GroupName == "SidebarNav");
+        Check(row.IsChecked == true, $"{page} is the selected row");
+        var back = ((SolidColorBrush)window.Resources["Ps.NavSelectedBg"]).Color;
+        var title = FindVisualChildren<TextBlock>(row).First(t => t.Text.Length > 1);
+        Check(Contrast(((SolidColorBrush)title.Foreground).Color, back) >= 4.5, $"{theme}: the {page} title shows when selected");
+        // Mods have their icon on a coloured chip; the rest sit straight on the row.
+        if (((Grid)row.Content).Children[0] is System.Windows.Shapes.Path icon)
+            Check(Contrast(((SolidColorBrush)icon.Fill).Color, back) >= 4.5, $"{theme}: the {page} icon shows when selected");
+    }
+
+    // A screen reader or Voice Access flips a switch without a click; the setting has to follow.
+    private static void TestAssistiveToggles()
+    {
+        bool? saved = null;
+        var toggle = SettingsUi.Switch(false, on => saved = on, "Test switch");
+        var togglePeer = (System.Windows.Automation.Provider.IToggleProvider)System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(toggle);
+        togglePeer.Toggle();
+        Check(saved == true && toggle.IsChecked == true, "a switch flipped by a screen reader saves");
+        togglePeer.Toggle();
+        Check(saved == false && toggle.IsChecked == false, "and flips back");
+
+        int picked = 1;
+        var segments = SettingsUi.Segmented(new[] { (1, "One"), (2, "Two") }, 1, v => picked = v, "Test choice");
+        var second = ((Panel)segments.Child).Children.OfType<RadioButton>().Last();
+        ((System.Windows.Automation.Provider.ISelectionItemProvider)System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(second)).Select();
+        Check(picked == 2 && second.IsChecked == true, "a choice picked by a screen reader saves");
+    }
+
+    // Opens the menu for real, submenus too, and reads the colour every item's text is drawn in.
+    private static void AssertMenuReadable(ContextMenu menu, string name)
+    {
+        void Pump() => menu.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        var back = ((SolidColorBrush)Application.Current.Resources["PodMenu.Bg"]).Color;
+        int seen = 0;
+        void Look(ItemsControl parent)
+        {
+            foreach (var item in parent.Items.OfType<MenuItem>().Where(i => i.Header is string && i.IsEnabled && !i.IsHighlighted))
+            {
+                item.ApplyTemplate(); item.UpdateLayout();
+                var text = FindVisualChildren<TextBlock>(item).First(t => t.Name != "GestureText");
+                Check(Contrast(((SolidColorBrush)text.Foreground).Color, back) >= 4.5, $"{name}: {item.Header} is readable ({text.Foreground})");
+                seen++;
+                if (!item.HasItems) continue;
+                item.IsSubmenuOpen = true; Pump();
+                Check(item.Items.Count == 4, "four ways to pause");
+                Look(item);
+                item.IsSubmenuOpen = false;
+            }
+        }
+        menu.IsOpen = true; Pump();
+        Look(menu);
+        menu.IsOpen = false; Pump();
+        Check(seen >= 8, $"{name}: looked at every item ({seen})");
+    }
+
     private static void TestMenus(List<string> generatedPngs)
     {
         var quietPod = new AgyPet.MainWindow();
@@ -791,12 +866,15 @@ public static class PodSettingsUiTests
             Check(menuItems[7] is Separator, "Item 8 is separator");
             Check(menuItems[8] is MenuItem mi8 && (mi8.Header as string) == "_Reset position", "Item 9 is Reset position");
             Check(menuItems[9] is MenuItem mi9 && (mi9.Header as string) == "_Settings", "Item 10 is Settings");
-            Check(menuItems[10] is MenuItem mi10 && (mi10.Header as string) == "_Quit agPod", "Item 11 is Quit agPod");
+            Check(menuItems[10] is MenuItem mi10 && (mi10.Header as string) == "_Quit pod", "Item 11 is Quit pod");
 
             // Render pod menu to obj/menu-pod-{theme}.png
             string podMenuPng = $"obj/menu-pod-{theme.ToLowerInvariant()}.png";
             RenderElement(podMenu, podMenuPng, (Brush)Application.Current.Resources["PodMenu.Bg"]);
             generatedPngs.Add(podMenuPng);
+
+            AssertMenuReadable(PodMenus.BuildPod(quietPod, musicModule), $"{theme} pod menu");
+            AssertMenuReadable(PodMenus.BuildTray(quietPod, () => { }, () => { }), $"{theme} tray menu");
 
             // Pause test: while paused, item 7 is "Resume the pod"
             PodPause.PauseIndefinitely();
@@ -822,7 +900,7 @@ public static class PodSettingsUiTests
             Check(trayItems[6] is MenuItem tmi6 && (tmi6.Header as string) == "_Pause the pod", "Item 7 is Pause the pod");
             Check(trayItems[7] is Separator, "Item 8 is separator");
             Check(trayItems[8] is MenuItem tmi8 && (tmi8.Header as string) == "_Settings", "Item 9 is Settings");
-            Check(trayItems[9] is MenuItem tmi9 && (tmi9.Header as string) == "_Quit agPod", "Item 10 is Quit agPod");
+            Check(trayItems[9] is MenuItem tmi9 && (tmi9.Header as string) == "_Quit pod", "Item 10 is Quit pod");
 
             string trayMenuPng = $"obj/menu-tray-{theme.ToLowerInvariant()}.png";
             RenderElement(trayMenu, trayMenuPng, (Brush)Application.Current.Resources["PodMenu.Bg"]);

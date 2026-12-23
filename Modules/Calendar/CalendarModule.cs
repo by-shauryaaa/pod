@@ -75,7 +75,7 @@ public enum CalendarDemoKind
 public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, IPodModuleAccess, IMiniSource
 {
     public const string ModuleId = "calendar";
-    public static readonly Color CardSurface = Color.FromRgb(0xED, 0xED, 0xED);
+    public static readonly Color CardSurface = PodPalette.Paper;
     private static readonly TimeSpan SyncInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ListRefreshInterval = TimeSpan.FromHours(6);
     private static readonly TimeSpan[] Backoff = { TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15) };
@@ -238,7 +238,7 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
             if (IsEnabled) Activate(); else Deactivate();
             OnPropertyChanged(nameof(IsEnabled));
         }
-        else if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyHides) && _active)
+        else if (e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.PrivacyMode) or nameof(SettingsService.PrivacyHides) && _active)
         {
             string signature = SelectionSignature();
             if (signature != _selectionSignature)
@@ -746,9 +746,9 @@ public sealed partial class CalendarModule : IPodCardModule, IModuleLifecycle, I
     {
         AuthError.Cancelled => "Sign-in was cancelled.",
         AuthError.TimedOut => "Sign-in timed out. Try again.",
-        AuthError.AccessDenied => "Access wasn't granted. Try again and allow agPod to see your calendars.",
+        AuthError.AccessDenied => "Access wasn't granted. Try again and allow pod to see your calendars.",
         AuthError.BlockedByAdmin => "Your organization doesn't allow this app to read your Google Calendar.",
-        AuthError.ScopeMissing => "agPod needs permission to read your calendars. Connect again and keep both calendar boxes ticked.",
+        AuthError.ScopeMissing => "pod needs permission to read your calendars. Connect again and keep both calendar boxes ticked.",
         AuthError.InvalidClient => "Google rejected the client ID or secret. Check step 5.",
         AuthError.Network => "Couldn't reach Google. Check your connection and try again.",
         _ => "Google sign-in didn't complete. Try again."

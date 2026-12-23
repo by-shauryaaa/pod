@@ -8,10 +8,10 @@
     <UseWPF>true</UseWPF>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>0.9.1</Version>
-    <Product>agPod</Product>
-    <AssemblyTitle>agPod</AssemblyTitle>
-    <Description>agPod - Desktop Companion for Google Antigravity</Description>
+    <Version>1.0.0-beta</Version>
+    <Product>pod</Product>
+    <AssemblyTitle>pod</AssemblyTitle>
+    <Description>pod - lives at the top of your screen: music, downloads, screenshots and more</Description>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -24,7 +24,6 @@
     <Resource Include="Assets\Fonts\Geist\static\Geist-Bold.ttf" />
     <Resource Include="Assets\Fonts\Geist_Mono\static\GeistMono-Medium.ttf" />
     <Resource Include="Assets\Fonts\Geist_Mono\static\GeistMono-ExtraLight.ttf" />
-    <Resource Include="Assets\Fonts\GeneralSans-Medium.otf" />
   </ItemGroup>
 
   <ItemGroup>

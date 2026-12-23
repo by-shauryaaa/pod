@@ -25,6 +25,7 @@ static partial class Program
         bool live = args.Contains("--ui-probe") || args.Contains("--live") || args.Contains("--deny-probe");
         string? tempConfig = live ? null : Path.Combine(Path.GetTempPath(), $"agpod-test-config-{Guid.NewGuid():N}.json");
         AgyPet.Config.PetConfig.PathOverride = tempConfig;
+        AgyPet.MainWindow.AutoStartFirstRun = false;
         try
         {
             RunMode(args);
@@ -39,7 +40,6 @@ static partial class Program
     {
         if (args.Contains("--ui-probe")) { RunUiProbe(); return; }
         if (args.Contains("--ui-style")) { RunUiStylePreview(); return; }
-        if (args.Contains("--settings-memory")) { RunSettingsMemoryTest(); return; }
         if (args.Contains("--ui-host")) { RunUiHostTest(); return; }
         if (args.Contains("--ui-calendar")) { RunUiCalendarTest(); return; }
         if (args.Contains("--ui-calendar-mini")) { RunUiCalendarMiniTest(); return; }
@@ -52,19 +52,21 @@ static partial class Program
         if (args.Contains("--music-resource")) { RunMusicResourceCheck(args); return; }
         if (args.Contains("--music-cost")) { RunMusicCostProbe(); return; }
         if (args.Contains("--mesh-cost")) { RunMeshCostProbe(); return; }
+        if (args.Contains("--ui-drawer")) { RunUiDrawerTest(); return; }
         if (args.Contains("--ui-launcher")) { RunUiLauncherTest(); return; }
         if (args.Contains("--music-probe")) { MusicTests.Probe(args); return; }
         if (args.Contains("--scrobble-probe")) { ScrobblerTests.Probe(args); return; }
         if (args.Contains("--ui-scrobbler")) { RunUiScrobblerTest(); return; }
         if (args.Contains("--ui-captiveportal")) { RunUiCaptivePortalTest(); return; }
+        if (args.Contains("--ui-pause")) { PausedMonitorAsksNothing().GetAwaiter().GetResult(); RunUiPauseTest(); return; }
         if (args.Contains("--ui-aod")) { RunUiAodTest(); return; }
         if (args.Contains("--ui-snow")) { RunUiSnowTest(args); return; }
+        if (args.Contains("--ui-firstrun")) { RunUiFirstRunTest(args); return; }
         if (args.Contains("--render-festive")) { RenderFestiveStills(args[Array.IndexOf(args, "--render-festive") + 1]); return; }
         if (args.Contains("--ui-festive")) { RunUiFestiveTest(args); return; }
         if (args.Contains("--render-snow")) { RenderSnowStills(args[Array.IndexOf(args, "--render-snow") + 1]); return; }
         if (args.Contains("--ui-edgelight")) { RunUiEdgeLightTest(args); return; }
         if (args.Contains("--ui-settings2")) { CreateTestApp(); AgyPet.Tests.PodSettingsUiTests.Run(); return; }
-        if (args.Contains("--settings-preview")) { RunSettingsPreview(); return; }
         if (args.Contains("--native-probe")) { RunNativeProbe().GetAwaiter().GetResult(); return; }
         if (args.Contains("--generate-icon")) { GenerateAppIcon("Assets/app.ico"); return; }
         RunAsync(args).GetAwaiter().GetResult();
@@ -82,6 +84,7 @@ static partial class Program
         FestiveTests.Run();
         EdgeLightTests.Run();
         AgyPet.Tests.PodSettingsTests.Run();
+        RunFirstRunTests();
         AgyPet.Tests.NativeDiscoveryTests.RunAsync(Check).GetAwaiter().GetResult();
         AgyPet.Tests.HookCliTests.RunAsync(Check).GetAwaiter().GetResult();
     }
@@ -665,7 +668,7 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
         return window;
     }
 
-    sealed class ProbeCardModule : AgyPet.Modules.IPodCardModule
+    sealed class ProbeCardModule : AgyPet.Modules.IPodCardModule, AgyPet.Modules.IPodModuleAccess
     {
         public string Id => "probe";
         public string Name => "Probe";
@@ -684,6 +687,12 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
         public void ApplyContent(System.Windows.FrameworkElement view) { }
         public void SetHovered(bool hovered) { }
         public void OnCardClicked() { }
+        public System.Windows.Media.Geometry LauncherIcon => AgyPet.Controls.MaterialSymbols.Today;
+        public System.Windows.Media.Color LauncherColor => System.Windows.Media.Colors.White;
+        public AgyPet.Modules.DrawerHome? Home => new("Probe", "now", "Opened", "k", () => new System.Windows.FrameworkElement[]
+            { new System.Windows.Controls.Border { Height = 50 } });
+        public int DrawerOpens { get; private set; }
+        public void SetDrawerOpen(bool open) { if (open) DrawerOpens++; }
     }
 
     static void RunUiHostTest()
@@ -1010,52 +1019,6 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
         Check(step == 99, $"TodayMini UI sequence completed (stopped at step {step})");
         Console.WriteLine("Calendar Today's events mini UI: 161 × 254 frame, 215 shell that keeps its height, animated expand, 38/54 row heights, 15 high right-aligned Join pill, 24 high Open Calendar button passed; preview saved to obj/aod-calendar-today.png.");
     }
-
-    // Renders the Calendar settings page (with a sample account) to obj/settings-calendar*.png.
-    static void RunSettingsPreview()
-    {
-        var app = CreateTestApp();
-        AgyPet.Config.SettingsService.Instance.DeveloperMode = true; // unlocks Calendar
-        AgyPet.Config.SettingsService.Instance.UpdateCalendar(c =>
-        {
-            c.Enabled = true;
-            c.Accounts = new() { new AgyPet.Config.CalendarAccountConfig { Id = "acc", Label = "you@example.com" } };
-            c.Calendars = new()
-            {
-                new AgyPet.Config.CalendarSelection { AccountId = "acc", CalendarId = "you@example.com", Name = "Personal", ColorHex = "#D084E7", Enabled = true, IsPrimary = true, Order = 0 },
-                new AgyPet.Config.CalendarSelection { AccountId = "acc", CalendarId = "classes", Name = "Classes", ColorHex = "#6CECFA", Enabled = true, Order = 1 },
-                new AgyPet.Config.CalendarSelection { AccountId = "acc", CalendarId = "boss", Name = "Manager", ColorHex = "#3F51B5", Enabled = false, FreeBusyOnly = true, Order = 2 }
-            };
-        });
-        AgyPet.Config.SettingsService.Instance.UpdatePomodoro(p => p.Enabled = true);
-        var window = new AgyPet.Views.SettingsWindow();
-        window.Show();
-        // Render each whole page (not just the visible scroll area), on the window's background.
-        void Render(string pageName, string elementName, string file)
-        {
-            window.NavigateTo(pageName);
-            window.UpdateLayout();
-            var page = (System.Windows.FrameworkElement)window.FindName(elementName);
-            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)page.ActualWidth + 48, (int)page.ActualHeight + 40, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
-            var visual = new System.Windows.Media.DrawingVisual();
-            using (var dc = visual.RenderOpen())
-            {
-                dc.DrawRectangle(window.Background, null, new System.Windows.Rect(0, 0, page.ActualWidth + 48, page.ActualHeight + 40));
-                dc.DrawRectangle(new System.Windows.Media.VisualBrush(page), null, new System.Windows.Rect(24, 20, page.ActualWidth, page.ActualHeight));
-            }
-            bitmap.Render(visual);
-            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-            using var output = File.Create(file);
-            encoder.Save(output);
-        }
-        Render("calendar", "PageCalendarModule", "obj/settings-calendar.png");
-        Render("pomodoro", "PagePomodoroModule", "obj/settings-pomodoro.png");
-        Render("modules", "PageModules", "obj/settings-modules.png");
-        window.Close();
-        Console.WriteLine("Settings previews saved to obj/settings-calendar.png, obj/settings-pomodoro.png and obj/settings-modules.png.");
-    }
-
     static void RunUiPomodoroTest()
     {
         var app = CreateTestApp();
@@ -1316,74 +1279,6 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
         Check(index == int.MaxValue, $"Pomodoro UI test completed (stopped at {index}, drawer phase {drawerPhase})");
         Console.WriteLine("Pomodoro card: S geometry beside Antigravity, fitted time, cycle lines, fills, expanded steppers, locking and All modules drawer start passed; previews saved to obj/pomodoro-*.png.");
     }
-
-    static void RunSettingsMemoryTest()
-    {
-        var app = new System.Windows.Application();
-        var xaml = System.Xml.Linq.XDocument.Load("App.xaml");
-        var resources = xaml.Root!.Elements().Single();
-        resources.Name = System.Xml.Linq.XName.Get("ResourceDictionary", "http://schemas.microsoft.com/winfx/2006/xaml/presentation");
-        resources.SetAttributeValue(System.Xml.Linq.XNamespace.Xmlns + "x", "http://schemas.microsoft.com/winfx/2006/xaml");
-        resources.SetAttributeValue(System.Xml.Linq.XNamespace.Xmlns + "controls", "clr-namespace:AgyPet.Controls;assembly=AgyPet");
-        app.Resources = (System.Windows.ResourceDictionary)System.Windows.Markup.XamlReader.Parse(resources.ToString()
-            .Replace("pack://application:,,,/Assets/", "pack://application:,,,/AgyPet;component/Assets/"));
-        
-        var window = new AgyPet.MainWindow();
-        const System.Reflection.BindingFlags privateInstance = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-        var loaded = (System.Windows.RoutedEventHandler)typeof(AgyPet.MainWindow).GetMethod("MainWindow_Loaded", privateInstance)!.CreateDelegate(typeof(System.Windows.RoutedEventHandler), window);
-        var closing = (System.ComponentModel.CancelEventHandler)typeof(AgyPet.MainWindow).GetMethod("MainWindow_Closing", privateInstance)!.CreateDelegate(typeof(System.ComponentModel.CancelEventHandler), window);
-        window.Loaded -= loaded;
-        window.Closing -= closing;
-
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        long memBaselineGC = GC.GetTotalMemory(true);
-        long memBaselineWS = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64;
-
-        window.OpenClassicSettingsWindow();
-        var settingsField = typeof(AgyPet.MainWindow).GetField("_settingsWindow", privateInstance)!;
-        var settingsWin = (AgyPet.Views.SettingsWindow)settingsField.GetValue(window)!;
-        settingsWin.UpdateLayout();
-
-        // Navigate through all pages to load all page views
-        settingsWin.NavigateTo("General");
-        settingsWin.UpdateLayout();
-        settingsWin.NavigateTo("Appearance");
-        settingsWin.UpdateLayout();
-        settingsWin.NavigateTo("Modules");
-        settingsWin.UpdateLayout();
-        settingsWin.NavigateTo("Antigravity");
-        settingsWin.UpdateLayout();
-        settingsWin.NavigateTo("Calendar");
-        settingsWin.UpdateLayout();
-        settingsWin.NavigateTo("Pomodoro");
-        settingsWin.UpdateLayout();
-        settingsWin.NavigateTo("Demo");
-        settingsWin.UpdateLayout();
-        settingsWin.NavigateTo("About");
-        settingsWin.UpdateLayout();
-
-        long memOpenGC = GC.GetTotalMemory(false);
-        long memOpenWS = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64;
-
-        settingsWin.Close();
-        Check(settingsField.GetValue(window) == null, "Settings window reference released on close");
-
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-
-        long memClosedGC = GC.GetTotalMemory(true);
-        long memClosedWS = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64;
-
-        Console.WriteLine($"SETTINGS_MEMORY_REPORT:");
-        Console.WriteLine($"Baseline (pod only): GC={memBaselineGC / 1024.0 / 1024.0:F2} MB, WorkingSet={memBaselineWS / 1024.0 / 1024.0:F2} MB");
-        Console.WriteLine($"Settings Window Open (all 6 pages navigated): GC={memOpenGC / 1024.0 / 1024.0:F2} MB, WorkingSet={memOpenWS / 1024.0 / 1024.0:F2} MB (Diff: +{(memOpenGC - memBaselineGC) / 1024.0 / 1024.0:F2} MB GC, +{(memOpenWS - memBaselineWS) / 1024.0 / 1024.0:F2} MB WS)");
-        Console.WriteLine($"Settings Window Closed: GC={memClosedGC / 1024.0 / 1024.0:F2} MB, WorkingSet={memClosedWS / 1024.0 / 1024.0:F2} MB (Diff from open: {(memClosedGC - memOpenGC) / 1024.0 / 1024.0:F2} MB GC, {(memClosedWS - memOpenWS) / 1024.0 / 1024.0:F2} MB WS)");
-        window.Close();
-    }
-
     static void GenerateAppIcon(string outputPath)
     {
         int[] sizes = [256, 128, 64, 48, 32, 16];

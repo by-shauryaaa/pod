@@ -146,9 +146,9 @@ public partial class MainWindow
 
     private bool FestivePreviewing => FestiveNow() < _festivePreviewUntil;
 
-    // Never with animations off, over a full-screen app, or on the lock screen.
+    // Never with animations off, over a full-screen app, on the lock screen, or while the pod is paused.
     private bool FestiveAllowed =>
-        SettingsService.Instance.CurrentConfig.AnimationMode != AnimationMode.Off && !UserActivity.Instance.IsLocked
+        !_paused && SettingsService.Instance.CurrentConfig.AnimationMode != AnimationMode.Off && !UserActivity.Instance.IsLocked
         && (SuppressFullscreenCheck || !FullscreenState.IsActive());
 
     private MediaTrack? CurrentMusicTrack()
@@ -194,6 +194,15 @@ public partial class MainWindow
             if (cameo != CinemaTheme.None) return cameo;
         }
         return CinemaTheme.Christmas;
+    }
+
+    private void PauseFestive(bool paused)
+    {
+        // What came and went during the pause (Santa's hour, midnight) isn't made up for afterwards.
+        _festiveLastTick = FestiveNow();
+        FestiveTick();
+        if (paused) _festiveWatch.Stop();
+        else if (!_festiveDisposed) _festiveWatch.Start();
     }
 
     private void FestiveTick()
@@ -292,7 +301,7 @@ public partial class MainWindow
         if (_auroraWanted || !_aurora.IsGone)
         {
             _aurora.Resize(width);
-            Overlay(ref _auroraWindow, "agPod aurora", _auroraLayer, new Rect(area.Left, area.Top, area.Width, AuroraModel.StripHeight));
+            Overlay(ref _auroraWindow, "pod aurora", _auroraLayer, new Rect(area.Left, area.Top, area.Width, AuroraModel.StripHeight));
             if (_aurora.Step(dt, _auroraWanted, at is Point ap ? (ap.X, ap.Y) : null, !PodMotion.Decorative)) _auroraLayer.Refresh();
         }
         else if (_auroraWindow is { IsVisible: true }) _auroraWindow.Hide();
@@ -311,7 +320,7 @@ public partial class MainWindow
         if (_lightsWanted || !_lights.IsGone)
         {
             _lights.Resize(width);
-            Overlay(ref _lightsWindow, "agPod lights", _lightsLayer, new Rect(area.Left, area.Top, area.Width, LightString.StripHeight));
+            Overlay(ref _lightsWindow, "pod lights", _lightsLayer, new Rect(area.Left, area.Top, area.Width, LightString.StripHeight));
             var now = FestiveNow();
             double alight = _newYearPreviewAt > now ? Math.Clamp((_newYearPreviewAt - now).TotalSeconds / (NewYearPreviewSeconds - 3), 0, 1)
                 : SettingsService.Instance.Festive.IsOnAt(now) ? FestiveRules.Countdown(now) ?? 1 : 1;
@@ -325,7 +334,7 @@ public partial class MainWindow
             _snowman.Resize(width);
             _taskbarFestive.Resize(width);
             _taskbarFestiveLayer.Calm = !PodMotion.Decorative;
-            Overlay(ref _snowmanWindow, "agPod snowman", _bottomFestiveRoot, new Rect(area.Left, area.Bottom - SnowmanModel.StripHeight, area.Width, SnowmanModel.StripHeight));
+            Overlay(ref _snowmanWindow, "pod snowman", _bottomFestiveRoot, new Rect(area.Left, area.Bottom - SnowmanModel.StripHeight, area.Width, SnowmanModel.StripHeight));
             var bottomPtr = at is Point m ? (m.X, area.Height - m.Y, v.X, -v.Y) : ((double, double, double, double)?)null;
             if (_snowman.Step(dt, _snowmanWanted, bottomPtr, FestivePreviewing)) _snowmanLayer.InvalidateVisual();
             if (_taskbarFestive.Step(dt, _treesWanted, bottomPtr, FestivePreviewing)) _taskbarFestiveLayer.InvalidateVisual();
@@ -377,7 +386,7 @@ public partial class MainWindow
     private void StartSky()
     {
         _skyLayer.Refresh();
-        Overlay(ref _skyWindow, "agPod sky", _skyLayer, _workArea);
+        Overlay(ref _skyWindow, "pod sky", _skyLayer, _workArea);
         if (_skyRendering) return;
         _skyRendering = true;
         _skyClock.Restart();

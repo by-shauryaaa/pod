@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:AgyPet.Views.PodSettings"
-        Title="agPod Settings"
+        Title="pod Settings"
         Icon="pack://application:,,,/AgyPet;component/Assets/app.ico"
         Width="1000"
         Height="700"

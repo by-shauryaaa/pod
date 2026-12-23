@@ -9,8 +9,10 @@ namespace AgyPet.Modules.Calendar;
 
 public sealed partial class CalendarModule
 {
-    public Geometry LauncherIcon => MaterialSymbols.Today;
+    public Geometry LauncherIcon => MaterialSymbols.EventNote;
     public Color LauncherColor => CardSurface;
+    // Its manual view covers every state, including not being set up.
+    public CardPresentation? DrawerCard => new CardPresentation(CardVisibility.Normal, CardSurface, "drawer");
 
     private sealed class AccessView : Grid
     {
@@ -23,7 +25,7 @@ public sealed partial class CalendarModule
         }
     }
 
-    public FrameworkElement CreateAccessView()
+    public FrameworkElement CreateDrawerCard()
     {
         var view = new AccessView();
         view.EventView.JoinRequested += (_, key) => Join(key);
@@ -66,7 +68,7 @@ public sealed partial class CalendarModule
         }
     }
 
-    public void ApplyAccessContent(FrameworkElement view, bool expanded)
+    public void ApplyDrawerCard(FrameworkElement view, bool expanded)
     {
         if (view is not AccessView access) return;
         var model = BuildAccessModel(expanded);

@@ -41,6 +41,10 @@ public sealed class NativeApprovalMonitor : IDisposable
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
     }
 
+    // While the pod is paused: Antigravity isn't looked at.
+    public bool Paused { get => _pausedFlag; set => _pausedFlag = value; }
+    private volatile bool _pausedFlag;
+
     public void Start() => _loop ??= Task.Run(RunAsync);
 
     internal static string? CapabilityPathOverride { get; set; }
@@ -102,7 +106,7 @@ public sealed class NativeApprovalMonitor : IDisposable
         {
             try
             {
-                if (!_isAntigravityEnabled())
+                if (Paused || !_isAntigravityEnabled())
                 {
                     await _gate.WaitAsync(_stop.Token);
                     try

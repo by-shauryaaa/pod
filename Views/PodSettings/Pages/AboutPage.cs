@@ -84,8 +84,8 @@ public sealed class AboutPage : SettingsPage
 
         var tileTb = new TextBlock
         {
-            Text = "ag",
-            FontSize = 24,
+            Text = "pod",
+            FontSize = 20,
             FontWeight = FontWeights.Bold,
             FontFamily = GeistFont,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -98,8 +98,8 @@ public sealed class AboutPage : SettingsPage
 
         // Version & update status
         var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        string version = typeof(PodSettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
-        var versionTb = SettingsUi.CreateTextBlock($"agPod {version}", 20, FontWeights.Bold, "Ps.Text");
+        string version = UpdateCheck.Label;
+        var versionTb = SettingsUi.CreateTextBlock($"pod {version}", 20, FontWeights.Bold, "Ps.Text");
         textStack.Children.Add(versionTb);
 
         var updateLine = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
@@ -146,10 +146,10 @@ public sealed class AboutPage : SettingsPage
     {
         var c = SettingsService.Instance.CurrentConfig;
         bool available = result?.Outcome == UpdateCheck.Outcome.Available
-            || (result == null && c.LatestVersion is { } latest && Version.TryParse(latest, out var lv) && lv > UpdateCheck.Current);
+            || (result == null && UpdateCheck.IsNewer(c.LatestVersion));
         _downloadBtn.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
         if (_checking) _updateTb.Text = "Checking…";
-        else if (available) _updateTb.Text = $"agPod {result?.Version ?? c.LatestVersion} is available";
+        else if (available) _updateTb.Text = $"pod {result?.Version ?? c.LatestVersion} is available";
         else if (result?.Outcome == UpdateCheck.Outcome.Failed) _updateTb.Text = result.Problem ?? "Couldn't check for updates.";
         else if (c.LastUpdateCheckUtc is { } last) _updateTb.Text = $"Up to date · checked {last.ToLocalTime():d MMM, t}";
         else _updateTb.Text = "Not checked yet";
@@ -174,7 +174,7 @@ public sealed class AboutPage : SettingsPage
     {
         var autoUpdateSwitch = SettingsUi.Row(
             "Check for updates automatically",
-            "Once a day, from the agPod website. agPod never installs anything by itself.",
+            "Once a day, from the pod website. pod never installs anything by itself.",
             SettingsUi.Switch(SettingsService.Instance.CheckForUpdates, on =>
             {
                 SettingsService.Instance.CheckForUpdates = on;
@@ -191,7 +191,7 @@ public sealed class AboutPage : SettingsPage
     {
         var wrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 18) };
 
-        var webBtn = SettingsUi.Button("Website", () => OpenUrl(GoogleSetupGuide.HomepageUrl), "Visit agPod website", SettingsIcons.OpenInNew);
+        var webBtn = SettingsUi.Button("Website", () => OpenUrl(GoogleSetupGuide.HomepageUrl), "Visit pod website", SettingsIcons.OpenInNew);
         webBtn.Margin = new Thickness(0, 0, 10, 8);
         wrap.Children.Add(webBtn);
 
@@ -199,8 +199,8 @@ public sealed class AboutPage : SettingsPage
         privacyBtn.Margin = new Thickness(0, 0, 10, 8);
         wrap.Children.Add(privacyBtn);
 
-        var reportBtn = SettingsUi.Soon(SettingsUi.Button("Report a problem", () => { }, "Report a problem", SettingsIcons.OpenInNew));
-        reportBtn.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 10, 8));
+        var reportBtn = SettingsUi.Button("Report a problem", () => OpenUrl(GoogleSetupGuide.ReportProblemUrl), "Report a problem", SettingsIcons.OpenInNew);
+        reportBtn.Margin = new Thickness(0, 0, 10, 8);
         wrap.Children.Add(reportBtn);
 
         string licensesPath = System.IO.Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-LICENSES");
@@ -298,19 +298,11 @@ public sealed class AboutPage : SettingsPage
 
         _stopPreviewRow = SettingsUi.Row("Stop preview", "Return the pod to live state", stopBtn);
 
-        // Classic settings
-        var openClassicBtn = SettingsUi.Button("Open", () =>
-        {
-            MainWindow.Instance?.OpenClassicSettingsWindow();
-        }, "Open classic settings");
-
-        var classicRow = SettingsUi.Row("Classic settings", "The previous Settings window, while this one is new", openClassicBtn);
-
         // Reset settings
         var resetBtn = SettingsUi.ButtonDanger("Reset…", OnResetSettings, "Reset settings to defaults");
-        var resetRow = SettingsUi.Row("Reset settings", "Keeps accounts and Antigravity hooks", resetBtn);
+        var resetRow = SettingsUi.Row("Reset settings", "Keeps your mods and accounts", resetBtn);
 
-        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _stopPreviewRow, classicRow, resetRow);
+        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _stopPreviewRow, resetRow);
         UpdateDevModeRows();
 
         var sec = SettingsUi.Section("ADVANCED", _advancedCard);
@@ -330,7 +322,7 @@ public sealed class AboutPage : SettingsPage
     {
         var win = Window.GetWindow(this);
         var res = MessageBox.Show(win,
-            "Are you sure you want to reset all settings to defaults?\n\nThis will restore default window position, opacity and options, but will not remove Antigravity hooks.",
+            "Are you sure you want to reset all settings to defaults?\n\nThis will restore default window position, opacity and options, but keeps your mods and accounts.",
             "Reset Settings",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);

@@ -5,7 +5,7 @@ using AgyPet.Security;
 
 namespace AgyPet.Modules.Calendar.Google;
 
-// The user's own Desktop OAuth client from their Google Cloud project. agPod ships none.
+// The user's own Desktop OAuth client from their Google Cloud project. pod ships none.
 public sealed class OAuthClient
 {
     public string ClientId { get; init; } = "";

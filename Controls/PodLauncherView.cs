@@ -1,173 +1,192 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using AgyPet.Modules;
 
 namespace AgyPet.Controls;
 
-public sealed class PodLauncherView : Border
+// The All modules drawer: a row of circles inside the pod's black shell. One of them, the leftmost to begin with, is
+// always a pill; pointing at another makes that one the pill instead, and only a click opens a mod. The shell stays one row tall; the open card hangs out of it.
+public sealed class PodLauncherView : Canvas
 {
-    private readonly StackPanel _row = new() { Orientation = Orientation.Horizontal };
-    private readonly ScrollViewer _scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
-        VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false };
-    private readonly StackPanel _frame = new();
-    private readonly Border _accessSurface = new() { CornerRadius = PodVisualSpec.CardCorners };
-    private readonly ScrollViewer _accessScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-    private string? _selectedId;
-    private FrameworkElement? _accessView;
-    private string[] _catalogueIds = Array.Empty<string>();
-    private IPodModuleAccess? _currentAccess;
+    // Long enough that sweeping across the row doesn't set it moving.
+    private const double StretchDelayMs = 100, EntryMs = 160;
 
-    public event Action<string>? ModuleSelected;
-    public bool IsExpanded { get; private set; }
-    public bool HasTooltipOpen { get; private set; }
-    public FrameworkElement? AccessView => _accessView;
+    private readonly List<DrawerCircle> _circles = new();
+    private readonly DispatcherTimer _stretchTimer = new() { Interval = TimeSpan.FromMilliseconds(StretchDelayMs) };
+    private readonly Stopwatch _entryClock = new();
+    private readonly Stopwatch _frames = Stopwatch.StartNew();
+    private DrawerCircle? _pointed;
+    private Point _lastCursor;
+
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
+    // Replaced by tests.
+    internal Func<Point> CursorPosition { get; set; } = () => GetCursorPos(out var at) ? new Point(at.X, at.Y) : default;
+
+    public IReadOnlyList<DrawerCircle> Circles => _circles;
+    public DrawerCircle? Stretched => _circles.FirstOrDefault(c => c.IsStretched);
+    public DrawerCircle? OpenCircle => _circles.FirstOrDefault(c => c.IsOpen);
+    public FrameworkElement? AccessView => OpenCircle?.OpenView;
+    // True while a file or image is being dragged out of an open card.
+    public bool IsDragging { get; private set; }
+    public double MaxOpenHeight { get; set; } = double.PositiveInfinity;
+    public bool IsAnimating => _entryClock.IsRunning || _circles.Any(c => c.IsAnimating);
+
+    // The time everything in the drawer is drawn at, taken once per frame.
+    public TimeSpan Frame { get; private set; }
+    public void BeginFrame() => Frame = _frames.Elapsed;
+
+    public double CurrentWidth => ShellWidth(c => c.Width);
+    public double TargetWidth => ShellWidth(c => c.TargetWidth);
+    // The row as it first appeared, which decides where the drawer stands.
+    public double RestWidth { get; private set; }
+    // How far down the tallest circle reaches, now or once it settles.
+    public double HangHeight => PodVisualSpec.CardInsetY
+        + _circles.Select(c => Math.Max(c.Height, c.TargetHeight)).DefaultIfEmpty(DrawerCircle.Size).Max() + PodVisualSpec.CardInsetY;
+
+    public event Action<string>? StretchRequested;
+    public event Action<string>? OpenRequested;
 
     public PodLauncherView()
     {
-        // The main window owns the single black shell. This is its interchangeable content.
-        Background = Brushes.Transparent;
-        CornerRadius = PodVisualSpec.ShellCorners;
-        Padding = new Thickness(3);
-        _scroll.Content = _row;
-        var catalogue = new DockPanel();
-        var previous = NavButton("‹", "Previous modules", () => _scroll.ScrollToHorizontalOffset(_scroll.HorizontalOffset - 43));
-        var next = NavButton("›", "Next modules", () => _scroll.ScrollToHorizontalOffset(_scroll.HorizontalOffset + 43));
-        previous.Name = "PreviousModules";
-        next.Name = "NextModules";
-        DockPanel.SetDock(previous, Dock.Left);
-        DockPanel.SetDock(next, Dock.Right);
-        catalogue.Children.Add(previous);
-        catalogue.Children.Add(next);
-        catalogue.Children.Add(_scroll);
-        Catalogue = catalogue;
-        _accessSurface.Child = _accessScroll;
-        _accessSurface.SizeChanged += (s, e) =>
+        _stretchTimer.Tick += (_, _) =>
         {
-            if (_currentAccess != null && e.NewSize.Width > 0 && e.NewSize.Height > 0)
-            {
-                _accessSurface.Background = SurfaceBrush(_currentAccess, e.NewSize);
-            }
+            _stretchTimer.Stop();
+            if (_pointed is { } circle) StretchRequested?.Invoke(circle.Module.Id);
         };
-        _frame.Children.Add(catalogue);
-        _frame.Children.Add(_accessSurface);
-        Child = _frame;
-        AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, _) => HasTooltipOpen = true));
-        AddHandler(ToolTipService.ToolTipClosingEvent, new ToolTipEventHandler((_, _) => HasTooltipOpen = false));
+        AddHandler(DragDrop.QueryContinueDragEvent, new QueryContinueDragEventHandler((_, e) =>
+            IsDragging = !e.EscapePressed && e.KeyStates.HasFlag(DragDropKeyStates.LeftMouseButton)), handledEventsToo: true);
     }
 
-    private DockPanel Catalogue { get; }
-
-    // Antigravity paints a still mesh frame; every other module keeps its solid surface.
-    private static Brush SurfaceBrush(IPodModuleAccess? access, Size size) =>
-        access?.LauncherMesh is { } mesh
-            ? MeshGradientSurface.CreateStillBrush(mesh, size)
-            : new SolidColorBrush(access?.LauncherColor ?? Color.FromRgb(237, 237, 237));
-
-    private static Button NavButton(string label, string name, Action click)
+    // Keeps the circles that are still there, so an open card survives another mod being switched on or off.
+    public void ShowModules(IReadOnlyList<IPodCardModule> modules)
     {
-        var button = new Button { Content = new TextBlock { Text = label, Foreground = Brushes.White, FontSize = 16 }, Width = 24, Height = 24, FontSize = 16,
-            Foreground = Brushes.White, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-            Cursor = System.Windows.Input.Cursors.Hand, ToolTip = name };
-        // Avoid inheriting an action style intended for coloured module cards.
-        button.Template = new ControlTemplate(typeof(Button)) { VisualTree = ButtonTree() };
-        AutomationProperties.SetName(button, name);
-        button.Click += (_, _) => click();
-        return button;
-    }
-
-    private static FrameworkElementFactory ButtonTree()
-    {
-        var border = new FrameworkElementFactory(typeof(Border));
-        border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-        presenter.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        presenter.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
-        border.AppendChild(presenter);
-        return border;
-    }
-
-    public void ShowCatalogue(IReadOnlyList<IPodCardModule> modules, double maxWidth)
-    {
-        Height = double.NaN;
-        _selectedId = null;
-        _accessView = null;
-        _accessScroll.Content = null;
-        _currentAccess = null;
-        IsExpanded = false;
-        _accessSurface.Visibility = Visibility.Collapsed;
-        Catalogue.Visibility = Visibility.Visible;
-        double idealWidth = 6 + 40 * modules.Count + 3 * Math.Max(0, modules.Count - 1);
-        bool overflow = idealWidth > maxWidth;
-        Catalogue.Children[0].Visibility = overflow ? Visibility.Visible : Visibility.Collapsed;
-        Catalogue.Children[1].Visibility = overflow ? Visibility.Visible : Visibility.Collapsed;
-        Width = Math.Min(idealWidth, maxWidth);
-        var ids = modules.Select(m => m.Id).ToArray();
-        if (_catalogueIds.SequenceEqual(ids))
+        if (_circles.Select(c => c.Module).SequenceEqual(modules)) return;
+        bool opening = _circles.Count == 0;
+        foreach (var gone in _circles.Where(c => !modules.Contains(c.Module)).ToArray())
         {
-            for (int i = 0; i < modules.Count; i++)
-            {
-                var button = (Button)_row.Children[i];
-                var access = modules[i] as IPodModuleAccess;
-                button.Background = SurfaceBrush(access, new Size(40, 40));
-                ((System.Windows.Shapes.Path)button.Content).Data = access?.LauncherIcon ?? MaterialSymbols.Today;
-            }
-            return;
+            _circles.Remove(gone);
+            Children.Remove(gone);
+            gone.Release();
         }
-        _catalogueIds = ids;
-        _row.Children.Clear();
+        var kept = _circles.ToDictionary(c => c.Module);
+        _circles.Clear();
         foreach (var module in modules)
         {
-            var access = module as IPodModuleAccess;
-            var button = new Button { Width = 40, Height = 40, Margin = new Thickness(_row.Children.Count == 0 ? 0 : 3, 0, 0, 0),
-                Background = SurfaceBrush(access, new Size(40, 40)),
-                ToolTip = module.Name, Cursor = System.Windows.Input.Cursors.Hand };
-            var border = new FrameworkElementFactory(typeof(Border));
-            border.SetValue(Border.CornerRadiusProperty, PodVisualSpec.CardCorners);
-            border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background")
-                { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
-            var content = new FrameworkElementFactory(typeof(ContentPresenter));
-            content.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            content.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
-            border.AppendChild(content);
-            button.Template = new ControlTemplate(typeof(Button)) { VisualTree = border };
-            button.Content = new System.Windows.Shapes.Path { Width = 24, Height = 24, Stretch = Stretch.Uniform,
-                Fill = Brushes.Black, Data = access?.LauncherIcon ?? MaterialSymbols.Today };
-            AutomationProperties.SetName(button, $"Open {module.Name}");
-            button.Click += (_, _) => ModuleSelected?.Invoke(module.Id);
-            _row.Children.Add(button);
+            if (!kept.TryGetValue(module, out var circle)) Children.Add(circle = Create(module));
+            _circles.Add(circle);
         }
-        _scroll.ScrollToLeftEnd();
+        if (Stretched == null && _circles.Count > 0)
+        {
+            _circles[0].Stretch(true);
+            if (opening) _circles[0].SettleWidth();
+        }
+        RestWidth = TargetWidth;
+        // The drawer often opens under the pointer; that isn't pointing at anything yet.
+        if (opening) _lastCursor = CursorPosition();
+        if (opening && PodMotion.Morphs) { _entryClock.Restart(); TickEntry(); }
+        Place();
     }
 
-    public void ShowModule(IPodCardModule module, bool expanded, double maxWidth, double maxHeight)
+    private DrawerCircle Create(IPodCardModule module)
     {
-        Height = double.NaN;
-        IsExpanded = expanded;
-        Catalogue.Visibility = Visibility.Collapsed;
-        _accessSurface.Visibility = Visibility.Visible;
-        Width = Math.Min(PodVisualSpec.GetNormalShellWidth(module.NormalSize), maxWidth);
-        var access = module as IPodModuleAccess;
-        _currentAccess = access;
-        _accessSurface.Background = SurfaceBrush(access, new Size(Width, 40));
-        if (_selectedId != module.Id || _accessView == null)
+        var circle = new DrawerCircle(module);
+        circle.OpenRequested += c => { _stretchTimer.Stop(); OpenRequested?.Invoke(c.Module.Id); };
+        circle.MouseEnter += (_, _) => PointAt(circle);
+        circle.MouseMove += (_, _) => PointAt(circle);
+        circle.MouseLeave += (_, _) => { if (_pointed == circle) { _stretchTimer.Stop(); _pointed = null; } };
+        return circle;
+    }
+
+    // Only a pointer that really moved counts: a circle sliding under a still one doesn't take over.
+    private void PointAt(DrawerCircle circle)
+    {
+        var cursor = CursorPosition();
+        if (cursor == _lastCursor) return;
+        _lastCursor = cursor;
+        if (_pointed == circle) return;
+        _pointed = circle;
+        _stretchTimer.Stop();
+        if (!circle.IsStretched) _stretchTimer.Start();
+    }
+
+    public void Refresh(string? moduleId = null)
+    {
+        foreach (var circle in _circles.ToArray())
         {
-            _selectedId = module.Id;
-            _accessView = access?.CreateAccessView() ?? new ModuleAccessView();
-            _accessScroll.Content = _accessView;
+            circle.MaxOpenHeight = MaxOpenHeight;
+            if (moduleId == null || circle.Module.Id == moduleId) circle.Refresh();
         }
-        if (access != null) access.ApplyAccessContent(_accessView, expanded);
-        else if (_accessView is ModuleAccessView fallback)
-            fallback.Apply(MaterialSymbols.Today, module.Name, "Open module settings", module.Description, expanded,
-                ("Settings", () => MainWindow.Instance?.OpenSettingsWindow("modules")));
-        _accessScroll.MaxHeight = Math.Max(40, maxHeight - 6);
-        _accessView.Measure(new Size(Math.Max(1, Width - 6), double.PositiveInfinity));
-        _accessSurface.Height = expanded ? double.NaN : 40;
-        _accessScroll.VerticalScrollBarVisibility = expanded ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+    }
+
+    // Exactly one circle is stretched, and only that one can be open. Null means the leftmost.
+    public void Stretch(string? id, bool open)
+    {
+        if ((_circles.FirstOrDefault(c => c.Module.Id == id) ?? _circles.FirstOrDefault()) is not { } target) return;
+        foreach (var circle in _circles.Where(c => c != target).ToArray()) circle.Stretch(false);
+        target.MaxOpenHeight = MaxOpenHeight;
+        target.Stretch(true);
+        target.Open(open);
+    }
+
+    public void Clear()
+    {
+        _stretchTimer.Stop();
+        _pointed = null;
+        IsDragging = false;
+        _entryClock.Reset();
+        Opacity = 1;
+        // Letting go of a mod makes it publish, which can come back here; by then the row is already empty.
+        var gone = _circles.ToArray();
+        _circles.Clear();
+        Children.Clear();
+        foreach (var circle in gone) circle.Release();
+    }
+
+    public double CurrentOffset(DrawerCircle circle) => Offset(circle, c => c.Width);
+    public double TargetOffset(DrawerCircle circle) => Offset(circle, c => c.TargetWidth);
+
+    private double Offset(DrawerCircle circle, Func<DrawerCircle, double> width) =>
+        PodVisualSpec.CardInsetX + _circles.TakeWhile(c => c != circle).Sum(c => width(c) + PodVisualSpec.CardGap);
+
+    private double ShellWidth(Func<DrawerCircle, double> width) => _circles.Count == 0 ? 0
+        : 2 * PodVisualSpec.CardInsetX + _circles.Sum(width) + PodVisualSpec.CardGap * (_circles.Count - 1);
+
+    public bool Tick()
+    {
+        BeginFrame();
+        bool animating = false;
+        foreach (var circle in _circles) animating |= circle.Tick(Frame);
+        TickEntry();
+        Place();
+        return animating || _entryClock.IsRunning;
+    }
+
+    private void Place()
+    {
+        double x = PodVisualSpec.CardInsetX;
+        foreach (var circle in _circles)
+        {
+            SetLeft(circle, x);
+            SetTop(circle, PodVisualSpec.CardInsetY);
+            SetZIndex(circle, circle.Height > DrawerCircle.Size ? 1 : 0);
+            x += circle.Width + PodVisualSpec.CardGap;
+        }
+    }
+
+    // The circles fade in where they stand.
+    private void TickEntry()
+    {
+        if (!_entryClock.IsRunning) return;
+        double p = Math.Min(1, _entryClock.Elapsed.TotalMilliseconds / EntryMs);
+        Opacity = DrawerCircle.EaseOut(p);
+        if (p >= 1) _entryClock.Reset();
     }
 }

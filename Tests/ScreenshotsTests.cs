@@ -166,9 +166,9 @@ static class ScreenshotsTests
             module.CopyText().Wait(); Check(clipboard.Count == 1, "Copy text is offered for one screenshot only");
 
             int changed = 0; module.PresentationChanged += (_, _) => changed++;
-            settings.UpdateCalendar(c => c.PrivacyMode = true);
+            settings.PrivacyMode = true;
             Check(changed > 0 && module.Presentation.ContentKey.Contains("|True|"), "privacy mode refreshes the card");
-            settings.UpdateCalendar(c => c.PrivacyMode = false);
+            settings.PrivacyMode = false;
 
             var view = (ScreenshotsCardView)module.CreateContentView();
             var drag = view.DragData!(module.Snapshot.Items[0].Id)!;
@@ -200,13 +200,16 @@ static class ScreenshotsTests
             Arrive("renamed.png"); module.ProcessChange(new(FolderChangeKind.Removed, Path.Combine(folder, "renamed.png")));
             Check(module.Snapshot.Form == ScreenshotForm.Hidden, "deleted while showing hides the card");
 
-            var access = new ModuleAccessView(); module.ApplyAccessContent(access, true);
-            Check(Descendants<System.Windows.Controls.TextBlock>(access).Any(t => t.Text == "Latest just now"), "drawer shows the latest capture");
+            var access = (AgyPet.Modules.IPodModuleAccess)module;
+            Check(access.DrawerCard == null && access.Home is { OpenTitle.Length: > 0 }, "with nothing new the drawer has a home state");
             settings.ScreenshotsEnabled = false;
             Check(module.Presentation.Visibility == CardVisibility.Hidden && !module.IsTimerRunning && module.ThumbnailCount == 0, "disable clears everything");
-            settings.ScreenshotsEnabled = true; settings.ResetToDefaults(); Check(settings.ScreenshotsEnabled, "reset keeps the Screenshots setting");
+            settings.ScreenshotsEnabled = true; settings.EnableAntigravity = false; settings.SetupDone = true;
+            settings.ResetToDefaults(); Check(settings.ScreenshotsEnabled, "reset keeps the Screenshots setting");
+            Check(!settings.EnableAntigravity && settings.SetupDone, "reset doesn't switch Antigravity on or bring setup back");
+            settings.EnableAntigravity = true;
         }
-        finally { module.Stop(); settings.ScreenshotsEnabled = false; settings.UpdateCalendar(c => c.PrivacyMode = false); }
+        finally { module.Stop(); settings.ScreenshotsEnabled = false; settings.PrivacyMode = false; }
     }
 
     private static void CaptureMini()
@@ -284,6 +287,16 @@ static class ScreenshotsTests
     private static async Task Watcher()
     {
         string folder = Fixture();
+        // A new PC: no Screenshots folder yet.
+        string fresh = Path.Combine(folder, "Screenshots");
+        SettingsService.Instance.ScreenshotsEnabled = true;
+        var first = new ScreenshotsModule(new ScreenshotsServices { ResolveFolder = () => fresh, CreateFolder = () => Directory.CreateDirectory(fresh),
+            UseSystemEvents = false, OpenFolder = _ => { }, Reveal = _ => { }, RevealMany = (_, _) => { }, SetClipboard = _ => true });
+        first.Start();
+        WritePng(Path.Combine(fresh, "first.png"), 640, 360);
+        for (int i = 0; i < 100 && first.Snapshot.Form == ScreenshotForm.Hidden; i++) await Task.Delay(30);
+        Check(first.Snapshot.Form == ScreenshotForm.One, "the very first screenshot on a new PC is shown");
+        first.Stop();
         var module = new ScreenshotsModule(new ScreenshotsServices { ResolveFolder = () => folder, UseSystemEvents = false,
             OpenFolder = _ => { }, Reveal = _ => { }, RevealMany = (_, _) => { }, SetClipboard = _ => true });
         SettingsService.Instance.ScreenshotsEnabled = true;

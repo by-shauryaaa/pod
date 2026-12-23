@@ -75,7 +75,7 @@ public sealed class CalendarPage : SettingsPage
         var modInfo = new ModInfo(
             "calendar",
             "Calendar",
-            "Your Google Calendar events, with one-click Join. Read-only: agPod never changes events.",
+            "Your Google Calendar events, with one-click Join. Read-only: pod never changes events.",
             ModColors.Calendar,
             SettingsIcons.Calendar);
 
@@ -429,7 +429,7 @@ public sealed class CalendarPage : SettingsPage
 
     private void BuildTimingSection()
     {
-        var introNote = SettingsUi.Note("Open agPod automatically for upcoming meetings, or keep the pod focused on today.");
+        var introNote = SettingsUi.Note("Open pod automatically for upcoming meetings, or keep the pod focused on today.");
 
         var c = SettingsService.Instance.Calendar;
 
@@ -514,7 +514,7 @@ public sealed class CalendarPage : SettingsPage
         var s = SettingsService.Instance;
         _toastNoteTb = SettingsUi.CreateTextBlock(
             !s.EnableToasts || s.ToastDoNotDisturb
-                ? "Notifications are off for agPod (General settings or Do not disturb), so reminders won't appear."
+                ? "Notifications are off for pod (General settings or Do not disturb), so reminders won't appear."
                 : "A Windows notification with Join at each of the event's Google Calendar reminders",
             12,
             FontWeights.Medium,
@@ -614,7 +614,7 @@ public sealed class CalendarPage : SettingsPage
             status = module.LastProblem switch
             {
                 SyncProblem.Network => $"{last}. Couldn't reach Google; showing saved events.",
-                SyncProblem.RateLimited => $"{last}. Google asked agPod to slow down; retrying shortly.",
+                SyncProblem.RateLimited => $"{last}. Google asked pod to slow down; retrying shortly.",
                 SyncProblem.ServerError => $"{last}. Google had a problem; retrying shortly.",
                 SyncProblem.NotConfigured => "Set up Google access to sync.",
                 _ => last
@@ -686,7 +686,7 @@ public sealed class CalendarPage : SettingsPage
         if (CalendarModule is not { } module) return;
         var win = Window.GetWindow(this);
         if (MessageBox.Show(win,
-                "Remove the Google client from agPod? This also disconnects every account and deletes saved calendar events.",
+                "Remove the Google client from pod? This also disconnects every account and deletes saved calendar events.",
                 "Remove Google client", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         await module.RemoveClientAsync();
         _clientIdTb.Clear();
@@ -731,7 +731,7 @@ public sealed class CalendarPage : SettingsPage
     {
         if (CalendarModule is not { } module) return;
         var win = Window.GetWindow(this);
-        if (MessageBox.Show(win, $"Disconnect {label}? agPod's access is revoked and its saved events are deleted.",
+        if (MessageBox.Show(win, $"Disconnect {label}? pod's access is revoked and its saved events are deleted.",
                 "Disconnect account", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         await module.DisconnectAccountAsync(accountId);
         RefreshCalendarStatus();
@@ -757,7 +757,7 @@ public sealed class CalendarPage : SettingsPage
         var c = s.Calendar;
 
         _toastNoteTb.Text = !s.EnableToasts || s.ToastDoNotDisturb
-            ? "Notifications are off for agPod (General settings or Do not disturb), so reminders won't appear."
+            ? "Notifications are off for pod (General settings or Do not disturb), so reminders won't appear."
             : "A Windows notification with Join at each of the event's Google Calendar reminders";
 
         // Developer mode preview section rebuild

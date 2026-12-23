@@ -13,7 +13,7 @@ public sealed class CalendarSoonPage : SettingsPage
         var modInfo = new ModInfo(
             "calendar",
             "Calendar",
-            "Your Google Calendar events, with one-click Join. Coming in a later version, once Google approves agPod.",
+            "Your Google Calendar events, with one-click Join. Coming in a later version, once Google approves pod.",
             ModColors.Calendar,
             SettingsIcons.Calendar);
 
@@ -22,7 +22,7 @@ public sealed class CalendarSoonPage : SettingsPage
         SettingsUi.SoonHeader(root, headerSwitch);
         Content = root;
 
-        var connectRow = SettingsUi.Soon(SettingsUi.Row("Connect Google account", "Sign in once; agPod only reads your events",
+        var connectRow = SettingsUi.Soon(SettingsUi.Row("Connect Google account", "Sign in once; pod only reads your events",
             SettingsUi.ButtonPrimary("Connect", () => { })));
         var miniRow = SettingsUi.Soon(SettingsUi.Row("Today's events on the AOD", "Your day at a glance, with Join for meetings",
             SettingsUi.Switch(false, _ => { }, "Today's events on the AOD")));

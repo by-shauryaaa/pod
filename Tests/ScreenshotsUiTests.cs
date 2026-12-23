@@ -21,7 +21,7 @@ static partial class Program
             new AgyPet.Modules.Calendar.CalendarServices { Secrets = new AgyPet.Security.MemorySecretStore(), UseSystemEvents = false });
         var module = (ScreenshotsModule)ModuleRegistry.Get(ScreenshotsModule.ModuleId)!;
         module.UseServices(new ScreenshotsServices { ResolveFolder = () => Path.Combine(Path.GetTempPath(), "pod-screenshots-ui"),
-            FolderExists = _ => false, UseWatcher = false, UseSystemEvents = false, OpenFolder = _ => { }, Reveal = _ => { },
+            FolderExists = _ => false, CreateFolder = () => { }, UseWatcher = false, UseSystemEvents = false, OpenFolder = _ => { }, Reveal = _ => { },
             RevealMany = (_, _) => { }, SetClipboard = _ => true });
         SettingsService.Instance.ScreenshotsEnabled = true;
         SettingsService.Instance.EnableAntigravity = true;
@@ -125,9 +125,9 @@ static partial class Program
             if (index == kinds.Length + 1)
             {
                 var drawer = (PodLauncherView)typeof(MainWindow).GetField("_launcherView", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                Check(drawer.AccessView is ModuleAccessView && card.Visibility != Visibility.Visible, "idle Screenshots access is available from the drawer");
+                Check(drawer.OpenCircle is { ShowsCard: false, Width: 200, Height: > 70 } && card.Visibility != Visibility.Visible, "idle Screenshots opens its home state from the drawer");
                 window.CloseModuleDrawer();
-                var settings = new AgyPet.Views.SettingsWindow(); settings.NavigateTo("screenshots"); settings.Show(); settings.UpdateLayout(); settings.Close();
+                var settings = new AgyPet.Views.PodSettings.PodSettingsWindow(); settings.NavigateTo("screenshots"); settings.Show(); settings.UpdateLayout(); settings.Close();
                 timer.Stop(); window.Close(); return;
             }
             module.ShowDemo(kinds[index]); clock.Restart();

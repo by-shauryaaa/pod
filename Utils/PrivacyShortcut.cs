@@ -5,7 +5,6 @@ using AgyPet.Config;
 namespace AgyPet.Utils;
 
 // The privacy mode shortcut, registered by the app so it works whichever mods are on.
-// The flag and gesture are still stored in Calendar settings (PrivacyMode, PrivacyHotkey).
 public static class PrivacyShortcut
 {
     public const int Id = 0xCA1;
@@ -35,17 +34,17 @@ public static class PrivacyShortcut
         IsRegistered = HotkeyFailed = false;
     }
 
-    public static void Toggle() => SettingsService.Instance.UpdateCalendar(c => c.PrivacyMode = !c.PrivacyMode);
+    public static void Toggle() => SettingsService.Instance.PrivacyMode = !SettingsService.Instance.PrivacyMode;
 
     private static void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if ((e.PropertyName is nameof(SettingsService.Calendar) or nameof(SettingsService.CurrentConfig) or null or "")
-            && (SettingsService.Instance.Calendar.PrivacyHotkey ?? "") != _registered) Register();
+        if ((e.PropertyName is nameof(SettingsService.PrivacyHotkey) or nameof(SettingsService.CurrentConfig) or null or "")
+            && (SettingsService.Instance.PrivacyHotkey ?? "") != _registered) Register();
     }
 
     private static void Register()
     {
-        string gesture = SettingsService.Instance.Calendar.PrivacyHotkey ?? "";
+        string gesture = SettingsService.Instance.PrivacyHotkey ?? "";
         _registered = gesture;
         if (string.IsNullOrWhiteSpace(gesture))
         {

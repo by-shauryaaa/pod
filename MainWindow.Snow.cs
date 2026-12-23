@@ -42,7 +42,7 @@ public partial class MainWindow
     internal SnowOverlayWindow? SnowOverlay => _snowWindow;
     // For tests: how the overlay is made, so a GPU failure can be simulated.
     internal Func<SnowOverlayWindow> CreateSnowOverlay { get; set; } = () => new SnowOverlayWindow();
-    // The overlay couldn't draw (no usable GPU or DirectComposition): no snow until agPod restarts.
+    // The overlay couldn't draw (no usable GPU or DirectComposition): no snow until pod restarts.
     public bool SnowUnavailable { get; private set; }
     internal string SnowErrorLogPath { get; set; } =
         System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "agPod", "snow-error.log");
@@ -83,8 +83,8 @@ public partial class MainWindow
         SettingsService.Instance.CurrentConfig.AnimationMode != AnimationMode.Off
         && !SnowUnavailable && !SnowBlocked;
 
-    // Never over a full-screen app or game, or on the lock screen.
-    private bool SnowBlocked => _aodFullscreen || UserActivity.Instance.IsLocked;
+    // Never over a full-screen app or game, on the lock screen, or while the pod is paused.
+    private bool SnowBlocked => _paused || _aodFullscreen || UserActivity.Instance.IsLocked;
 
     private bool SnowBatteryBlocked =>
         !SnowPreviewing
@@ -99,6 +99,13 @@ public partial class MainWindow
         && !_launcher.IsOpen && !_aodOverCards && _aodProgress <= .001;
 
     private bool SnowFalling => SnowEnabled && !SnowBlocked && !SnowBatteryBlocked && (IsPodActiveForSnow || SnowPreviewing);
+
+    private void PauseSnow(bool paused)
+    {
+        SnowWatchTick();
+        if (paused) _snowWatch.Stop();
+        else if (!_snowDisposed) _snowWatch.Start();
+    }
 
     private void SnowWatchTick()
     {
