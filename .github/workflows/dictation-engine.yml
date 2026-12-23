@@ -27,14 +27,8 @@ jobs:
             vcvars: arm64
             compiler: clang-cl
             target: -DCMAKE_C_COMPILER_TARGET=aarch64-pc-windows-msvc -DCMAKE_CXX_COMPILER_TARGET=aarch64-pc-windows-msvc -DCMAKE_RC_COMPILER=llvm-rc
+            # No i8mm: it turns off ggml's faster matrix code, and measured 10-25% slower on a Snapdragon X Plus.
             flags: -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16
-          # Only to compare speed: ggml swaps to different matrix code when i8mm is on.
-          - name: win-arm64-i8mm
-            runner: windows-11-arm
-            vcvars: arm64
-            compiler: clang-cl
-            target: -DCMAKE_C_COMPILER_TARGET=aarch64-pc-windows-msvc -DCMAKE_CXX_COMPILER_TARGET=aarch64-pc-windows-msvc -DCMAKE_RC_COMPILER=llvm-rc
-            flags: -DGGML_CPU_ARM_ARCH=armv8.6-a+dotprod+fp16+i8mm
           - name: win-x64
             runner: windows-2025
             vcvars: x64

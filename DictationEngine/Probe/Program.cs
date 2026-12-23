@@ -10,7 +10,7 @@ using DictationProbe;
 try
 {
     if (args is ["version"]) { SpeechNative.CheckLayout(); Console.WriteLine($"Engine {SpeechNative.Text(SpeechNative.transcribe_version())} on {RuntimeInformation.ProcessArchitecture}, layouts match"); return 0; }
-    if (args is ["mic"]) { MicTiming.Run(5); return 0; }
+    if (args is ["mic"]) { MicTiming.Run(4); return 0; }
     if (args is ["run", _, _, ..]) { Probe.Run(args[1], args[2..]); return 0; }
     Console.Error.WriteLine("Use: version | mic | run <model> [--threads n] [--repeat n] [--words \"a;b\"] <wav>...");
     return 2;
