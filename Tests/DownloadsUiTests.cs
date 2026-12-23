@@ -55,6 +55,7 @@ static partial class Program
         var textProbe = new TextBlock(); textProbe.SetResourceReference(FrameworkElement.StyleProperty, "PodBodyTextStyle");
         app.MainWindow = window;
         string trimmed = standalone.MiddleEllipsis(one.DisplayName, 102, textProbe);
+        Check(standalone.MiddleEllipsis("Madvillain - All Caps (Official Audio).mp3", 90, textProbe) is var song && !song.Contains(" …") && !song.Contains("-…"), $"no loose space or dash before the ellipsis ({song})");
         Check(trimmed.EndsWith(".exe") && trimmed.Contains('…'), "middle ellipsis retains the true extension");
         standalone.Apply(sizing with { Rows = Enumerable.Range(0, 4).Select(i => one with { Id = i.ToString() }).ToArray() }, true, false);
         standalone.Measure(new Size(150, double.PositiveInfinity));
@@ -90,6 +91,12 @@ static partial class Program
                     bool expanded = kind is DownloadsDemoKind.Expanded or DownloadsDemoKind.ExpandedMany or DownloadsDemoKind.Privacy;
                     Check(card.Width == 150 && Math.Abs(shell.Width - 199) <= 1, $"{kind}: Medium card beside Antigravity Mini ({card.Width}, {shell.Width})");
                     Check(view.NormalIcon == (kind is DownloadsDemoKind.Finished or DownloadsDemoKind.FinishedSeveral ? MaterialSymbols.DownloadDone : MaterialSymbols.ArrowDownward), "icon matches status");
+                    if (!expanded)
+                    {
+                        double top = view.NormalTitleText.TranslatePoint(new Point(0, 0), card).Y;
+                        double bottom = view.NormalSubtitleText.TranslatePoint(new Point(0, view.NormalSubtitleText.ActualHeight), card).Y;
+                        Check(top >= 4 && bottom <= 36 && Math.Abs((top + bottom) / 2 - 20) <= 1, $"{kind}: both lines sit in the middle of the card ({top}–{bottom} of 40)");
+                    }
                     if (kind is DownloadsDemoKind.Finished or DownloadsDemoKind.FinishedSeveral)
                         Check(card.Applied.CardColor == DownloadsModule.FinishedSurface, "chartreuse finished surface");
                     else

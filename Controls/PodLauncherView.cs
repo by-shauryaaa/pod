@@ -14,12 +14,14 @@ namespace AgyPet.Controls;
 // opens it, and nothing beside an open card moves. The shell stays one row tall; the open card hangs out of it.
 public sealed class PodLauncherView : Canvas
 {
-    private const double StretchDelayMs = 60, EntryMs = 420, EntryStaggerMs = 40;
+    // Long enough that sweeping across the row doesn't set it moving.
+    private const double StretchDelayMs = 100, EntryMs = 160;
 
     private readonly List<DrawerCircle> _circles = new();
     private readonly DispatcherTimer _stretchTimer = new() { Interval = TimeSpan.FromMilliseconds(StretchDelayMs) };
     private readonly DispatcherTimer _openTimer = new() { Interval = TimeSpan.FromMilliseconds(PodVisualSpec.HoverExpandDelayMs) };
     private readonly Stopwatch _entryClock = new();
+    private readonly Stopwatch _frames = Stopwatch.StartNew();
     private DrawerCircle? _pointed;
 
     public IReadOnlyList<DrawerCircle> Circles => _circles;
@@ -31,8 +33,14 @@ public sealed class PodLauncherView : Canvas
     public double MaxOpenHeight { get; set; } = double.PositiveInfinity;
     public bool IsAnimating => _entryClock.IsRunning || _circles.Any(c => c.IsAnimating);
 
+    // The time everything in the drawer is drawn at, taken once per frame.
+    public TimeSpan Frame { get; private set; }
+    public void BeginFrame() => Frame = _frames.Elapsed;
+
     public double CurrentWidth => ShellWidth(c => c.Width);
     public double TargetWidth => ShellWidth(c => c.TargetWidth);
+    // The row with nothing stretched, which decides where the drawer stands.
+    public double RestWidth => ShellWidth(_ => DrawerCircle.Size);
     // How far down the tallest circle reaches, now or once it settles.
     public double HangHeight => PodVisualSpec.CardInsetY
         + _circles.Select(c => Math.Max(c.Height, c.TargetHeight)).DefaultIfEmpty(DrawerCircle.Size).Max() + PodVisualSpec.CardInsetY;
@@ -121,6 +129,7 @@ public sealed class PodLauncherView : Canvas
         _pointed = null;
         IsDragging = false;
         _entryClock.Reset();
+        Opacity = 1;
         // Letting go of a mod makes it publish, which can come back here; by then the row is already empty.
         var gone = _circles.ToArray();
         _circles.Clear();
@@ -139,8 +148,9 @@ public sealed class PodLauncherView : Canvas
 
     public bool Tick()
     {
+        BeginFrame();
         bool animating = false;
-        foreach (var circle in _circles) animating |= circle.Tick();
+        foreach (var circle in _circles) animating |= circle.Tick(Frame);
         TickEntry();
         Place();
         return animating || _entryClock.IsRunning;
@@ -158,19 +168,12 @@ public sealed class PodLauncherView : Canvas
         }
     }
 
-    // The circles drop in from the screen's edge, one just after another.
+    // The circles fade in where they stand.
     private void TickEntry()
     {
         if (!_entryClock.IsRunning) return;
-        double ms = _entryClock.Elapsed.TotalMilliseconds;
-        for (int i = 0; i < _circles.Count; i++)
-        {
-            double p = Math.Clamp((ms - i * EntryStaggerMs) / EntryMs, 0, 1);
-            double t = 1 + 2.2 * Math.Pow(p - 1, 3) + 1.2 * Math.Pow(p - 1, 2), scale = 0.6 + 0.4 * t;
-            _circles[i].RenderTransformOrigin = new Point(0.5, 0.5);
-            _circles[i].RenderTransform = p >= 1 ? Transform.Identity
-                : new MatrixTransform(scale, 0, 0, scale, 0, -PodVisualSpec.ShellHeight * (1 - t));
-        }
-        if (ms >= EntryMs + EntryStaggerMs * (_circles.Count - 1)) _entryClock.Reset();
+        double p = Math.Min(1, _entryClock.Elapsed.TotalMilliseconds / EntryMs);
+        Opacity = DrawerCircle.EaseOut(p);
+        if (p >= 1) _entryClock.Reset();
     }
 }

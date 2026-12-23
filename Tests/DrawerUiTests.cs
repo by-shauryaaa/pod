@@ -60,9 +60,9 @@ static partial class Program
             host.Children.Add(circle);
             sheet.Children.Add(host);
             window.UpdateLayout();
-            circle.Open(true); circle.Tick(); window.UpdateLayout();
+            circle.Open(true); circle.Tick(default); window.UpdateLayout();
             Pump();
-            circle.Refresh(); circle.Tick();
+            circle.Refresh(); circle.Tick(default);
             shell.Width = circle.Width + 6;
             window.UpdateLayout();
             circles[name] = circle;
@@ -227,13 +227,10 @@ static partial class Program
             var row = Row(null, true, 440);
             window.UpdateLayout();
             typeof(PodLauncherView).GetField("_entryClock", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(row, new System.Diagnostics.Stopwatch());
-            foreach (var circle in row.Circles) circle.RenderTransform = Transform.Identity;
-            row.Stretch("downloads", open: true);
+            row.Opacity = 1;
+            row.Stretch("downloads", open: true); row.Tick();
             Pump(ms); row.Tick();
             ((Border)((Grid)row.Parent).Children[0]).Width = row.CurrentWidth;
-            // Hold this frame: the clocks stop, the shape stays.
-            foreach (string clock in new[] { "_widthClock", "_heightClock" })
-                ((System.Diagnostics.Stopwatch)typeof(DrawerCircle).GetField(clock, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(row.Circles[1])!).Reset();
         }
         settings.CurrentConfig.AnimationMode = AnimationMode.Off;
 

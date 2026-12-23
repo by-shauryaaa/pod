@@ -11,6 +11,9 @@ public interface IMediaSource : IDisposable
 
     event EventHandler? Changed;
 
+    // Reads a session again, its art included, for when the app hasn't caught up with its own song change.
+    void Reread(string sessionId) { }
+
     // Commands return false when the app refuses or the session has gone; the next Changed re-syncs.
     Task<bool> TogglePlayPauseAsync(string sessionId);
     Task<bool> NextAsync(string sessionId);

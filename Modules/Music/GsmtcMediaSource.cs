@@ -20,6 +20,7 @@ public sealed class GsmtcMediaSource : IMediaSource
         public required string Id { get; init; }
         public MediaSessionSnapshot? Snapshot { get; set; }
         public int Version { get; set; }
+        public long ThumbnailStamp { get; set; }
         public TypedEventHandler<WinSession, MediaPropertiesChangedEventArgs>? OnProperties { get; set; }
         public TypedEventHandler<WinSession, PlaybackInfoChangedEventArgs>? OnPlayback { get; set; }
         public TypedEventHandler<WinSession, TimelinePropertiesChangedEventArgs>? OnTimeline { get; set; }
@@ -32,6 +33,7 @@ public sealed class GsmtcMediaSource : IMediaSource
     private readonly TypedEventHandler<GlobalSystemMediaTransportControlsSessionManager, SessionsChangedEventArgs> _onSessions;
     private IReadOnlyList<MediaSessionSnapshot> _sessions = Array.Empty<MediaSessionSnapshot>();
     private int _nextId;
+    private long _lastStamp; // Shared by all sessions, so a newer stamp always means a newer picture.
     private bool _disposed;
 
     public IReadOnlyList<MediaSessionSnapshot> Sessions => _sessions;
@@ -107,7 +109,7 @@ public sealed class GsmtcMediaSource : IMediaSource
         foreach (var session in live)
         {
             if (_entries.Any(e => ReferenceEquals(e.Session, session))) continue;
-            var entry = new Entry { Session = session, Id = "s" + (++_nextId) };
+            var entry = new Entry { Session = session, Id = "s" + (++_nextId), ThumbnailStamp = ++_lastStamp };
             Subscribe(entry);
             _entries.Add(entry);
             added.Add(entry);
@@ -119,12 +121,19 @@ public sealed class GsmtcMediaSource : IMediaSource
 
     private void Subscribe(Entry entry)
     {
-        entry.OnProperties = (_, _) => Post(() => RefreshAsync(entry));
+        entry.OnProperties = (_, _) => Post(() => { entry.ThumbnailStamp = ++_lastStamp; return RefreshAsync(entry); });
         entry.OnPlayback = (_, _) => Post(() => RefreshAsync(entry));
         entry.OnTimeline = (_, _) => Post(() => RefreshAsync(entry));
         entry.Session.MediaPropertiesChanged += entry.OnProperties;
         entry.Session.PlaybackInfoChanged += entry.OnPlayback;
         entry.Session.TimelinePropertiesChanged += entry.OnTimeline;
+    }
+
+    public void Reread(string sessionId)
+    {
+        if (_disposed || _entries.FirstOrDefault(e => e.Id == sessionId) is not { } entry) return;
+        entry.ThumbnailStamp = ++_lastStamp;
+        _ = RefreshAsync(entry);
     }
 
     private static void Unsubscribe(Entry entry)
@@ -171,6 +180,7 @@ public sealed class GsmtcMediaSource : IMediaSource
     private static async Task<MediaSessionSnapshot> ReadAsync(Entry entry)
     {
         var session = entry.Session;
+        long stamp = entry.ThumbnailStamp;
         var properties = await session.TryGetMediaPropertiesAsync();
         var playback = session.GetPlaybackInfo();
         var timeline = session.GetTimelineProperties();
@@ -192,7 +202,7 @@ public sealed class GsmtcMediaSource : IMediaSource
             timeline == null ? MediaTimeline.Unknown : new MediaTimeline(timeline.StartTime, timeline.EndTime, timeline.Position, timeline.LastUpdatedTime),
             controls == null ? MediaControls.None : new MediaControls(controls.IsPlayPauseToggleEnabled, controls.IsNextEnabled,
                 controls.IsPreviousEnabled, controls.IsPlaybackPositionEnabled),
-            OpenThumbnail(properties?.Thumbnail));
+            OpenThumbnail(properties?.Thumbnail), stamp);
     }
 
     private static Func<CancellationToken, Task<Stream?>>? OpenThumbnail(IRandomAccessStreamReference? reference)

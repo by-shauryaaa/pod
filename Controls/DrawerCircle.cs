@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -16,7 +15,10 @@ namespace AgyPet.Controls;
 public sealed class DrawerCircle : Border
 {
     public const double Size = PodVisualSpec.CardWidthCollapsedIdle;
-    private const double StretchMs = 300, GrowMs = 220, ShrinkMs = 180;
+    // One duration and one curve for every sideways change: when one circle hands over to another, what one gives up
+    // the other takes in the same frame, so the row's ends don't move.
+    public const double StretchMs = 220;
+    private const double GrowMs = 220, ShrinkMs = 180;
 
     private readonly IPodModuleAccess _access;
     private readonly Grid _layers = new();
@@ -29,7 +31,9 @@ public sealed class DrawerCircle : Border
         HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
     private readonly Button _button;
     private readonly Run _title = new(), _detail = new() { FontWeight = FontWeights.Medium };
-    private readonly Stopwatch _widthClock = new(), _heightClock = new();
+    // When the running changes began, in the row's frame time; null until the first frame after they were asked for.
+    private TimeSpan? _widthStart, _heightStart;
+    private bool _widthMoving, _heightMoving;
     private MeshGradientSurface? _mesh;
     private FrameworkElement? _pill;   // what the stretched pill shows: the card's normal form, or the home title
     private FrameworkElement? _body;   // what growing down reveals: the card's expanded form, or the home body
@@ -45,7 +49,7 @@ public sealed class DrawerCircle : Border
     public double TargetWidth { get; private set; } = Size;
     public double TargetHeight { get; private set; } = Size;
     public double MaxOpenHeight { get; set; } = double.PositiveInfinity;
-    public bool IsAnimating => _widthClock.IsRunning || _heightClock.IsRunning;
+    public bool IsAnimating => _widthMoving || _heightMoving;
     public FrameworkElement? OpenView => IsOpen ? _body : null;
 
     public event Action<DrawerCircle>? OpenRequested;
@@ -103,8 +107,7 @@ public sealed class DrawerCircle : Border
     {
         if (IsOpen) { IsOpen = false; _access.SetDrawerOpen(false); }
         _scroll.Visibility = Visibility.Collapsed;
-        _widthClock.Reset();
-        _heightClock.Reset();
+        _widthMoving = _heightMoving = false;
     }
 
     public void Refresh()
@@ -214,7 +217,8 @@ public sealed class DrawerCircle : Border
         if (Math.Abs(target - TargetWidth) < 0.01) return;
         TargetWidth = target;
         _fromWidth = Width;
-        _widthClock.Restart();
+        _widthMoving = true;
+        _widthStart = null;
     }
 
     private void AimHeight()
@@ -233,23 +237,25 @@ public sealed class DrawerCircle : Border
         _fromHeight = Height;
         _fromOpacity = _scroll.Opacity;
         if (Height <= Size) _scroll.Opacity = _fromOpacity = 0;
-        _heightClock.Restart();
+        _heightMoving = true;
+        _heightStart = null;
     }
 
-    // Advances one frame; returns true while still changing shape.
-    public bool Tick()
+    // Draws one frame; returns true while still changing shape. The row passes every circle the same time, so what
+    // one gives up another takes at once, however busy the PC is.
+    public bool Tick(TimeSpan frame)
     {
-        if (_widthClock.IsRunning)
+        if (_widthMoving)
         {
-            double p = PodMotion.Morphs ? Math.Min(1, _widthClock.Elapsed.TotalMilliseconds / StretchMs) : 1;
-            // A stretch lands with a slight give; letting go doesn't, or the circle would pinch.
-            double t = TargetWidth > _fromWidth ? 1 + 1.7 * Math.Pow(p - 1, 3) + 0.7 * Math.Pow(p - 1, 2) : EaseOut(p);
-            Width = Math.Max(Size, _fromWidth + (TargetWidth - _fromWidth) * t);
-            if (p >= 1) { Width = TargetWidth; _widthClock.Reset(); }
+            _widthStart ??= frame;
+            double p = PodMotion.Morphs ? Math.Min(1, (frame - _widthStart.Value).TotalMilliseconds / StretchMs) : 1;
+            Width = _fromWidth + (TargetWidth - _fromWidth) * EaseOut(p);
+            if (p >= 1) { Width = TargetWidth; _widthMoving = false; }
         }
-        if (_heightClock.IsRunning)
+        if (_heightMoving)
         {
-            double ms = _heightClock.Elapsed.TotalMilliseconds;
+            _heightStart ??= frame;
+            double ms = (frame - _heightStart.Value).TotalMilliseconds;
             bool growing = TargetHeight > _fromHeight;
             double p = PodMotion.Morphs ? Math.Min(1, ms / (growing ? GrowMs : ShrinkMs)) : 1;
             Height = _fromHeight + (TargetHeight - _fromHeight) * (growing ? EaseOut(p) : p * p * p);
@@ -259,7 +265,7 @@ public sealed class DrawerCircle : Border
             if (p >= 1)
             {
                 Height = TargetHeight;
-                _heightClock.Reset();
+                _heightMoving = false;
                 if (!IsOpen) _scroll.Visibility = Visibility.Collapsed;
             }
         }
@@ -278,5 +284,5 @@ public sealed class DrawerCircle : Border
         _surface.Opacity = ShowsCard ? Math.Clamp(stretched / 0.6, 0, 1) : 0;
     }
 
-    private static double EaseOut(double p) => 1 - Math.Pow(1 - p, 3);
+    public static double EaseOut(double p) => 1 - Math.Pow(1 - p, 3);
 }

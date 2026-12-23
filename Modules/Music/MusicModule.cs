@@ -29,6 +29,7 @@ public sealed class MusicServices
     public Func<string, string> ResolveAppName { get; init; } = appId => AppDisplayNames.Lookup(appId) ?? MusicModule.AppName(appId);
     public Func<string, int, bool, bool> SetDeviceVolume { get; init; } = AppAudioVolume.SetDeviceVolume;
     public Func<string, bool> LaunchApp { get; init; } = AppLauncher.LaunchApp;
+    public Func<TimeSpan, Task> Delay { get; init; } = Task.Delay;
     public bool UseSystemEvents { get; init; } = true;
 }
 
@@ -189,7 +190,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         Publish(); Schedule();
     }
 
-    // Art is decoded once per song; a song counts as ready for its transition once its thumbnail is decoded
+    // Art is decoded once per picture; a song counts as ready for its transition once its thumbnail is decoded
     // (or failed to decode). Without a thumbnail the tracker gives up waiting after 1.2 s.
     private async void RequestArt(MediaSessionSnapshot snapshot)
     {
@@ -198,8 +199,37 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         int generation = _generation;
         await task;
         if (generation != _generation || !_active) return;
-        if (snapshot.OpenThumbnail != null) _tracker.ArtReady(snapshot.TrackKey, Services.Clock());
+        if (_art.IsSuspect(snapshot.TrackKey)) RecheckArt(snapshot.SessionId, snapshot.TrackKey);
+        else if (snapshot.OpenThumbnail != null) _tracker.ArtReady(snapshot.TrackKey, Services.Clock());
         if (waited) { Publish(); Schedule(); }
+    }
+
+    private static readonly double[] ArtRecheckSeconds = { 0.3, 0.7, 1.5, 3 };
+    private readonly HashSet<string> _recheckingArt = new();
+
+    // The song came with the previous song's cover. Apps usually follow up, but not all of them say so, so look
+    // again a few times; if it never changes, the two songs simply share a cover.
+    private async void RecheckArt(string sessionId, string trackKey)
+    {
+        if (!_recheckingArt.Add(trackKey)) return;
+        try
+        {
+            int generation = _generation;
+            bool StillWrong() => generation == _generation && _active && _source != null && _art.IsSuspect(trackKey)
+                && _source.Sessions.Any(s => s.SessionId == sessionId && s.TrackKey == trackKey);
+            foreach (double seconds in ArtRecheckSeconds)
+            {
+                await Services.Delay(TimeSpan.FromSeconds(seconds));
+                if (!StillWrong()) return;
+                _source!.Reread(sessionId);
+            }
+            await Services.Delay(TimeSpan.FromSeconds(1));
+            if (!StillWrong()) return;
+            _art.Accept(trackKey);
+            _tracker.ArtReady(trackKey, Services.Clock());
+            Publish(); Schedule();
+        }
+        finally { _recheckingArt.Remove(trackKey); }
     }
 
     // Privacy mode set to hide songs: no title, artist or album art, and the plain light-blue card.

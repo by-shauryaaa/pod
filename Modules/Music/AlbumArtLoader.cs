@@ -15,10 +15,13 @@ public sealed class AlbumArtLoader
     public const int PixelSize = 512;
     public const int CacheSize = 8;
 
-    private sealed record Entry(AlbumArt Art, bool FromThumbnail);
+    // Hash identifies the picture's bytes. Suspect: it is the same picture as another album's song from this app,
+    // which usually means the app has sent the new title but still has the previous song's cover.
+    private sealed record Entry(AlbumArt Art, bool FromThumbnail, long Stamp, string AppId, string Album, string? Hash, bool Suspect);
+    private sealed record Loading(Task<AlbumArt> Task, long Stamp);
     private readonly Dictionary<string, Entry> _cache = new();
     private readonly LinkedList<string> _order = new();
-    private readonly Dictionary<string, Task<AlbumArt>> _loading = new();
+    private readonly Dictionary<string, Loading> _loading = new();
     private readonly Func<Stream, AlbumArt> _decode;
 
     public AlbumArtLoader(Func<Stream, AlbumArt>? decode = null) => _decode = decode ?? Decode;
@@ -30,24 +33,33 @@ public sealed class AlbumArtLoader
         return false;
     }
 
-    // Loads the snapshot's art once per song. A song first seen without a thumbnail is retried once one appears.
-    // Call on the UI thread; the result is cached before the task completes.
+    public bool IsSuspect(string trackKey) => _cache.TryGetValue(trackKey, out var entry) && entry.Suspect;
+
+    // The app kept sending the same picture, so it really is this song's.
+    public void Accept(string trackKey)
+    {
+        if (_cache.TryGetValue(trackKey, out var entry)) _cache[trackKey] = entry with { Suspect = false };
+    }
+
+    // Loads the snapshot's art, and again only when the app may have changed it (a newer stamp); the same picture
+    // isn't decoded twice. Call on the UI thread; the result is cached before the task completes.
     public Task<AlbumArt> LoadAsync(MediaSessionSnapshot snapshot)
     {
         string key = snapshot.TrackKey;
         bool hasThumbnail = snapshot.OpenThumbnail != null;
-        if (_cache.TryGetValue(key, out var cached) && (cached.FromThumbnail || !hasThumbnail))
+        if (_cache.TryGetValue(key, out var cached) && (!hasThumbnail || (cached.FromThumbnail && snapshot.ThumbnailStamp <= cached.Stamp)))
         { Touch(key); return Task.FromResult(cached.Art); }
-        if (_loading.TryGetValue(key, out var running)) return running;
+        if (_loading.TryGetValue(key, out var running) && (!hasThumbnail || snapshot.ThumbnailStamp <= running.Stamp)) return running.Task;
         var task = LoadCoreAsync(snapshot);
-        // A load without a thumbnail finishes synchronously (and has already left _loading).
-        if (!task.IsCompleted) _loading[key] = task;
+        // A load without a thumbnail finishes synchronously.
+        if (!task.IsCompleted) _loading[key] = new Loading(task, snapshot.ThumbnailStamp);
         return task;
     }
 
     private async Task<AlbumArt> LoadCoreAsync(MediaSessionSnapshot snapshot)
     {
         string key = snapshot.TrackKey;
+        string? known = _cache.TryGetValue(key, out var before) ? before.Hash : null, hash = null;
         var art = new AlbumArt(null, null);
         try
         {
@@ -55,13 +67,37 @@ public sealed class AlbumArtLoader
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 using var stream = await snapshot.OpenThumbnail(timeout.Token);
-                if (stream != null) art = await Task.Run(() => _decode(stream));
+                if (stream != null)
+                    (hash, art) = await Task.Run(() =>
+                    {
+                        using var copy = new MemoryStream();
+                        stream.CopyTo(copy);
+                        string read = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(copy.GetBuffer().AsSpan(0, (int)copy.Length)));
+                        copy.Position = 0;
+                        return (read, read == known ? before!.Art : _decode(copy));
+                    });
             }
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { art = new AlbumArt(null, null); }
-        finally { _loading.Remove(key); }
-        Store(key, new Entry(art, snapshot.OpenThumbnail != null));
-        return art;
+        catch (Exception ex) when (ex is not OutOfMemoryException) { hash = null; art = new AlbumArt(null, null); }
+        if (_loading.TryGetValue(key, out var mine) && mine.Stamp == snapshot.ThumbnailStamp) _loading.Remove(key);
+        // A newer picture may have finished first.
+        if (_cache.TryGetValue(key, out var current) && current.FromThumbnail && current.Stamp > snapshot.ThumbnailStamp) return current.Art;
+
+        bool borrowed = hash != null && IsBorrowed(key, snapshot, hash);
+        bool holdsGood = current is { Art.Image: not null, Suspect: false };
+        // Keep a good picture over an unreadable one, or over the previous song's when returning to a song.
+        if (hash != null && hash == current?.Hash || holdsGood && (art.Image == null || borrowed))
+            Store(key, current! with { Stamp = snapshot.ThumbnailStamp });
+        else
+            Store(key, new Entry(art, snapshot.OpenThumbnail != null, snapshot.ThumbnailStamp, snapshot.AppId, snapshot.Track.Album, hash, borrowed));
+        return _cache[key].Art;
+    }
+
+    private bool IsBorrowed(string key, MediaSessionSnapshot snapshot, string hash)
+    {
+        var same = _cache.Where(other => other.Key != key && other.Value.Hash == hash && other.Value.AppId == snapshot.AppId).Select(other => other.Value).ToList();
+        string album = snapshot.Track.Album;
+        return same.Count > 0 && (album.Length == 0 || !same.Any(e => e.Album == album && !e.Suspect));
     }
 
     private void Store(string key, Entry entry)

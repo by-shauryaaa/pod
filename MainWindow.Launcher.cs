@@ -35,10 +35,12 @@ public partial class MainWindow
     private bool _launcherDisposed;
     private bool _launcherTooltipOpen;
     private readonly Stopwatch _launcherMorphClock = new();
-    private double _launcherStartWidth;
-    // How far the open drawer sits off the pod's centre, so the circle under the pointer stays under it.
-    private readonly Stopwatch _drawerShiftClock = new();
+    private double _launcherStartWidth, _launcherStartLeft;
+    // How far the open drawer sits from its resting place, so the circle under the pointer stays under it.
+    private TimeSpan? _drawerShiftStart; // In the drawer's frame time; null until the first frame.
+    private bool _drawerShifting;
     private double _drawerShiftFrom, _drawerShiftTo;
+    private string? _settledShape;
 
     public bool IsModuleDrawerOpen => _launcher.IsOpen;
     public string? SelectedDrawerModuleId => _launcher.SelectedModuleId;
@@ -148,6 +150,9 @@ public partial class MainWindow
         _launcherOutsideClock.Reset();
         _launcherPointerTimer.Start();
         BeginLauncherMorph();
+        _drawerShifting = false;
+        _drawerShiftTo = 0;
+        _settledShape = null;
         _launcherView.Clear();
         RefreshLauncherView();
         UpdateWindowVisibility();
@@ -155,6 +160,7 @@ public partial class MainWindow
 
     public void CloseModuleDrawer()
     {
+        bool wasOpen = _launcher.IsOpen;
         _launcher.Close();
         _pendingCorner = PodLauncherCorner.None;
         _launcherRevealTimer.Stop();
@@ -162,7 +168,14 @@ public partial class MainWindow
         _launcherOutsideClock.Reset();
         _launcherView.Visibility = Visibility.Collapsed;
         _launcherView.Clear();
-        ShiftDrawer(0);
+        _settledShape = null;
+        if (wasOpen && ShellBorder.Width > 0)
+        {
+            // Glide back to the centre from wherever the row's end was.
+            _drawerShiftFrom = _windowLeft + Canvas.GetLeft(ShellBorder) - CenteredLeft(ShellBorder.Width);
+            _drawerShiftTo = 0;
+            StartDrawerShift();
+        }
         SetLauncherCorner(PodLauncherCorner.None);
         if (_launcherInitialized)
         {
@@ -172,7 +185,7 @@ public partial class MainWindow
             {
                 // A hidden window has no frames to animate; leave a clean starting size for tray access.
                 _launcherMorphClock.Reset();
-                _drawerShiftClock.Reset();
+                _drawerShifting = false;
             }
             UpdateShellLayout();
             UpdateHostHeight(false);
@@ -217,18 +230,24 @@ public partial class MainWindow
     // After the circles got new sizes: keep the pointed one in reach, make room below and start the frames.
     private void SettleDrawer()
     {
-        double shift = 0;
-        if (_launcherView.Circles.FirstOrDefault(c => c.IsMouseOver) is { } circle)
-        {
-            // The row re-centres as it changes width, which could slide a neighbour under a still pointer.
-            double left = _windowLeft + Canvas.GetLeft(ShellBorder) + _launcherView.CurrentOffset(circle), right = left + circle.Width;
-            double nextLeft = CenteredLeft(_launcherView.TargetWidth) + _launcherView.TargetOffset(circle), nextRight = nextLeft + circle.TargetWidth;
-            shift = nextLeft > left ? left - nextLeft : nextRight < right ? right - nextRight : 0;
-        }
-        ShiftDrawer(shift);
-        if (_launcherView.IsAnimating || _launcherMorphClock.IsRunning || _drawerShiftClock.IsRunning) StartRendering();
+        // Content updates that don't change the row's shape leave it exactly where it is.
+        string shape = string.Join('|', _launcherView.Circles.Select(c => c.Module.Id + c.TargetWidth));
+        if (shape != _settledShape) { _settledShape = shape; ShiftDrawer(ShiftFor()); }
+        if (_launcherView.IsAnimating || _launcherMorphClock.IsRunning || _drawerShifting) StartRendering();
         UpdateShellLayout();
         UpdateHostHeight(true);
+    }
+
+    // The row's left end stays where the plain row of circles has it, so a stretch only pushes what is to its right.
+    // Two exceptions: the pod is at the screen's right edge, or the stretched circle would slip from under the pointer.
+    private double ShiftFor()
+    {
+        double rest = CenteredLeft(_launcherView.RestWidth);
+        double shift = Math.Min(0, Math.Max(_workArea.Left, _workArea.Right - RightMargin - _launcherView.TargetWidth) - rest);
+        if (_launcherView.Circles.FirstOrDefault(c => c.IsMouseOver) is not { } circle) return shift;
+        double left = rest + DrawerShift() + _launcherView.CurrentOffset(circle), right = left + circle.Width;
+        double nextLeft = rest + shift + _launcherView.TargetOffset(circle), nextRight = nextLeft + circle.TargetWidth;
+        return shift + (nextLeft > left ? left - nextLeft : nextRight < right ? right - nextRight : 0);
     }
 
     private void ShiftDrawer(double target)
@@ -236,28 +255,51 @@ public partial class MainWindow
         if (Math.Abs(target - _drawerShiftTo) < 0.01) return;
         _drawerShiftFrom = DrawerShift();
         _drawerShiftTo = target;
-        _drawerShiftClock.Restart();
+        StartDrawerShift();
         StartRendering();
     }
 
+    // Runs on the circles' own duration and curve, so one end of the row always stays still.
     private double DrawerShift()
     {
-        if (!_drawerShiftClock.IsRunning) return _drawerShiftTo;
-        double t = MorphProgress(_drawerShiftClock);
-        if (t >= 1) _drawerShiftClock.Reset();
+        if (!_drawerShifting) return _drawerShiftTo;
+        if (_drawerShiftStart is not { } start) return _drawerShiftFrom;
+        double t = PodMotion.Morphs ? DrawerCircle.EaseOut(Math.Clamp((_launcherView.Frame - start).TotalMilliseconds / DrawerCircle.StretchMs, 0, 1)) : 1;
+        if (t >= 1) _drawerShifting = false;
         return _drawerShiftFrom + (_drawerShiftTo - _drawerShiftFrom) * t;
     }
 
-    private static double MorphProgress(Stopwatch clock)
+    private void StartDrawerShift() { _drawerShifting = true; _drawerShiftStart = null; }
+
+    // Once per window frame, before anything is placed.
+    private bool TickDrawer()
     {
-        double p = PodMotion.Morphs ? Math.Clamp(clock.Elapsed.TotalMilliseconds / PodCardHost.MorphDurationMs, 0, 1) : 1;
-        return 1 - Math.Pow(1 - p, 3);
+        bool animating = _launcher.IsOpen && _launcherView.Tick();
+        if (!_launcher.IsOpen) _launcherView.BeginFrame();
+        if (_drawerShifting) _drawerShiftStart ??= _launcherView.Frame;
+        return animating;
+    }
+
+    private static double MorphProgress(Stopwatch clock) =>
+        DrawerCircle.EaseOut(PodMotion.Morphs ? Math.Clamp(clock.Elapsed.TotalMilliseconds / PodCardHost.MorphDurationMs, 0, 1) : 1);
+
+    // Where the open drawer's row stands on screen. The circles are there from the first frame.
+    private double DrawerLeft() => CenteredLeft(_launcherView.RestWidth) + DrawerShift();
+
+    // The shell's left end: on the row while browsing, sliding there from where the pod was as the drawer opens.
+    private double ShellLeft(double shellWidth)
+    {
+        if (!_launcher.IsOpen) return CenteredLeft(shellWidth) + DrawerShift();
+        double left = DrawerLeft();
+        return _launcherMorphClock.IsRunning ? _launcherStartLeft + (left - _launcherStartLeft) * MorphProgress(_launcherMorphClock) : left;
     }
 
     // Opening and closing slide the shell between the cards' width and the drawer's.
     private void BeginLauncherMorph()
     {
         _launcherStartWidth = double.IsNaN(ShellBorder.Width) ? 0 : ShellBorder.Width;
+        double shell = Canvas.GetLeft(ShellBorder);
+        _launcherStartLeft = _launcherStartWidth > 0 && !double.IsNaN(shell) ? _windowLeft + shell : CenteredLeft(_launcherStartWidth);
         _launcherMorphClock.Restart();
         StartRendering();
     }
@@ -274,10 +316,11 @@ public partial class MainWindow
     private void UpdateLauncherLayout()
     {
         if (!_launcherInitialized || !_launcher.IsOpen) return;
-        Canvas.SetLeft(_launcherView, Canvas.GetLeft(ShellBorder));
+        double left = DrawerLeft() - _windowLeft;
+        Canvas.SetLeft(_launcherView, left);
         Canvas.SetTop(_launcherView, 0);
-        // While the shell is still widening, circles beyond its edge wait.
-        _launcherView.Clip = _launcherMorphClock.IsRunning ? new RectangleGeometry(new Rect(0, 0, Math.Max(0, ShellBorder.Width), 4096)) : null;
+        // While the shell is still widening, it uncovers the circles; they don't ride along with its edge.
+        _launcherView.Clip = _launcherMorphClock.IsRunning ? new RectangleGeometry(new Rect(Canvas.GetLeft(ShellBorder) - left, 0, Math.Max(0, ShellBorder.Width), 4096)) : null;
     }
 
     private PodLauncherCorner CornerAt(Point point)
@@ -395,7 +438,7 @@ public partial class MainWindow
         bool open = _launcherView.OpenCircle != null;
         if (away < PodVisualSpec.LauncherDismissDelayMs)
         {
-            if (!open && _launcherView.Stretched != null && away >= 160) StretchDrawerModule(null);
+            if (!open && _launcherView.Stretched != null && away >= 250) StretchDrawerModule(null);
         }
         // An open card closes into its circle before the drawer goes.
         else if (open) StretchDrawerModule(null);

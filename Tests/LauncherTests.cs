@@ -54,6 +54,15 @@ static partial class Program
         ((ProbeCardModule)four[1]).Set(CardVisibility.Hidden);
         row.ShowModules(four.Where(m => m != four[0]).ToArray());
         Check(row.Circles[0] == probe && probe.IsOpen, "An open card survives another mod being switched off");
+        // Handing over from one circle to another keeps both ends of the row still, on every frame.
+        SettingsService.Instance.CurrentConfig.AnimationMode = AnimationMode.Reduced;
+        row.Clear(); row.ShowModules(four); row.Stretch(null, false);
+        void Run(int ms, Action frame) { var w = System.Diagnostics.Stopwatch.StartNew(); while (w.ElapsedMilliseconds < ms) { row.Tick(); frame(); System.Threading.Thread.Sleep(5); } }
+        row.Circles[0].Stretch(true); Run(300, () => { });
+        double wide = row.CurrentWidth, drift = 0; int frames = 0;
+        row.Circles[0].Stretch(false); row.Circles[2].Stretch(true);
+        Run(300, () => { frames++; drift = Math.Max(drift, Math.Abs(row.CurrentWidth - wide)); });
+        Check(wide == 335 && row.Circles[2].Width == 200 && frames > 10 && drift < 1, $"The row keeps its width while one circle hands over to another (moved {drift:0.00} over {frames} frames)");
         row.Clear();
         SettingsService.Instance.CurrentConfig.AnimationMode = AnimationMode.FollowWindows;
         var settings = SettingsService.Instance;
@@ -102,6 +111,10 @@ static partial class Program
         double agX = 0;
         CardPresentation? before = null;
         bool checkedLeftCorner = false;
+        // Once the drawer stands, its left end and the circles before the stretched one never move.
+        var ends = new List<double>();
+        bool watching = false;
+        CompositionTarget.Rendering += (_, _) => { if (watching && window.IsModuleDrawerOpen) ends.Add(window.Left + Canvas.GetLeft(shell)); };
         void Next() { phase++; clock.Restart(); }
         timer.Tick += (_, _) =>
         {
@@ -136,6 +149,7 @@ static partial class Program
                     Check(!Hit(shell.TranslatePoint(new Point(-5, 20), window)), "Hidden automatic cards do not intercept outside the browsing shell");
                     Check(Hit(shell.TranslatePoint(new Point(20, 20), window)), "Drawer is included in native hit testing");
                     Check(!Hit(shell.TranslatePoint(new Point(-10, 20), window)), "Transparent area stays click-through");
+                    watching = true;
                     before = calendar.Module.Presentation;
                     Call("StretchDrawerModule", "calendar"); Next(); break;
                 case 3:
@@ -157,6 +171,8 @@ static partial class Program
                 case 5:
                     Check(window.SelectedDrawerModuleId == null && Math.Abs(shell.Width - 89) < 1
                         && drawer.HangHeight == 46, "Closing the card leaves the row of circles");
+                    watching = false;
+                    Check(ends.Count > 10 && ends.Max() - ends.Min() < 0.5, $"The drawer's left end stays put through stretching, opening and closing ({ends.Max() - ends.Min():0.00} over {ends.Count} frames)");
                     window.SelectDrawerModule("calendar");
                     settings.CalendarEnabled = false;
                     Next(); break;

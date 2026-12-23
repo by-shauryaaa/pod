@@ -906,7 +906,7 @@ public partial class MainWindow : Window
 
             _launcherMorphClock.Reset();
 
-            _drawerShiftClock.Reset();
+            _drawerShifting = false;
 
             if (_anchorCard != null) return;
 
@@ -1038,7 +1038,7 @@ public partial class MainWindow : Window
 
         shellWidth = LauncherShellWidth(shellWidth);
 
-        double left = CenteredLeft(shellWidth) + DrawerShift();
+        double left = ShellLeft(shellWidth);
 
         if (_anchorBlend > 0 && _anchorIndex >= 0)
 
@@ -1183,7 +1183,7 @@ public partial class MainWindow : Window
 
 
         bool animating = TickLauncherRadius();
-        if (_launcher.IsOpen) animating |= _launcherView.Tick();
+        animating |= TickDrawer();
 
         foreach (var card in _cards) animating |= card.Tick();
 
@@ -1211,7 +1211,7 @@ public partial class MainWindow : Window
 
         UpdateShellLayout();
 
-        animating |= _launcherMorphClock.IsRunning || _drawerShiftClock.IsRunning;
+        animating |= _launcherMorphClock.IsRunning || _drawerShifting;
 
 
 
