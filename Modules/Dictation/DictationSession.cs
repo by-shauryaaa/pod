@@ -34,7 +34,10 @@ public sealed record DictationResult(string Text, TimeSpan Spoken, TimeSpan Wait
 // One dictation from key press to text: which state it is in and how long each lasts. No Windows calls, so tests drive it with a fake clock.
 public sealed class DictationSession
 {
-    public static readonly TimeSpan Tail = TimeSpan.FromMilliseconds(150); // keeps the last word whole
+    // Keeps the last word whole. Sound arrives about 0.1 s late, and people let go while still saying the word, so listening
+    // goes on for at least Tail, then until the voice has been quiet for TailQuiet, but never past LongestTail.
+    public static readonly TimeSpan Tail = TimeSpan.FromMilliseconds(250), LongestTail = TimeSpan.FromMilliseconds(600);
+    private const double TailQuiet = 0.12;
     public static readonly TimeSpan QuietClose = TimeSpan.FromMilliseconds(500);
     public static readonly TimeSpan ForgottenAfter = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan LongestRecording = TimeSpan.FromMinutes(10);
@@ -146,7 +149,9 @@ public sealed class DictationSession
     public void Tick(TimeSpan now)
     {
         _trigger.Tick(now);
-        if (_stopMicAt is { } stop && now >= stop)
+        if (_stopMicAt is { } wait && now >= wait && now < _finished + LongestTail && _gate.QuietSeconds() < TailQuiet)
+            _stopMicAt = now + TimeSpan.FromMilliseconds(30); // still talking
+        else if (_stopMicAt is { } stop && now >= stop)
         {
             _stopMicAt = null;
             _micOpen = false;

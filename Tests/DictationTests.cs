@@ -177,21 +177,27 @@ static class DictationTests
         FakeMic mic = null!; FakeEngine engine = null!; DictationSession s = null!; List<DictationResult> texts = null!; TaskCompletionSource<bool>? delivery = null;
         void New() { now = Ms(1000); mic = new(); engine = new(); texts = new(); s = new(mic, engine, () => now); s.Deliver = r => { texts.Add(r); return delivery?.Task ?? Task.FromResult(true); }; delivery = null; }
         void At(double ms) { now = Ms(1000 + ms); s.Tick(now); }
-        void Hold(double ms, params float[][] sound) { s.Press(now); At(200); foreach (var x in sound) mic.Say(x); At(ms); s.Release(now); At(ms + 150); }
+        void Hold(double ms, params float[][] sound) { s.Press(now); At(200); foreach (var x in sound) mic.Say(x); At(ms); s.Release(now); now += DictationSession.LongestTail; s.Tick(now); }
 
         New(); s.Press(now);
         Check(mic.Id == 1 && engine.Prepared == 1 && s.Phase == DictationPhase.Idle && s.IsBusy, "key down opens the microphone and loads the model, showing nothing");
         At(200); Check(s.Phase == DictationPhase.Listening, "the card appears at 0.2 s");
         mic.Say(Sound(1, .3)); At(1500); s.Release(now);
         Check(s.Phase == DictationPhase.Working && mic.Stops == 0, "keeps recording just after letting go");
-        mic.Tail = Sound(.1, .3); At(1650);
+        At(1750); Check(mic.Stops == 0, "and for longer while the voice goes on");
+        mic.Tail = Sound(.1, .3); At(2100);
         Check(mic.Stops == 1 && engine.Asked.Count == 1 && engine.Asked[0].Pcm.Length == 17600, "the last word is included");
         s.Press(now); Check(mic.Id == 1, "presses while working are ignored");
         now += Ms(300); engine.Asked[0].Answer.SetResult(" Hello there. ");
-        Check(texts.Single() is { Text: "Hello there.", StoppedItself: false } r && r.Spoken == Ms(1100) && r.Waited == Ms(450), "the text arrives, trimmed and timed");
+        Check(texts.Single() is { Text: "Hello there.", StoppedItself: false } r && r.Spoken == Ms(1100) && r.Waited == Ms(900), "the text arrives, trimmed and timed");
         Check(s.Phase == DictationPhase.Done && !s.IsBusy, "done");
         now += Ms(1399); s.Tick(now); Check(s.Phase == DictationPhase.Done, "stays 1.4 s");
         now += Ms(1); s.Tick(now); Check(s.Phase == DictationPhase.Idle && s.Deadline == null, "then rests with no timer");
+
+        New(); s.Press(now); At(200); mic.Say(Sound(1, .3)); mic.Say(Quiet(.3)); At(1500); s.Release(now);
+        At(1749); Check(mic.Stops == 0, "not before 0.25 s"); At(1750); Check(mic.Stops == 1, "no extra wait when you had already finished");
+        New(); s.Press(now); At(200); mic.Say(Sound(1, .3)); At(1500); s.Release(now); mic.Say(Sound(.25, .3)); At(1750);
+        Check(mic.Stops == 0, "a word still being said is waited for"); mic.Say(Quiet(.15)); At(1850); Check(mic.Stops == 1, "but only until it ends");
 
         New(); s.Press(now); At(50); s.Release(now); At(500);
         Check(mic.Discards == 1 && s.Phase == DictationPhase.Idle && engine.Asked.Count == 0, "a stray tap leaves no trace");
@@ -207,7 +213,7 @@ static class DictationTests
         engine.Asked[0].Answer.SetResult("too late"); Check(texts.Count == 0 && s.Phase == DictationPhase.Cancelled, "and a late answer is dropped");
 
         New(); s.Press(now); At(200); mic.Say(Sound(.5, .3)); s.Cancel(); s.Press(now); now += Ms(200); s.Tick(now);
-        mic.SayAs(1, Sound(5, .3)); mic.Say(Sound(1, .3)); now += Ms(800); s.Release(now); now += Ms(150); s.Tick(now);
+        mic.SayAs(1, Sound(5, .3)); mic.Say(Sound(1, .3)); now += Ms(800); s.Release(now); now += DictationSession.LongestTail; s.Tick(now);
         Check(engine.Asked.Single().Pcm.Length == 16000, "sound from an old recording never leaks into a new one");
 
         New(); s.Press(now); At(200); mic.Fail(DictationProblem.MicrophoneBlocked);
@@ -220,14 +226,14 @@ static class DictationTests
 
         New(); s.ToggleHandsFree(now); mic.Say(Sound(16, .3)); mic.Say(Quiet(1.5)); mic.Say(Sound(3, .3));
         Check(engine.Asked.Count == 1 && s.Phase == DictationPhase.Listening, "a long recording is worked on during pauses");
-        At(20000); s.Click(now); At(20150); Check(engine.Asked.Count == 2 && engine.Asked.Sum(a => a.Pcm.Length) == 16000 * 41 / 2, "no sound is lost at the cut");
+        At(20000); s.Click(now); At(20600); Check(engine.Asked.Count == 2 && engine.Asked.Sum(a => a.Pcm.Length) == 16000 * 41 / 2, "no sound is lost at the cut");
         engine.Asked[1].Answer.SetResult("Second."); Check(texts.Count == 0, "waits for every piece");
         engine.Asked[0].Answer.SetResult("First."); Check(texts.Single().Text == "First. Second.", "and keeps them in order");
 
         New(); s.ToggleHandsFree(now); mic.Say(Sound(5, .3)); int asked = 0;
         for (int i = 1; i <= 130 && s.Phase == DictationPhase.Listening; i++) { now = Ms(1000 + 5000 + i * 1000); mic.Say(Quiet(1)); asked = i; }
         Check(s.Phase == DictationPhase.Working && asked is >= 118 and <= 122, $"a forgotten one stops after 2 minutes of quiet (after {asked} s)");
-        now += Ms(150); s.Tick(now); foreach (var a in engine.Asked.ToList()) a.Answer.TrySetResult("Words.");
+        now += DictationSession.Tail; s.Tick(now); foreach (var a in engine.Asked.ToList()) a.Answer.TrySetResult("Words.");
         Check(engine.Asked.Count == 1 && texts.Single() is { Text: "Words.", StoppedItself: true }, "keeps the words, never sends the silence, and says it stopped itself");
 
         New(); delivery = new(); int working = 0; s.Working += () => working++;
@@ -625,10 +631,46 @@ static class DictationTests
         foreach (bool keep in new[] { false, true })
         {
             s.KeepSound = keep;
-            s.Press(now); now += Ms(200); s.Tick(now); mic.Say(Sound(1, .3)); now += Ms(800); s.Release(now); now += DictationSession.Tail; s.Tick(now);
+            s.Press(now); now += Ms(200); s.Tick(now); mic.Say(Sound(1, .3)); now += Ms(800); s.Release(now); now += DictationSession.LongestTail; s.Tick(now);
             engine.Asked[^1].Answer.SetResult("Hello.");
             Check(got[^1].Text == "Hello." && (keep ? got[^1] is { Sound.Length: 16000, Parts: ["Hello."] } : got[^1] is { Sound: null, Parts: null }), $"the session hands over the sound only when asked ({keep})");
             now += Ms(5000); s.Tick(now);
+        }
+    }
+
+    // How much of the last word is lost when you let go while saying it, on a real recording: --dictation-tail <wav>
+    public static void TailLoss(string wav)
+    {
+        const int late = 1600, step = 160; // sound reaches pod 0.1 s after it was made
+        float[] pcm = ReadWav(wav);
+        var levels = new SpeechGate(); var ends = new List<int>(); bool spoke = false;
+        for (int at = 0; at + step <= pcm.Length; at += step)
+        {
+            levels.Add(pcm.AsSpan(at, step));
+            if (at < 48000) continue;
+            double? quiet = levels.QuietSeconds();
+            if (quiet < .03) spoke = true;
+            if (spoke && quiet >= .3) { ends.Add(at + step - (int)(quiet.Value * 16000)); spoke = false; } // a word, then a pause
+        }
+        foreach (int early in new[] { 0, 100, 200, 300 })
+        {
+            double before = 0, after = 0, waited = 0; int cutBefore = 0, cutAfter = 0;
+            foreach (int end in ends)
+            {
+                int release = end - early * 16, sent = 0; TimeSpan now = default; double T(int sample) => sample / 16.0;
+                var mic = new FakeMic(); var s = new DictationSession(mic, new FakeEngine(), () => now);
+                s.Press(now); now = Ms(200); s.Tick(now); int t = 3200;
+                for (; mic.Stops == 0; t += step)
+                {
+                    now = Ms(T(t));
+                    if (t - late - sent >= 800) { mic.Say(pcm[sent..Math.Min(pcm.Length, sent + 800)]); sent += 800; }
+                    if (t >= release && s.Phase == DictationPhase.Listening) s.Release(now);
+                    s.Tick(now);
+                }
+                double lostBefore = Math.Max(0, T(end - (release + 2400 - late))), lost = Math.Max(0, T(end - (t - step - late)));
+                before += lostBefore; after += lost; waited += T(t - step - release); if (lostBefore > 30) cutBefore++; if (lost > 30) cutAfter++;
+            }
+            Console.WriteLine($"let go {early} ms before the word ends: cut off {cutBefore} of {ends.Count} before (avg {before / ends.Count:F0} ms lost), {cutAfter} now (avg {after / ends.Count:F0} ms), listening {waited / ends.Count:F0} ms after letting go instead of 150");
         }
     }
 
