@@ -91,6 +91,7 @@ public sealed class OverviewPage : SettingsPage
     private EventHandler? _pomodoroStatusHandler;
 
     private EventHandler? _screenshotsStatusHandler;
+    private EventHandler? _dictationStatusHandler;
 
     private EventHandler? _downloadsStatusHandler;
 
@@ -380,6 +381,11 @@ public sealed class OverviewPage : SettingsPage
 
                 GetDownloadsStatus),
 
+            ("dictation", "Dictation", SettingsIcons.Dictation, ModColors.Dictation,
+                () => SettingsService.Instance.DictationActive,
+                on => SettingsService.Instance.DictationEnabled = on,
+                () => (ModuleRegistry.Get(AgyPet.Modules.Dictation.DictationModule.ModuleId) as AgyPet.Modules.Dictation.DictationModule)?.Status ?? "Off"),
+
 
 
             ("captiveportal", "Wi-Fi sign-in", SettingsIcons.Wifi, ModColors.Wifi,
@@ -414,6 +420,8 @@ public sealed class OverviewPage : SettingsPage
 
 
 
+        if (!SettingsService.Instance.DictationAvailable) modDefs = modDefs.Where(d => d.ModId != "dictation").ToArray();
+        while (grid.RowDefinitions.Count * 4 < modDefs.Length) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (int i = 0; i < modDefs.Length; i++)
 
         {
@@ -1116,6 +1124,12 @@ public sealed class OverviewPage : SettingsPage
 
         }
 
+        if (ModuleRegistry.Get(AgyPet.Modules.Dictation.DictationModule.ModuleId) is AgyPet.Modules.Dictation.DictationModule dictation)
+        {
+            _dictationStatusHandler = (_, _) => Dispatcher.InvokeAsync(RefreshTiles);
+            dictation.StatusChanged += _dictationStatusHandler;
+        }
+
         if (ModuleRegistry.Get(CaptivePortalModule.ModuleId) is CaptivePortalModule cp)
 
         {
@@ -1170,6 +1184,9 @@ public sealed class OverviewPage : SettingsPage
 
         _downloadsStatusHandler = null;
 
+        if (_dictationStatusHandler != null && ModuleRegistry.Get(AgyPet.Modules.Dictation.DictationModule.ModuleId) is AgyPet.Modules.Dictation.DictationModule dictation)
+            dictation.StatusChanged -= _dictationStatusHandler;
+        _dictationStatusHandler = null;
         _captivePortalStatusHandler = null;
 
     }

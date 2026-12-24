@@ -473,6 +473,7 @@ public sealed class AodPage : SettingsPage
         if (id.StartsWith("pomodoro")) return (ModColors.Pomodoro, SettingsIcons.Pomodoro);
         if (id.StartsWith("screenshot")) return (ModColors.Screenshots, SettingsIcons.Screenshots);
         if (id.StartsWith("download")) return (ModColors.Downloads, SettingsIcons.Downloads);
+        if (id.StartsWith("dictation")) return (ModColors.Dictation, SettingsIcons.Dictation);
         if (id.StartsWith("wifi") || id.StartsWith("captive")) return (ModColors.Wifi, SettingsIcons.Wifi);
         if (id.StartsWith("antigravity")) return (ModColors.Antigravity, SettingsIcons.Antigravity);
         if (id == "datetime") return (Colors.White, provider.MiniIcon);
@@ -708,7 +709,7 @@ public sealed class AodPage : SettingsPage
     public override void OnSettingsChanged(string? propertyName)
     {
         if (propertyName is nameof(SettingsService.Aod) or nameof(SettingsService.AodEnabled)
-            or nameof(SettingsService.ScreenshotsEnabled) or nameof(SettingsService.DownloadsEnabled)
+            or nameof(SettingsService.ScreenshotsEnabled) or nameof(SettingsService.DownloadsEnabled) or nameof(SettingsService.DictationActive)
             or null or "")
         {
             _loading = true;

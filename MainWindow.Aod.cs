@@ -70,7 +70,7 @@ public partial class MainWindow
     private void AodSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is not (nameof(SettingsService.Aod) or nameof(SettingsService.AodEnabled)
-            or nameof(SettingsService.ScreenshotsEnabled) or nameof(SettingsService.DownloadsEnabled)
+            or nameof(SettingsService.ScreenshotsEnabled) or nameof(SettingsService.DownloadsEnabled) or nameof(SettingsService.DictationActive)
             or nameof(SettingsService.EnableAntigravity) or null or "")) return;
         Dispatcher.BeginInvoke(() =>
         {

@@ -8,19 +8,31 @@ using AgyPet.Modules.Dictation;
 
 namespace AgyPet.Native;
 
-// Records the default microphone as 16 kHz mono. It is opened ahead of time but not started, so nothing is heard until
+// Records one microphone, normally the one Windows uses, as 16 kHz mono. It is opened ahead of time but not started, so nothing is heard until
 // Start, and a start then takes a few milliseconds instead of a tenth of a second. Sound only ever lives in memory.
 public sealed unsafe class MicCapture : IDictationMic, IDisposable
 {
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDeviceEnumerator { void _EnumAudioEndpoints(); [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device); }
+    private interface IMMDeviceEnumerator
+    {
+        [PreserveSig] int EnumAudioEndpoints(int flow, int states, out IMMDeviceCollection devices);
+        [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device);
+        [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);
+    }
+
+    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMMDeviceCollection { [PreserveSig] int GetCount(out int count); [PreserveSig] int Item(int index, out IMMDevice device); }
+
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPropertyStore { void _GetCount(); void _GetAt(); [PreserveSig] int GetValue(in PropertyKey key, out PropertyValue value); }
 
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDevice
     {
         [PreserveSig] int Activate(in Guid iid, int context, nint parameters, [MarshalAs(UnmanagedType.IUnknown)] out object client);
-        void _OpenPropertyStore();
+        [PreserveSig] int OpenPropertyStore(int access, out IPropertyStore properties);
         [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+        [PreserveSig] int GetState(out int state);
     }
 
     [ComImport, Guid("726778CD-F60A-4EDA-82DE-E47610CD78AA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -50,6 +62,13 @@ public sealed unsafe class MicCapture : IDictationMic, IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private struct ClientProperties { public uint Size; public int Offload, Category, Options; }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PropertyKey { public Guid Group; public int Id; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PropertyValue { public ushort Type, A, B, C; public nint Pointer, Rest; }
+    [DllImport("ole32.dll")] private static extern int PropVariantClear(ref PropertyValue value);
+
+    private const int Active = 1, StringType = 31;
     private const int AccessDenied = unchecked((int)0x80070005), Capture = 1, ConsoleRole = 0, AllContexts = 23, SpeechSound = 9;
     private const uint EventDriven = 0x00040000, GoodConversion = 0x08000000, AutoConvert = 0x80000000, Silent = 2;
     private const int BatchSamples = 800; // 50 ms
@@ -62,6 +81,7 @@ public sealed unsafe class MicCapture : IDictationMic, IDisposable
     private IAudioClient2? _client;
     private IAudioCaptureClient? _capture;
     private string? _deviceId;
+    private string _wanted = "";
     private int _lastId, _recording, _starting;
     private volatile bool _closing;
 
@@ -74,6 +94,38 @@ public sealed unsafe class MicCapture : IDictationMic, IDisposable
         _thread.Start();
         Send(() => TryOpen());
     }
+
+    // Every microphone Windows can use right now. Asking takes a moment, so not on the main thread.
+    public static IReadOnlyList<(string Id, string Name)> Microphones()
+    {
+        var found = new List<(string, string)>();
+        try
+        {
+            var enumerator = (IMMDeviceEnumerator)AudioDevices.CreateEnumerator();
+            if (enumerator.EnumAudioEndpoints(Capture, Active, out var devices) < 0 || devices.GetCount(out int count) < 0) return found;
+            for (int i = 0; i < count; i++)
+                if (devices.Item(i, out var device) >= 0 && device.GetId(out string id) >= 0) found.Add((id, NameOf(device) ?? "Microphone"));
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException) { }
+        return found;
+    }
+
+    private static string? NameOf(IMMDevice device)
+    {
+        var friendlyName = new PropertyKey { Group = new("A45C254E-DF1C-4EFD-8020-67D146A850E0"), Id = 14 };
+        if (device.OpenPropertyStore(0, out var properties) < 0 || properties.GetValue(friendlyName, out var value) < 0) return null;
+        string? name = value.Type == StringType ? Marshal.PtrToStringUni(value.Pointer) : null;
+        PropVariantClear(ref value);
+        return name;
+    }
+
+    // Empty means whichever one Windows uses. One that isn't connected is replaced by that too, until it's back.
+    public void Use(string deviceId) => Send(() =>
+    {
+        if (_wanted == deviceId) return;
+        _wanted = deviceId;
+        if (_recording == 0) TryOpen();
+    });
 
     public event Action<int, float[]>? Heard;
     public event Action<int, DictationProblem>? Failed;
@@ -125,7 +177,7 @@ public sealed unsafe class MicCapture : IDictationMic, IDisposable
         _batch.Clear();
         _soundReady.Reset();
         // Headphones may have been plugged in since it was opened.
-        int hr = _client != null && _deviceId == DefaultDevice(out _) ? _client.Start() : -1;
+        int hr = _client != null && _deviceId == ChooseDevice(out _) ? _client.Start() : -1;
         if (hr < 0)
         {
             hr = TryOpen();
@@ -143,11 +195,15 @@ public sealed unsafe class MicCapture : IDictationMic, IDisposable
         _post(() => Failed?.Invoke(id, problem));
     }
 
-    private static string? DefaultDevice(out IMMDevice? device)
+    private string? ChooseDevice(out IMMDevice? device)
     {
         device = null;
         var enumerator = (IMMDeviceEnumerator)AudioDevices.CreateEnumerator();
-        try { return enumerator.GetDefaultAudioEndpoint(Capture, ConsoleRole, out device) >= 0 && device.GetId(out string id) >= 0 ? id : null; }
+        try
+        {
+            if (_wanted.Length > 0 && enumerator.GetDevice(_wanted, out device) >= 0 && device.GetState(out int state) >= 0 && state == Active) return _wanted;
+            return enumerator.GetDefaultAudioEndpoint(Capture, ConsoleRole, out device) >= 0 && device.GetId(out string id) >= 0 ? id : null;
+        }
         finally { Marshal.ReleaseComObject(enumerator); }
     }
 
@@ -162,7 +218,7 @@ public sealed unsafe class MicCapture : IDictationMic, IDisposable
 
     private int Open(bool forSpeech)
     {
-        _deviceId = DefaultDevice(out var device);
+        _deviceId = ChooseDevice(out var device);
         if (device == null) return -1;
         int hr = device.Activate(typeof(IAudioClient2).GUID, AllContexts, 0, out object client);
         Marshal.ReleaseComObject(device);

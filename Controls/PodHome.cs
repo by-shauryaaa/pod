@@ -74,6 +74,16 @@ public static class PodHome
         return block;
     }
 
+    // Something you said or wrote, on a darker tint.
+    public static FrameworkElement Quote(string text)
+    {
+        var block = Note(text);
+        block.MaxHeight = 17.5 * 5;
+        block.Margin = new Thickness(0);
+        return new Border { Background = new SolidColorBrush(PodVisualSpec.TransparentBlackBox), CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 4, 0, 0), Child = block };
+    }
+
     public static Button Button(string label, Action action, bool filled, Color surface)
     {
         var text = Text(label, 14, FontWeights.SemiBold);

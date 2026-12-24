@@ -8,7 +8,7 @@ using AgyPet.Config;
 using AgyPet.Modules.Dictation;
 using AgyPet.Modules.Dictation.Engine;
 
-static class DictationTests
+static partial class DictationTests
 {
     static void Check(bool condition, string message) { if (!condition) throw new Exception("Dictation: " + message); }
     static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);
@@ -22,6 +22,7 @@ static class DictationTests
         SessionTests();
         ProtocolTests().GetAwaiter().GetResult();
         SettingsTests();
+        SetupTests();
         Meter();
         RecordingsTests();
         Music().GetAwaiter().GetResult();

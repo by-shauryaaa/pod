@@ -30,13 +30,27 @@ internal sealed class EngineClient : ISpeechEngine, IDisposable
     private Running? _running;
     private int _nextId, _busy;
     private bool _disposed;
+    private volatile bool _keepLoaded;
 
     public EngineClient(Func<string?> modelPath, TimeSpan unloadAfter, Func<ProcessStartInfo>? command = null)
     {
         _modelPath = modelPath;
         _unloadAfter = unloadAfter;
         _command = command ?? (() => new ProcessStartInfo(Environment.ProcessPath!, EngineProtocol.Command));
-        _idle = new Timer(_ => { lock (_lock) if (_busy == 0) Close(); });
+        _idle = new Timer(_ => { lock (_lock) if (_busy == 0 && !_keepLoaded) Close(); });
+    }
+
+    // Loads the model now and never lets it go, so the first dictation is as quick as the next.
+    public bool KeepLoaded
+    {
+        get => _keepLoaded;
+        set
+        {
+            if (_keepLoaded == value) return;
+            _keepLoaded = value;
+            if (value) Prepare();
+            else lock (_lock) RestartIdleTimer();
+        }
     }
 
     public int? ProcessId { get { lock (_lock) return _running is { Gone: false } r ? r.Process.Id : null; } }
@@ -127,7 +141,7 @@ internal sealed class EngineClient : ISpeechEngine, IDisposable
 
     private void RestartIdleTimer()
     {
-        if (!_disposed) _idle.Change(_busy == 0 && _running != null ? _unloadAfter : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        if (!_disposed) _idle.Change(_busy == 0 && !_keepLoaded && _running != null ? _unloadAfter : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     private void Close() { if (_running is { } engine) Drop(engine); }

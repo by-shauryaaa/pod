@@ -435,6 +435,28 @@
         </Setter>
     </Style>
 
+    <!-- PsPictureChoice: one of a few pictures to pick from -->
+    <Style x:Key="PsPictureChoice" TargetType="RadioButton">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource PsFocusVisual}" />
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Border" CornerRadius="12" BorderThickness="2" BorderBrush="Transparent"
+                            Background="{DynamicResource Ps.SegmentTrack}" Padding="0,16,0,11">
+                        <ContentPresenter HorizontalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource Ps.Text}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- PsIconButton: 32 × 32 circle -->
     <Style x:Key="PsIconButton" TargetType="Button">
         <Setter Property="Cursor" Value="Hand" />

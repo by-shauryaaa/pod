@@ -212,7 +212,9 @@ public class SettingsService : INotifyPropertyChanged
     }
 
     // Unfinished: only Developer mode unlocks it, and the stored switch is kept while it's locked.
-    public bool DictationActive => DictationEnabled && DeveloperMode;
+    public bool DictationActive => DictationEnabled && DictationAvailable;
+    // Its page, tile, circle and mini only exist while this is true.
+    public bool DictationAvailable => DeveloperMode;
 
     public DictationSettings Dictation => _currentConfig.Dictation;
 

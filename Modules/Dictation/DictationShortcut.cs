@@ -63,6 +63,38 @@ public sealed record DictationShortcut(KeyMods Mods, int Key)
         return null;
     }
 
+    // Two shortcuts that would set each other off: the same one, or only modifiers that are also part of the other.
+    public static bool Clash(string first, string second) =>
+        TryParse(first, out var a, out _) && TryParse(second, out var b, out _) && (a == b || StartsWith(a, b) || StartsWith(b, a));
+
+    private static bool StartsWith(DictationShortcut all, DictationShortcut part) => part.Key == 0 && (all.Mods & part.Mods) == part.Mods;
+
+    // As it's printed on a keyboard: "Caps Lock", "Ctrl + Shift + Space".
+    public string Display
+    {
+        get
+        {
+            string[] parts = ToString().Split('+');
+            if (Key != 0) parts[^1] = KeyName(KeyInterop.KeyFromVirtualKey(Key));
+            return string.Join(" + ", parts);
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern uint MapVirtualKeyW(uint code, uint kind);
+
+    private string KeyName(Key key)
+    {
+        string name = key switch
+        {
+            System.Windows.Input.Key.CapsLock => "Caps Lock", System.Windows.Input.Key.Scroll => "Scroll Lock", System.Windows.Input.Key.Return => "Enter",
+            System.Windows.Input.Key.Back => "Backspace", System.Windows.Input.Key.PageUp => "Page Up", System.Windows.Input.Key.PageDown => "Page Down",
+            >= System.Windows.Input.Key.D0 and <= System.Windows.Input.Key.D9 => ((int)key - (int)System.Windows.Input.Key.D0).ToString(),
+            _ => key.ToString()
+        };
+        // Punctuation is named after a US keyboard, so ask what this keyboard prints on it.
+        return name.StartsWith("Oem") && (MapVirtualKeyW((uint)Key, 2) & 0xFFFF) is > 32 and var symbol ? ((char)symbol).ToString() : name;
+    }
+
     public override string ToString()
     {
         var parts = new List<string>();
@@ -73,6 +105,38 @@ public sealed record DictationShortcut(KeyMods Mods, int Key)
         if (Key != 0) parts.Add(IsKey(System.Windows.Input.Key.CapsLock) ? "CapsLock" : KeyInterop.KeyFromVirtualKey(Key).ToString());
         return string.Join("+", parts);
         bool IsKey(Key k) => Key == KeyInterop.VirtualKeyFromKey(k);
+    }
+}
+
+// Follows the keys while Settings asks for a new shortcut. It ends when the first of them is let go. Pure, like ShortcutMatcher.
+public sealed class ShortcutRecorder
+{
+    private readonly HashSet<int> _down = new();
+    private KeyMods _mods;
+    private int _key;
+    private bool _fixed;
+
+    public bool IsCancelled { get; private set; }
+    // Every key is up again, so the keyboard can go back to normal.
+    public bool IsOver => (_fixed || IsCancelled) && _down.Count == 0;
+    public DictationShortcut Pressed => new(_mods, _key);
+    public bool IsChosen => _fixed && !IsCancelled;
+
+    // True: nobody else gets the key.
+    public bool Handle(int vk, bool down)
+    {
+        if (!down)
+        {
+            // A key that was already down, such as the Enter that pressed the button.
+            if (!_down.Remove(vk)) return false;
+            _fixed = true;
+            return true;
+        }
+        if (!_down.Add(vk) || _fixed || IsCancelled) return true;
+        if (vk == DictationShortcut.EscapeKey && _down.Count == 1) IsCancelled = true;
+        else if (ShortcutMatcher.ModOf(vk) is not KeyMods.None and var mod) _mods |= mod;
+        else _key = vk;
+        return true;
     }
 }
 

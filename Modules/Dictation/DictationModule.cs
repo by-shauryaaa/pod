@@ -16,13 +16,13 @@ using AgyPet.Utils;
 namespace AgyPet.Modules.Dictation;
 
 // Hold or double-tap the shortcut, talk, and the text is pasted where you were typing (docs/dictation-module-plan.md).
-public sealed class DictationModule : IPodCardModule, IModuleLifecycle
+public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, IPodModuleAccess, Minis.IMiniSource
 {
     public const string ModuleId = "dictation";
     private static readonly TimeSpan UnloadAfter = TimeSpan.FromMinutes(15);
     private static readonly Stopwatch Monotonic = Stopwatch.StartNew();
 
-    private bool _started;
+    private bool _started, _wasEnabled, _deleting;
     private DispatcherTimer? _timer;
     private DictationSession? _session;
     private IDictationMic? _mic;
@@ -39,7 +39,7 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     public string Id => ModuleId;
     public string Name => "Dictation";
     public string Description => "Hold a key, talk, and your words are typed for you";
-    public bool HasSettings => false;
+    public bool HasSettings => true;
     public NormalPodSize NormalSize => NormalPodSize.Small;
     public bool IsEnabled
     {
@@ -51,7 +51,7 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     public event EventHandler? PresentationChanged;
 
     // The last text, kept only in memory. Never one that went into a password box, as far as the app says it is one.
-    public string? LastText { get; private set; }
+    public string? LastText { get; internal set; }
     public event Action<DictationResult>? TextReady;
 
     // Replaced by tests.
@@ -75,11 +75,13 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
         if (!_started) return;
         _started = false;
         SettingsService.Instance.PropertyChanged -= SettingsChanged;
+        _download?.Stop();
         Apply();
     }
 
     private void SettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(SettingsService.PrivacyMode) or nameof(SettingsService.PrivacyHides)) PresentationChanged?.Invoke(this, EventArgs.Empty);
         if (e.PropertyName is not (nameof(SettingsService.DictationActive) or nameof(SettingsService.Dictation))) return;
         Apply();
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEnabled)));
@@ -90,13 +92,20 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     {
         var settings = SettingsService.Instance.Dictation;
         var model = ModelStore.Get(settings.Model);
-        bool on = _started && IsEnabled && ModelStore.Find(model) != null;
+        // Switching the mod off also stops its download.
+        if (_wasEnabled && !IsEnabled) _download?.Stop();
+        _wasEnabled = IsEnabled;
+        if (_download != null && model.Id != _download.Model.Id) { _download.Stop(); _download.Changed -= DownloadChanged; _download = null; }
+        Download.Refresh();
+        bool on = _started && IsEnabled && !_deleting && Download.State == ModelState.Ready;
         bool keep = settings.KeepRecordings && SettingsService.Instance.DeveloperMode;
         Recordings.SetOn(keep);
         // The engine holds one model, so another one means starting over.
         if (model != _model) { Deactivate(); _model = model; }
         string keys = on ? $"{settings.Shortcut}|{settings.HandsFreeShortcut}" : "";
         if (on && _session == null) Activate();
+        if (_engine != null) _engine.KeepLoaded = settings.KeepReady;
+        (_mic as MicCapture)?.Use(settings.Microphone);
         if (_session != null) (_session.DoubleTap, _session.KeepSound) = (settings.DoubleTap, keep);
         if (keys != _keys)
         {
@@ -108,6 +117,7 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
         }
         if (!on) Deactivate();
         KeepQuiet();
+        AnnounceStatus();
     }
 
     private void Activate()
@@ -184,7 +194,7 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
         if (shortcuts.Any(s => s.IsCapsLock) && KeyHook.CapitalsOn) KeyHook.SwitchCapitals();
         var dispatcher = Dispatcher.CurrentDispatcher;
         _hook = new KeyHook(shortcuts, (source, signal, at) => dispatcher.BeginInvoke(DispatcherPriority.Send, () => OnKey(source, signal, at)),
-            () => Monotonic.Elapsed, FullscreenState.IsGame);
+            () => Monotonic.Elapsed, () => SettingsService.Instance.Dictation.OffInFullScreen ? FullscreenState.IsActive() : FullscreenState.IsGame());
     }
 
     private void OnKey(int source, KeySignal signal, TimeSpan at)
@@ -203,6 +213,9 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
         Schedule();
         KeepQuiet();
         PresentationChanged?.Invoke(this, EventArgs.Empty);
+        // The model may have been deleted by the app that keeps it. Then the drawer offers the download again.
+        if (_session is { Phase: DictationPhase.Problem, Problem: DictationProblem.EngineFailed } && ModelStore.Find(_model) == null)
+            Dispatcher.CurrentDispatcher.BeginInvoke(Apply);
     }
 
     // Music stays paused until the text is pasted, not just until you stop talking.
@@ -266,7 +279,7 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     public void SetHovered(bool hovered) => _session?.SetHovered(hovered);
 
     // The rest of the card ends a hands-free dictation. The states with a button only listen to the button.
-    public void OnCardClicked() => _session?.Click(Monotonic.Elapsed);
+    public void OnCardClicked() { if (Monotonic.Elapsed >= _clicksCountFrom) _session?.Click(Monotonic.Elapsed); }
 
     private void OnButton()
     {

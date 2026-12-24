@@ -50,7 +50,7 @@ public static class AppDataStore
         return failed;
     }
 
-    // Signs out of Google and Last.fm, deletes settings, cache and logs. Antigravity hooks and startup stay as they are.
+    // Signs out of Google and Last.fm, deletes settings, cache, logs and the speech model. Antigravity hooks and startup stay as they are.
     public static async Task EraseEverythingAsync(ISecretStore? secrets = null, System.Net.Http.HttpClient? http = null)
     {
         var store = secrets ?? CredentialManagerStore.Instance;
@@ -62,6 +62,7 @@ public static class AppDataStore
         try { LastFmCredentials.DeleteAll(store); } catch (Exception) { }
         ClearCacheAndLogs();
         Modules.Dictation.Recordings.DeleteAll();
+        await Modules.Dictation.ModelStore.DeleteAllAsync();
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             PetConfig.GetConfigPath(),
@@ -93,6 +94,25 @@ public static class AppDataStore
                     Directory.Delete(dir, recursive: false);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException) { }
+        }
+    }
+
+    // Before uninstalling: pod is this same program, and so is its speech engine, so only this process is left running.
+    public static void CloseOtherCopies(string? program = null)
+    {
+        string? exe = program ?? Environment.ProcessPath;
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe) ?? ""))
+        {
+            using (process)
+            {
+                try
+                {
+                    if (process.Id == Environment.ProcessId || !string.Equals(process.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase)) continue;
+                    process.Kill();
+                    process.WaitForExit(3000);
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+            }
         }
     }
 

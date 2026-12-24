@@ -6,9 +6,10 @@ namespace AgyPet.Views.PodSettings;
 
 public static class SettingsSearchIndex
 {
-    // What search offers: Calendar's own page only exists while Calendar is available.
+    // What search offers: Calendar's and Dictation's own pages only exist while they are available.
     public static IEnumerable<(string PageId, string? Anchor, string Text)> Available =>
-        Entries.Where(e => e.PageId != "calendar" || SettingsService.Instance.CalendarAvailable);
+        Entries.Where(e => (e.PageId != "calendar" || SettingsService.Instance.CalendarAvailable)
+            && (e.PageId != "dictation" || SettingsService.Instance.DictationAvailable));
 
     public static readonly IReadOnlyList<(string PageId, string? Anchor, string Text)> Entries = new List<(string, string?, string)>
     {
@@ -115,6 +116,20 @@ public static class SettingsSearchIndex
         ("pomodoro", "between", "Auto-start breaks"),
         ("pomodoro", "between", "Auto-start focus"),
         ("pomodoro", "mini", "Mini"),
+
+        // Dictation
+        ("dictation", "model", "Speech model"),
+        ("dictation", "model", "Download the speech model"),
+        ("dictation", "shortcut", "Dictation shortcut"),
+        ("dictation", "shortcut", "Double-tap for hands-free"),
+        ("dictation", "shortcut", "Hands-free shortcut"),
+        ("dictation", "look", "Big mouth or Lines"),
+        ("dictation", "talk", "Microphone"),
+        ("dictation", "talk", "Pause music while you talk"),
+        ("dictation", "talk", "Off in full-screen apps"),
+        ("dictation", "talk", "Keep ready"),
+        ("dictation", "mini", "Dictate mini"),
+        ("dictation", "privacy", "Your voice stays on this PC"),
 
         // Screenshots
         ("screenshots", "location", "Location"),

@@ -18,10 +18,10 @@ public static class DictationFaces
 {
     // The face lands first, then the button.
     public const double ButtonDelay = 0.5, ButtonX = 30, ButtonSize = 32;
+    private const double StateIcon = 25;
 
     private static readonly Brush Ink = Brushes.Black, Tooth = Brushes.White, Pink = Frozen(new SolidColorBrush(PodPalette.Pink));
-    private static readonly Pen Lip = Round(Ink, 7), Tick = Round(Ink, 4), Thin = Round(Ink, 2.4), Gap = Round(Pink, 6), Wobble = Round(Ink, 6.5), EarLine = Round(Ink, 2.8);
-    private static readonly Geometry EarShape = Frozen(Geometry.Parse("M-7,-3 C-7,-8 -3.5,-11 .5,-11 5,-11 8,-7.5 8,-3.5 8,1.5 3.8,2.6 2.8,6.6 1.8,10.6 -3.4,11.4 -5,7.4 M-2.6,-3 C-2.6,-5.4 -1,-6.8 .6,-6.8 2.6,-6.8 3.8,-5.2 3.8,-3.4 3.8,-.6 .4,-.2 -.6,2.6").Clone());
+    private static readonly Pen Lip = Round(Ink, 7), Tick = Round(Ink, 4), Wobble = Round(Ink, 6.5);
     private static readonly Geometry Frown = Curve(new(-18, 6), new(0, -12), new(18, 6));
 
     public static bool HasButton(DictationPhase phase) => phase is DictationPhase.NoSound or DictationPhase.Problem or DictationPhase.NotPasted or DictationPhase.Copied;
@@ -78,9 +78,7 @@ public static class DictationFaces
         {
             c.PushOpacity(Ease(t / .2));
             c.PushTransform(new TranslateTransform(-20, 0));
-            if (unheard) MicOff(c);
-            else if (faint) c.DrawGeometry(null, EarLine, EarShape);
-            else Clipboard(c, cross: !copied);
+            Icon(c, unheard ? MaterialSymbols.MicOff : faint ? MaterialSymbols.Hearing : copied ? MaterialSymbols.ContentPaste : MaterialSymbols.ContentPasteOff, StateIcon, Ink);
             c.Pop();
             c.Pop();
         }
@@ -90,7 +88,7 @@ public static class DictationFaces
         c.PushTransform(new TranslateTransform(ButtonX, 0));
         c.PushTransform(new ScaleTransform(size, size));
         c.DrawEllipse(Ink, null, default, ButtonSize / 2, ButtonSize / 2);
-        if (icon > 0) Icon(c, copied ? MaterialSymbols.Check : unheard ? MaterialSymbols.Refresh : MaterialSymbols.ContentCopy, icon);
+        if (icon > 0) Icon(c, copied ? MaterialSymbols.Check : unheard ? MaterialSymbols.Refresh : MaterialSymbols.ContentCopy, icon, Pink);
         c.Pop();
         c.Pop();
     }
@@ -110,7 +108,7 @@ public static class DictationFaces
         c.PushTransform(new TranslateTransform(29, 0));
         c.PushTransform(new ScaleTransform(size, size));
         c.PushTransform(new RotateTransform(still ? 0 : Math.Sin(f.Clock * 3.2) * .16 * 180 / Math.PI));
-        c.DrawGeometry(null, EarLine, EarShape);
+        Icon(c, MaterialSymbols.Hearing, StateIcon, Ink);
         c.Pop(); c.Pop(); c.Pop();
     }
 
@@ -219,36 +217,12 @@ public static class DictationFaces
         }
     }
 
-    private static void MicOff(DrawingContext c)
-    {
-        c.DrawRoundedRectangle(Ink, null, new Rect(-3.5, -10, 7, 12.5), 3.5, 3.5);
-        var stand = new StreamGeometry();
-        using (var g = stand.Open())
-        {
-            g.BeginFigure(new Point(7, -1), false, false);
-            g.ArcTo(new Point(-7, -1), new Size(7, 7), 0, false, SweepDirection.Clockwise, true, true);
-            g.BeginFigure(new Point(0, 6), false, false);
-            g.LineTo(new Point(0, 9.5), true, true);
-        }
-        c.DrawGeometry(null, Thin, Frozen(stand));
-        c.DrawLine(Gap, new Point(-8.5, -8.5), new Point(8.5, 8.5));
-        c.DrawLine(Thin, new Point(-8.5, -8.5), new Point(8.5, 8.5));
-    }
-
-    private static void Clipboard(DrawingContext c, bool cross)
-    {
-        c.DrawRoundedRectangle(null, Thin, new Rect(-7.8, -8.3, 15.6, 18.3), 3, 3);
-        c.DrawRoundedRectangle(Ink, null, new Rect(-4.8, -11, 9.6, 5.6), 2, 2);
-        c.DrawLine(Thin, cross ? new Point(-3, -1.4) : new Point(-3.4, .2), cross ? new Point(3, 4.6) : new Point(3.4, .2));
-        c.DrawLine(Thin, cross ? new Point(3, -1.4) : new Point(-3.4, 4.8), cross ? new Point(-3, 4.6) : new Point(1, 4.8));
-    }
-
     // A Material Symbol keeps its own margins, so it is scaled by its 960 grid and not by its shape.
-    private static void Icon(DrawingContext c, Geometry symbol, double size)
+    private static void Icon(DrawingContext c, Geometry symbol, double size, Brush brush)
     {
         double s = size / 960;
         c.PushTransform(new MatrixTransform(s, 0, 0, s, -size / 2, size / 2));
-        c.DrawGeometry(Pink, null, symbol);
+        c.DrawGeometry(brush, null, symbol);
         c.Pop();
     }
 

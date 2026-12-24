@@ -503,7 +503,7 @@ public static class PodSettingsTests
         var validPageIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "overview", "aod", "pod", "edgelight", "festive", "calendar", "music", "pomodoro",
-            "screenshots", "downloads", "captiveportal", "weather",
+            "screenshots", "downloads", "dictation", "captiveportal", "weather",
             "antigravity", "privacy", "about"
         };
 
@@ -527,6 +527,7 @@ public static class PodSettingsTests
             ["pomodoro"] = new AgyPet.Views.PodSettings.Pages.PomodoroPage(_ => { }),
             ["screenshots"] = new AgyPet.Views.PodSettings.Pages.ScreenshotsPage(_ => { }),
             ["downloads"] = new AgyPet.Views.PodSettings.Pages.DownloadsPage(_ => { }),
+            ["dictation"] = new AgyPet.Views.PodSettings.Pages.DictationPage(),
             ["captiveportal"] = new AgyPet.Views.PodSettings.Pages.WifiPage(_ => { }),
             ["weather"] = new AgyPet.Views.PodSettings.Pages.WeatherPage(_ => { }),
             ["antigravity"] = new AgyPet.Views.PodSettings.Pages.AntigravityPage(_ => { }),

@@ -15,6 +15,7 @@ public static class SettingsIcons
     public static Geometry Pomodoro => MaterialSymbols.Nutrition;
     public static Geometry Screenshots => MaterialSymbols.ScreenshotFrame2;
     public static Geometry Downloads => MaterialSymbols.DownloadRounded;
+    public static Geometry Dictation => MaterialSymbols.Mic;
     public static Geometry Wifi => MaterialSymbols.WifiRounded;
     public static Geometry Weather => MaterialSymbols.PartlyCloudyDay;
     public static Geometry Antigravity => MaterialSymbols.Antigravity;
@@ -47,6 +48,7 @@ public static class SettingsIcons
         "pomodoro" => Pomodoro,
         "screenshots" => Screenshots,
         "downloads" => Downloads,
+        "dictation" => Dictation,
         "captiveportal" or "wifi" => Wifi,
         "weather" => Weather,
         "antigravity" => Antigravity,
