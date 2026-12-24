@@ -29,7 +29,9 @@ public interface ISpeechEngine
 
 public sealed record DictationResult(string Text, TimeSpan Spoken, TimeSpan Waited, bool StoppedItself, float Clarity,
     // Only with KeepSound: everything that was heard, and the text of each part it was split into.
-    float[]? Sound = null, string[]? Parts = null);
+    float[]? Sound = null, string[]? Parts = null,
+    // The words are probably wrong, so they are offered instead of pasted.
+    bool TooFaint = false);
 
 // One dictation from key press to text: which state it is in and how long each lasts. No Windows calls, so tests drive it with a fake clock.
 public sealed class DictationSession
@@ -52,7 +54,8 @@ public sealed class DictationSession
     private readonly List<float> _whole = new(); // with KeepSound
     private CancellationTokenSource? _work;
     private int _micId;
-    private bool _micOpen, _stoppedItself, _heardSpeech;
+    private readonly VoiceClarity _voice = new();
+    private bool _micOpen, _stoppedItself, _heardSpeech, _tooFaint;
     private TimeSpan _began, _entered, _phaseSince, _finished, _lastSpeech;
     private TimeSpan? _stopMicAt;
     private long _samplesHeard;
@@ -115,6 +118,9 @@ public sealed class DictationSession
     public void Click(TimeSpan at) => _trigger.Finish(at);
 
     // Pointing at the card holds it open, and its time starts again afterwards.
+    // While listening: pod can barely hear you. Afterwards: that is why the text wasn't pasted.
+    public bool IsFaint => Phase == DictationPhase.Listening ? _voice.IsFaint : Phase == DictationPhase.NotPasted && _tooFaint;
+
     public void SetHovered(bool hovered)
     {
         if (_hovered == hovered) return;
@@ -203,7 +209,7 @@ public sealed class DictationSession
         Clear();
         _failedSound = null;
         _stoppedItself = false;
-        if (sound == null) return;
+        if (sound == null) { _tooFaint = false; return; }
         _sound.AddRange(sound);
         if (KeepSound) _whole.AddRange(sound);
         _samplesHeard = sound.Length;
@@ -223,6 +229,7 @@ public sealed class DictationSession
         _sound.AddRange(sound);
         if (KeepSound) _whole.AddRange(sound);
         _gate.Add(sound);
+        _voice.Add(sound);
         _samplesHeard += sound.Length;
         if (Phase != DictationPhase.Listening) return;
 
@@ -245,7 +252,7 @@ public sealed class DictationSession
     private void SendTheRest()
     {
         bool speech = _gate.MayHaveSpeech();
-        _clarity = _gate.Clarity;
+        (_clarity, _tooFaint) = (_voice.Times, _voice.WasTooFaint);
         if (!speech && !_heardSpeech)
         {
             // Held for a moment without a word: close quietly. Otherwise say that nothing was heard.
@@ -269,7 +276,7 @@ public sealed class DictationSession
             float[]? whole = KeepSound ? _whole.ToArray() : null;
             Clear();
             if (text.Length == 0) { Enter(DictationPhase.NoSound); return; }
-            var result = new DictationResult(text, spoken, _clock() - _finished, _stoppedItself, _clarity, whole, whole == null ? null : texts);
+            var result = new DictationResult(text, spoken, _clock() - _finished, _stoppedItself, _clarity, whole, whole == null ? null : texts, _tooFaint);
             _delivering = true; // too late for Esc: the text may already be there
             Changed?.Invoke();
             bool delivered;
@@ -307,7 +314,7 @@ public sealed class DictationSession
         _mic.Discard(_micId);
     }
 
-    private void Clear() { _sound.Clear(); _whole.Clear(); _gate.Reset(); _pieces.Clear(); _samplesHeard = 0; _heardSpeech = false; }
+    private void Clear() { _sound.Clear(); _whole.Clear(); _gate.Reset(); _voice.Reset(); _pieces.Clear(); _samplesHeard = 0; _heardSpeech = false; }
 
     private void Enter(DictationPhase phase)
     {

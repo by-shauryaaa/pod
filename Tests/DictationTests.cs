@@ -130,7 +130,15 @@ static class DictationTests
         Check(!Of().MayHaveSpeech() && !Of(new float[16000]).MayHaveSpeech() && !Of(Quiet(3)).MayHaveSpeech(), "nothing, silence and hiss aren't speech");
         Check(Of(Sound(1, .3)).MayHaveSpeech() && Of(Sound(.3, .3)).MayHaveSpeech(), "speech is, however short");
         Check(Of(Quiet(1), Sound(1, .02), Quiet(1)).MayHaveSpeech(), "so is speech into a very quiet microphone");
-        Check(Of(Quiet(1), Sound(2, .3)).Clarity > 20 && Of(Quiet(1), Sound(2, .005)).Clarity is > 1 and < 5 && Of().Clarity == 0, "a clear voice and a faint one are told apart");
+        VoiceClarity Voice(params float[][] sound) { var v = new VoiceClarity(); foreach (var x in sound) v.Add(x); return v; }
+        Check(Voice().Times == 0 && !Voice().WasTooFaint, "nothing heard isn't faint");
+        Check(Voice(Quiet(1), Sound(8, .3)) is { Times: > 20, WasTooFaint: false, IsFaint: false }, "a clear voice");
+        Check(Voice(Quiet(1), Sound(8, .006)) is { WasTooFaint: true, IsFaint: true }, "a faint voice is noticed");
+        Check(Voice(Quiet(.3), Sound(2.5, .006)) is { WasTooFaint: false, IsFaint: false }, "a short one isn't judged");
+        Check(Voice(Quiet(1), Sound(8, .006), Sound(3, .3)) is { WasTooFaint: false, IsFaint: false }, "speaking up helps");
+        Check(Voice(Quiet(1), Sound(5, .3), Quiet(120)) is { WasTooFaint: false, IsFaint: false }, "a long silence doesn't make a clear voice faint");
+        Check(Voice(Quiet(2), Sound(.2, .9), Quiet(1), Sound(12, .006)) is { WasTooFaint: true, IsFaint: true }, "a thump doesn't make a faint voice clear");
+        Check(!Voice(Quiet(20)).IsFaint, "a silent room isn't a faint voice");
 
         Check(Of(Sound(10, .3), Quiet(2), Sound(2, .3)).FindSplit() == 0, "nothing under 15 s is cut");
         Check(Of(Sound(20, .3)).FindSplit() == 0, "no cut without a pause");
@@ -229,6 +237,14 @@ static class DictationTests
         At(20000); s.Click(now); At(20600); Check(engine.Asked.Count == 2 && engine.Asked.Sum(a => a.Pcm.Length) == 16000 * 41 / 2, "no sound is lost at the cut");
         engine.Asked[1].Answer.SetResult("Second."); Check(texts.Count == 0, "waits for every piece");
         engine.Asked[0].Answer.SetResult("First."); Check(texts.Single().Text == "First. Second.", "and keeps them in order");
+
+        New(); Hold(9000, Quiet(1), Sound(8, .006)); Check(engine.Asked.Count == 1, "a faint voice still goes to the model");
+        bool? told = null; s.Deliver = r => { told = r.TooFaint; return Task.FromResult(!r.TooFaint); };
+        engine.Asked[0].Answer.SetResult("We are idiots."); Check(told == true && s is { Phase: DictationPhase.NotPasted, IsFaint: true }, "but is held back, saying why");
+        s.Copied(); Check(s is { Phase: DictationPhase.Copied, IsFaint: false }, "and can be copied");
+        now += Ms(1200); s.Tick(now); s.Press(now); now += Ms(200); s.Tick(now); mic.Say(Quiet(1)); mic.Say(Sound(8, .006)); Check(s is { Phase: DictationPhase.Listening, IsFaint: true }, "you are told while talking");
+        mic.Say(Sound(3, .3)); Check(!s.IsFaint, "until you speak up"); now += Ms(12000); s.Release(now); now += DictationSession.LongestTail; s.Tick(now);
+        engine.Asked[1].Answer.SetResult("Clear."); Check(told == false && s.Phase == DictationPhase.Done, "and then it is pasted");
 
         New(); s.ToggleHandsFree(now); mic.Say(Sound(5, .3)); int asked = 0;
         for (int i = 1; i <= 130 && s.Phase == DictationPhase.Listening; i++) { now = Ms(1000 + 5000 + i * 1000); mic.Say(Quiet(1)); asked = i; }
@@ -357,8 +373,9 @@ static class DictationTests
     // "Says" the same sentence each time it is opened, all at once.
     sealed class RecordedMic(float[] pcm, Action<Action> post) : IDictationMic
     {
+        public float[] Says = pcm;
         private int _id;
-        public int Start() { int id = ++_id; post(() => Heard?.Invoke(id, pcm)); return id; }
+        public int Start() { int id = ++_id; post(() => Heard?.Invoke(id, Says)); return id; }
         public void Stop(int id, Action done) => post(done);
         public void Discard(int id) { }
         public event Action<int, float[]>? Heard;
@@ -389,8 +406,9 @@ static class DictationTests
         var results = new List<DictationResult>();
         module.TextReady += results.Add;
         var outcome = AgyPet.Native.PasteResult.Pasted;
-        module.PasteInstead = _ => outcome; // the window in front belongs to whoever is using the PC
-        module.CreateMic = post => new RecordedMic(pcm, post);
+        int pastes = 0; RecordedMic said = null!;
+        module.PasteInstead = _ => { pastes++; return outcome; }; // the window in front belongs to whoever is using the PC
+        module.CreateMic = post => said = new RecordedMic(pcm, post);
         module.EngineCommand = () => new System.Diagnostics.ProcessStartInfo(exe, EngineProtocol.Command);
         var live = SettingsService.Instance;
         live.UpdateDictation(d => { d.Enabled = true; d.Shortcut = "F24"; d.Model = Model.Id; });
@@ -480,6 +498,20 @@ static class DictationTests
             live.DeveloperMode = true; live.UpdateDictation(d => d.KeepRecordings = false); session = module.Session!; Pump(500);
             results.RemoveAt(20); outcome = AgyPet.Native.PasteResult.Pasted;
 
+            // The same sentence under so much hiss that it is about 4 times the background.
+            float[] Hiss(double volume) { var rng = new Random(1); return pcm.Select(s => (float)(s + (rng.NextDouble() * 2 - 1) * volume)).ToArray(); }
+            float Times(float[] sound) { var v = new VoiceClarity(); v.Add(sound); return v.Times; }
+            double hiss = .001; while (Times(Hiss(hiss)) > 4.2) hiss *= 1.03;
+            said.Says = Hiss(hiss); int pasted = pastes;
+            do { Down(f24); Pump(900); } while (session.Phase != DictationPhase.Listening && Spoiled(20));
+            card = Card(window); view = (AgyPet.Controls.DictationCardView)card.ActiveView;
+            Check(session.IsFaint && view.Face.Faint == 1, "the ear leans in while a faint voice talks"); Shot("faint"); Up(f24);
+            Check(Until(() => session.Phase is DictationPhase.NotPasted or DictationPhase.NoSound, 8000), "a faint dictation ends");
+            Pump(1300); Shot("faint-held");
+            Console.WriteLine($"Faint ({Times(said.Says):F1} times the background): {session.Phase}, \"{(results.Count > 20 ? results[20].Text : "")}\"");
+            Check(pastes == pasted && session.Phase == DictationPhase.NotPasted && (string)view.Button.ToolTip == "Could barely hear you. Copy the text anyway", "its words are held back and offered");
+            said.Says = pcm; results.RemoveAt(20); session.Cancel();
+
             // Only sent while pod is taking Esc, so it can't reach another app.
             do { Down(f24); Pump(300); } while (!session.IsBusy && Spoiled(20));
             Check(session.IsBusy, "listening before Esc"); Down(esc); Up(esc); Pump(50);
@@ -555,33 +587,35 @@ static class DictationTests
     // Every state of both looks as one picture per scale. With the mockup's own pictures (mock-100.png...) it says how much differs.
     public static void Faces(string folder)
     {
-        var poses = new List<(DictationPhase Phase, double T, double Level)>
+        var poses = new List<(DictationPhase Phase, double T, double Level, double Faint)>
         {
-            (DictationPhase.Listening, .8, 0), (DictationPhase.Listening, .8, .3), (DictationPhase.Listening, 1.02, .62), (DictationPhase.Listening, 1.1, 1),
-            (DictationPhase.Working, .05, 0), (DictationPhase.Working, .2, 0), (DictationPhase.Working, .35, 0), (DictationPhase.Working, .5, 0),
-            (DictationPhase.Done, .05, 0), (DictationPhase.Done, .15, 0), (DictationPhase.Done, .55, 0), (DictationPhase.Done, 1.2, 0),
-            (DictationPhase.Cancelled, 0, 0), (DictationPhase.Cancelled, .07, 0), (DictationPhase.Cancelled, .2, 0), (DictationPhase.Cancelled, .35, 0),
-            (DictationPhase.NoSound, .2, 0), (DictationPhase.NoSound, .58, 0), (DictationPhase.NoSound, .65, 0), (DictationPhase.NoSound, 1, 0),
-            (DictationPhase.NotPasted, .2, 0), (DictationPhase.NotPasted, .58, 0), (DictationPhase.NotPasted, 1, 0), (DictationPhase.Copied, .4, 0),
+            (DictationPhase.Listening, .8, 0, 0), (DictationPhase.Listening, .8, .3, 0), (DictationPhase.Listening, 1.02, .62, 0), (DictationPhase.Listening, 1.1, 1, 0),
+            (DictationPhase.Working, .05, 0, 0), (DictationPhase.Working, .2, 0, 0), (DictationPhase.Working, .35, 0, 0), (DictationPhase.Working, .5, 0, 0),
+            (DictationPhase.Done, .05, 0, 0), (DictationPhase.Done, .15, 0, 0), (DictationPhase.Done, .55, 0, 0), (DictationPhase.Done, 1.2, 0, 0),
+            (DictationPhase.Cancelled, 0, 0, 0), (DictationPhase.Cancelled, .07, 0, 0), (DictationPhase.Cancelled, .2, 0, 0), (DictationPhase.Cancelled, .35, 0, 0),
+            (DictationPhase.NoSound, .2, 0, 0), (DictationPhase.NoSound, .58, 0, 0), (DictationPhase.NoSound, .65, 0, 0), (DictationPhase.NoSound, 1, 0, 0),
+            (DictationPhase.NotPasted, .2, 0, 0), (DictationPhase.NotPasted, .58, 0, 0), (DictationPhase.NotPasted, 1, 0, 0), (DictationPhase.Copied, .4, 0, 0),
+            (DictationPhase.Listening, .8, .5, .2), (DictationPhase.Listening, .8, .5, .5), (DictationPhase.Listening, .8, .5, 1), (DictationPhase.Listening, .8, 0, 1),
+            (DictationPhase.NotPasted, .2, 0, 1), (DictationPhase.NotPasted, .58, 0, 1), (DictationPhase.NotPasted, .65, 0, 1), (DictationPhase.NotPasted, 1, 0, 1),
         };
         foreach (double scale in new[] { 1, 1.5, 2 })
         {
             var visual = new System.Windows.Media.DrawingVisual();
             using (var c = visual.RenderOpen())
             {
-                c.DrawRectangle(System.Windows.Media.Brushes.White, null, new System.Windows.Rect(0, 0, 440, 600));
+                c.DrawRectangle(System.Windows.Media.Brushes.White, null, new System.Windows.Rect(0, 0, 440, 800));
                 for (int i = 0; i < poses.Count * 2; i++)
                 {
-                    var (phase, t, level) = poses[i % poses.Count];
+                    var (phase, t, level, faint) = poses[i % poses.Count];
                     c.PushTransform(new System.Windows.Media.TranslateTransform(55 + i % 4 * 110, 25 + i / 4 * 50));
                     c.DrawRoundedRectangle(System.Windows.Media.Brushes.Black, null, new System.Windows.Rect(-53, -23, 106, 46), 23, 23);
                     c.DrawRoundedRectangle(new System.Windows.Media.SolidColorBrush(AgyPet.Controls.PodPalette.Pink), null, new System.Windows.Rect(-50, -20, 100, 40), 20, 20);
                     AgyPet.Controls.DictationFaces.Draw(c, i < poses.Count ? DictationLook.BigMouth : DictationLook.Lines,
-                        new(phase, t, phase == DictationPhase.Working ? t + .1 : 5.02, _ => level), still: false);
+                        new(phase, t, phase == DictationPhase.Working ? t + .1 : 5.02, _ => level, Faint: faint), still: false);
                     c.Pop();
                 }
             }
-            var picture = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(440 * scale), (int)(600 * scale), 96 * scale, 96 * scale, System.Windows.Media.PixelFormats.Pbgra32);
+            var picture = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(440 * scale), (int)(800 * scale), 96 * scale, 96 * scale, System.Windows.Media.PixelFormats.Pbgra32);
             picture.Render(visual);
             var png = new System.Windows.Media.Imaging.PngBitmapEncoder(); png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(picture));
             using (var file = File.Create(Path.Combine(folder, $"pod-{scale * 100}.png"))) png.Save(file);
@@ -597,7 +631,7 @@ static class DictationTests
                 int x0 = (int)(i % 4 * 110 * scale), y0 = (int)(i / 4 * 50 * scale), off = 0;
                 for (int y = 0; y < (int)(50 * scale); y++) for (int x = 0; x < (int)(110 * scale); x++)
                     { int p = ((y0 + y) * w + x0 + x) * 4; if (Math.Abs(a[p] - b[p]) + Math.Abs(a[p + 1] - b[p + 1]) + Math.Abs(a[p + 2] - b[p + 2]) > 240) off++; }
-                return (Name: $"{(i < poses.Count ? "mouth" : "lines")} {poses[i % poses.Count].Phase} {poses[i % poses.Count].T}", Off: off * 100.0 / (5500 * scale * scale));
+                return (Name: $"{(i < poses.Count ? "mouth" : "lines")} {poses[i % poses.Count].Phase} {(poses[i % poses.Count].Faint > 0 ? "faint " : "")}{poses[i % poses.Count].T}", Off: off * 100.0 / (5500 * scale * scale));
             }).OrderByDescending(x => x.Off).ToList();
             Console.WriteLine($"{scale * 100}%: clearly different pixels per card, average {worst.Average(x => x.Off):F2}%, most: {string.Join(", ", worst.Take(4).Select(x => $"{x.Name} {x.Off:F1}%"))}");
         }
@@ -679,6 +713,13 @@ static class DictationTests
     {
         float[] pcm = ReadWav(wav);
         var gate = new SpeechGate(); var meter = new VoiceMeter(); var levels = new List<double>();
+        var voice = new VoiceClarity(); var ear = new List<string>(); bool shown = false;
+        for (int at = 0; at < pcm.Length; at += 800)
+        {
+            voice.Add(pcm.AsSpan(at, Math.Min(800, pcm.Length - at)));
+            if (voice.IsFaint != shown) ear.Add($"{((shown = voice.IsFaint) ? "leans in" : "leaves")} at {at / 16000.0:F1} s");
+        }
+        Console.WriteLine($"{Path.GetFileName(wav)}: voice {voice.Times:F1} times the background, {(voice.WasTooFaint ? "HELD BACK" : "pasted")}; ear: {(ear.Count == 0 ? "never" : string.Join(", ", ear))}");
         const int packet = 160; int sent = 0; // 10 ms, as the microphone sends it
         for (int frame = 0; frame * 16000 / 60 < pcm.Length; frame++)
         {

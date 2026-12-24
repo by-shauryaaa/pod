@@ -30,6 +30,7 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     private KeyHook? _hook;
     private TextPaster? _paster;
     private Task<PasteTarget>? _target;
+    private double _faint, _faintAt;
     private string _keys = "";
     private readonly VoiceMeter _meter = new();
     private SpeechModel _model = ModelStore.Cohere;
@@ -148,8 +149,8 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     private async Task<bool> DeliverAsync(DictationResult result)
     {
         LastText = result.Text;
-        // If it stopped by itself, you may be somewhere else by now.
-        var (outcome, isPassword) = result.StoppedItself || _paster == null ? (PasteResult.Nowhere, false)
+        // If it stopped by itself, you may be somewhere else by now. If the voice was too faint, the words are probably wrong.
+        var (outcome, isPassword) = result.StoppedItself || result.TooFaint || _paster == null ? (PasteResult.Nowhere, _target is { } looked && (await looked).IsPassword)
             : PasteInstead != null ? (PasteInstead(result.Text), false)
             : await _paster.PasteAsync(result.Text, _target ?? TextPaster.LookAsync());
         if (isPassword && outcome == PasteResult.Pasted) LastText = null;
@@ -234,7 +235,7 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
                 DictationProblem.NoMicrophone => "No microphone found. Try again",
                 _ => "Something went wrong. Try again"
             },
-            DictationPhase.NotPasted => _session.StoppedItself ? "Stopped by itself. Copy the text" : "Couldn\u2019t paste. Copy the text",
+            DictationPhase.NotPasted => _session.IsFaint ? "Could barely hear you. Copy the text anyway" : _session.StoppedItself ? "Stopped by itself. Copy the text" : "Couldn\u2019t paste. Copy the text",
             _ => null
         });
 
@@ -243,7 +244,11 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
         double now = Monotonic.Elapsed.TotalSeconds;
         if (_session is not { } s) return new(DictationPhase.Idle, 0, now, _meter.Ago);
         if (s.Phase == DictationPhase.Listening) _meter.Update(s.Level, now);
-        return new(s.Phase, s.InPhase.TotalSeconds, now, _meter.Ago);
+        // The ear takes a moment to lean in or out.
+        double step = (now - _faintAt) / 0.45;
+        _faintAt = now;
+        _faint = s.Phase != DictationPhase.Listening ? (s.IsFaint ? 1 : 0) : Math.Clamp(_faint + (s.IsFaint ? step : -step), 0, 1);
+        return new(s.Phase, s.InPhase.TotalSeconds, now, _meter.Ago, Faint: _faint);
     }
 
     public void SetHovered(bool hovered) => _session?.SetHovered(hovered);

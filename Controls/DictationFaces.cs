@@ -7,10 +7,12 @@ using AgyPet.Modules.Dictation;
 namespace AgyPet.Controls;
 
 // One moment of the dictation card. Since is seconds in this state, Clock seconds on a clock that never restarts,
-// LevelAgo how loud the voice was that many seconds ago (0 to 1), Press how far the round button is pushed in.
-public readonly record struct DictationFace(DictationPhase Phase, double Since, double Clock, Func<double, double> LevelAgo, double Press = 0);
+// LevelAgo how loud the voice was that many seconds ago (0 to 1), Press how far the round button is pushed in, Faint how far the
+// ear has leaned in because the voice is hard to hear (0 to 1).
+public readonly record struct DictationFace(DictationPhase Phase, double Since, double Clock, Func<double, double> LevelAgo, double Press = 0, double Faint = 0);
 
-// Draws the card's face: Big mouth or Lines. The numbers are those of docs/mockups/dictation-big-mouth.html, and the origin is
+// Draws the card's face: Big mouth or Lines. The numbers are those of docs/mockups/dictation-big-mouth.html and
+// dictation-faint.html, and the origin is
 // the card's centre. "still" is for reduced motion: it follows the voice but nothing moves by itself.
 public static class DictationFaces
 {
@@ -18,7 +20,8 @@ public static class DictationFaces
     public const double ButtonDelay = 0.5, ButtonX = 30, ButtonSize = 32;
 
     private static readonly Brush Ink = Brushes.Black, Tooth = Brushes.White, Pink = Frozen(new SolidColorBrush(PodPalette.Pink));
-    private static readonly Pen Lip = Round(Ink, 7), Tick = Round(Ink, 4), Thin = Round(Ink, 2.4), ThinPink = Round(Pink, 2.4), Gap = Round(Pink, 6);
+    private static readonly Pen Lip = Round(Ink, 7), Tick = Round(Ink, 4), Thin = Round(Ink, 2.4), Gap = Round(Pink, 6), Wobble = Round(Ink, 6.5), EarLine = Round(Ink, 2.8);
+    private static readonly Geometry EarShape = Frozen(Geometry.Parse("M-7,-3 C-7,-8 -3.5,-11 .5,-11 5,-11 8,-7.5 8,-3.5 8,1.5 3.8,2.6 2.8,6.6 1.8,10.6 -3.4,11.4 -5,7.4 M-2.6,-3 C-2.6,-5.4 -1,-6.8 .6,-6.8 2.6,-6.8 3.8,-5.2 3.8,-3.4 3.8,-.6 .4,-.2 -.6,2.6").Clone());
     private static readonly Geometry Frown = Curve(new(-18, 6), new(0, -12), new(18, 6));
 
     public static bool HasButton(DictationPhase phase) => phase is DictationPhase.NoSound or DictationPhase.Problem or DictationPhase.NotPasted or DictationPhase.Copied;
@@ -34,6 +37,7 @@ public static class DictationFaces
     public static void Draw(DrawingContext c, DictationLook look, DictationFace f, bool still)
     {
         if (HasButton(f.Phase)) { DrawWithButton(c, look, f, still); return; }
+        if (f.Phase == DictationPhase.Listening && f.Faint > 0) { Strain(c, look, still ? f with { Faint = 1 } : f, still); return; }
         if (look == DictationLook.Lines) DrawLines(c, f, still);
         else DrawMouth(c, f, still);
     }
@@ -58,13 +62,14 @@ public static class DictationFaces
     // No sound, Not pasted and Copied: the same face makes room for the button.
     private static void DrawWithButton(DrawingContext c, DictationLook look, DictationFace f, bool still)
     {
-        bool copied = f.Phase == DictationPhase.Copied, unheard = f.Phase is DictationPhase.NoSound or DictationPhase.Problem;
+        bool copied = f.Phase == DictationPhase.Copied, faint = f.Phase == DictationPhase.NotPasted && f.Faint > 0, unheard = f.Phase is DictationPhase.NoSound or DictationPhase.Problem;
         double t = copied || still ? 9 : f.Since - ButtonDelay;
         if (look == DictationLook.BigMouth)
         {
             c.PushTransform(new TranslateTransform(-17 * Ease(t / .25), 0));
             if (copied) { c.PushTransform(new ScaleTransform(.6, .6)); Grin(c, f.Since, still); c.Pop(); }
             else if (unheard) c.DrawGeometry(null, Lip, Frown);
+            else if (faint) Squiggle(c, 0, 4.5);
             else Grit(c);
             c.Pop();
         }
@@ -74,6 +79,7 @@ public static class DictationFaces
             c.PushOpacity(Ease(t / .2));
             c.PushTransform(new TranslateTransform(-20, 0));
             if (unheard) MicOff(c);
+            else if (faint) c.DrawGeometry(null, EarLine, EarShape);
             else Clipboard(c, cross: !copied);
             c.Pop();
             c.Pop();
@@ -87,6 +93,39 @@ public static class DictationFaces
         if (icon > 0) Icon(c, copied ? MaterialSymbols.Check : unheard ? MaterialSymbols.Refresh : MaterialSymbols.ContentCopy, icon);
         c.Pop();
         c.Pop();
+    }
+
+    // Listening, but the voice is hard to hear: a wobbly mouth (or dots) makes room for an ear that leans in.
+    private static void Strain(DrawingContext c, DictationLook look, DictationFace f, bool still)
+    {
+        double room = Ease(f.Faint), level = f.LevelAgo(0);
+        c.PushTransform(new TranslateTransform(-14 * room, 0));
+        if (look == DictationLook.Lines)
+            Bars(c, (_, i) => 3 + 5 * level * (.5 + .5 * Math.Sin(i * 2.4 + (still ? 0 : f.Clock * 11))), a => a > 3 ? 1 - room : 1);
+        else if (f.Faint < .3) c.DrawRoundedRectangle(Ink, null, Centred(Mix(80, 44, f.Faint / .3), 6.5), 3.25, 3.25);
+        else Squiggle(c, still ? 0 : f.Clock * 5, 4.5 * Ease((f.Faint - .3) / .7) * (.6 + .4 * level));
+        c.Pop();
+        double size = still ? 1 : Spring((f.Faint - .35) / .65);
+        if (size <= 0) return;
+        c.PushTransform(new TranslateTransform(29, 0));
+        c.PushTransform(new ScaleTransform(size, size));
+        c.PushTransform(new RotateTransform(still ? 0 : Math.Sin(f.Clock * 3.2) * .16 * 180 / Math.PI));
+        c.DrawGeometry(null, EarLine, EarShape);
+        c.Pop(); c.Pop(); c.Pop();
+    }
+
+    private static void Squiggle(DrawingContext c, double phase, double height)
+    {
+        var shape = new StreamGeometry();
+        using (var g = shape.Open())
+            for (int i = 0; i <= 24; i++)
+            {
+                double u = i / 24.0;
+                var p = new Point((u - .5) * 38, Math.Sin(u * Math.PI * 3 + phase) * height);
+                if (i == 0) g.BeginFigure(p, false, false);
+                else g.LineTo(p, true, true);
+            }
+        c.DrawGeometry(null, Wobble, Frozen(shape));
     }
 
     private static void Gape(DrawingContext c, double w, double h)
@@ -198,10 +237,10 @@ public static class DictationFaces
 
     private static void Clipboard(DrawingContext c, bool cross)
     {
-        c.DrawRoundedRectangle(Ink, null, new Rect(-8.5, -8.5, 17, 18.5), 3.5, 3.5);
-        c.DrawRoundedRectangle(Ink, null, new Rect(-4.5, -11, 9, 6), 2.5, 2.5);
-        c.DrawLine(ThinPink, cross ? new Point(-3.2, -1.7) : new Point(-4, -.5), cross ? new Point(3.2, 4.7) : new Point(4, -.5));
-        c.DrawLine(ThinPink, cross ? new Point(3.2, -1.7) : new Point(-4, 4), cross ? new Point(-3.2, 4.7) : new Point(1.5, 4));
+        c.DrawRoundedRectangle(null, Thin, new Rect(-7.8, -8.3, 15.6, 18.3), 3, 3);
+        c.DrawRoundedRectangle(Ink, null, new Rect(-4.8, -11, 9.6, 5.6), 2, 2);
+        c.DrawLine(Thin, cross ? new Point(-3, -1.4) : new Point(-3.4, .2), cross ? new Point(3, 4.6) : new Point(3.4, .2));
+        c.DrawLine(Thin, cross ? new Point(3, -1.4) : new Point(-3.4, 4.8), cross ? new Point(-3, 4.6) : new Point(1, 4.8));
     }
 
     // A Material Symbol keeps its own margins, so it is scaled by its 960 grid and not by its shape.
