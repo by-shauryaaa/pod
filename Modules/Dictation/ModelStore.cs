@@ -9,14 +9,14 @@ public sealed record SpeechModel(string Id, string Name, string FileName, long F
 // Where the speech models live. Downloading comes with the settings page; until then a copy another app already fetched will do.
 public static class ModelStore
 {
-    // Quick, but skips whole phrases when speech is relaxed.
-    public static readonly SpeechModel Parakeet = new("parakeet", "Parakeet", "parakeet-tdt-0.6b-v2-Q8_0.gguf", 729_574_912, "models--handy-computer--parakeet-tdt-0.6b-v2-gguf");
     public static readonly SpeechModel Cohere = new("cohere", "Cohere Nano", "cohere-transcribe-2.0-nano-Q8_0.gguf", 527_797_280, "models--handy-computer--cohere-transcribe-2.0-nano-gguf");
-    public static readonly SpeechModel[] All = [Parakeet, Cohere];
+    // The backup: skips whole phrases when speech is relaxed.
+    public static readonly SpeechModel Parakeet = new("parakeet", "Parakeet", "parakeet-tdt-0.6b-v2-Q8_0.gguf", 729_574_912, "models--handy-computer--parakeet-tdt-0.6b-v2-gguf");
+    public static readonly SpeechModel[] All = [Cohere, Parakeet];
 
     public static string Folder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "agPod", "models");
 
-    public static SpeechModel Get(string? id) => All.FirstOrDefault(m => m.Id == id) ?? Parakeet;
+    public static SpeechModel Get(string? id) => All.FirstOrDefault(m => m.Id == id) ?? Cohere;
 
     public static string? Find(SpeechModel model)
     {

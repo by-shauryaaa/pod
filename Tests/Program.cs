@@ -38,10 +38,11 @@ static partial class Program
 
     static void RunMode(string[] args)
     {
+        if (args.Contains("--ui-paste")) { CreateTestApp().ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown; PasteTests.Ui(args); return; }
         if (args.Contains("--dictation-split")) { DictationTests.SplitAsync(args[^2], args[^1]).GetAwaiter().GetResult(); return; }
         if (args.Contains("--dictation-engine")) { DictationTests.EngineAsync(args[^2], args[^1]).GetAwaiter().GetResult(); return; }
         if (args.Contains("--ui-dictation")) { CreateTestApp(); DictationTests.Ui(args[^2], args[^1], CreateQuietPod); return; }
-        if (args.Contains("--dictation")) { DictationTests.Run(); return; }
+        if (args.Contains("--dictation")) { DictationTests.Run(); PasteTests.Run(); return; }
         if (args.Contains("--ui-probe")) { RunUiProbe(); return; }
         if (args.Contains("--ui-style")) { RunUiStylePreview(); return; }
         if (args.Contains("--ui-host")) { RunUiHostTest(); return; }
@@ -80,6 +81,7 @@ static partial class Program
         CalendarTests.Run();
         PomodoroTests.Run();
         DictationTests.Run();
+        PasteTests.Run();
         DownloadsTests.Run();
         ScreenshotsTests.Run();
         MusicTests.Run();

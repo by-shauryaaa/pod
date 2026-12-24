@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using AgyPet.Modules.Dictation;
 
 namespace AgyPet.Config;
@@ -12,7 +13,9 @@ public class DictationSettings
     public bool DoubleTap { get; set; } = true;
     // Optional: one press starts hands-free, one press stops.
     public string HandsFreeShortcut { get; set; } = "";
-    public string Model { get; set; } = ModelStore.Parakeet.Id;
+    // Saved under a new name since Cohere became the default, so configs that hold the old default move over too.
+    [JsonPropertyName("SpeechModel")]
+    public string Model { get; set; } = ModelStore.Cohere.Id;
 
     public void Normalize()
     {

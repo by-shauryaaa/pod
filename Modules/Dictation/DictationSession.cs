@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace AgyPet.Modules.Dictation;
 
-public enum DictationPhase { Idle, Listening, Working, Done, Cancelled, NoSound, Problem }
+public enum DictationPhase { Idle, Listening, Working, Done, Cancelled, NoSound, Problem, NotPasted, Copied }
 public enum DictationProblem { None, MicrophoneBlocked, NoMicrophone, EngineFailed }
 
 // Everything is raised on the thread that created the session. Each Start gets its own id, so late sound from an old one is ignored.
@@ -51,6 +51,7 @@ public sealed class DictationSession
     private TimeSpan? _stopMicAt;
     private long _samplesHeard;
     private float _clarity;
+    private bool _delivering, _hovered;
     private float[]? _failedSound; // kept only while "Something went wrong" is offered
 
     public DictationSession(IDictationMic mic, ISpeechEngine engine, Func<TimeSpan> clock)
@@ -65,12 +66,15 @@ public sealed class DictationSession
     public DictationProblem Problem { get; private set; }
     public bool IsHandsFree => _trigger.IsHandsFree;
     // Listening or working: Esc belongs to pod.
-    public bool IsBusy => _trigger.IsActive || Phase == DictationPhase.Working;
+    public bool IsBusy => _trigger.IsActive || Phase == DictationPhase.Working && !_delivering;
     public float Level => Phase == DictationPhase.Listening ? _gate.Level : 0;
     public bool DoubleTap { get => _trigger.DoubleTap; set => _trigger.DoubleTap = value; }
 
     public event Action? Changed;
-    public event Action<DictationResult>? Finished;
+    // Puts the text where it belongs. False means it had nowhere to go, and the card offers to copy it.
+    public Func<DictationResult, Task<bool>> Deliver { get; set; } = _ => Task.FromResult(true);
+    // The recording has ended and the words are being worked out.
+    public event Action? Working;
 
     // When Tick next has something to do.
     public TimeSpan? Deadline
@@ -83,7 +87,10 @@ public sealed class DictationSession
                 _ when _trigger.IsActive => null,
                 DictationPhase.Done => _phaseSince + TimeSpan.FromSeconds(1.4),
                 DictationPhase.Cancelled => _phaseSince + TimeSpan.FromSeconds(0.8),
+                DictationPhase.Copied => _phaseSince + TimeSpan.FromSeconds(1.2),
+                _ when _hovered => null,
                 DictationPhase.NoSound or DictationPhase.Problem => _phaseSince + TimeSpan.FromSeconds(6),
+                DictationPhase.NotPasted => _phaseSince + TimeSpan.FromSeconds(30),
                 _ => null
             };
             return _trigger.Deadline is { } t && (phase == null || t < phase) ? t : phase;
@@ -96,10 +103,21 @@ public sealed class DictationSession
     public void ToggleHandsFree(TimeSpan at) { if (Phase != DictationPhase.Working) _trigger.ToggleHandsFree(at); }
     public void Click(TimeSpan at) => _trigger.Finish(at);
 
+    // Pointing at the card holds it open, and its time starts again afterwards.
+    public void SetHovered(bool hovered)
+    {
+        if (_hovered == hovered) return;
+        _hovered = hovered;
+        _phaseSince = _clock();
+        Changed?.Invoke();
+    }
+
+    public void Copied() { if (Phase == DictationPhase.NotPasted) Enter(DictationPhase.Copied); }
+
     public void Cancel()
     {
         if (_trigger.IsActive) _trigger.Cancel();
-        else if (Phase == DictationPhase.Working) Act(TriggerAction.Cancel);
+        else if (Phase == DictationPhase.Working && !_delivering) Act(TriggerAction.Cancel);
     }
 
     // Again: the same recording if the engine failed, a new one otherwise.
@@ -110,6 +128,7 @@ public sealed class DictationSession
             Begin(sound: sound);
             Enter(DictationPhase.Working);
             _finished = _clock();
+            Working?.Invoke();
             _pieces.Add(_engine.TranscribeAsync(sound, _work!.Token));
             _ = CompleteAsync(_work.Token);
         }
@@ -126,7 +145,7 @@ public sealed class DictationSession
             int id = _micId;
             _mic.Stop(id, () => { if (id == _micId && Phase == DictationPhase.Working) SendTheRest(); });
         }
-        else if (Phase is DictationPhase.Done or DictationPhase.Cancelled or DictationPhase.NoSound or DictationPhase.Problem && Deadline is { } at && now >= at && !_trigger.IsActive)
+        else if (Phase is DictationPhase.Done or DictationPhase.Cancelled or DictationPhase.NoSound or DictationPhase.Problem or DictationPhase.NotPasted or DictationPhase.Copied && Deadline is { } at && now >= at && !_trigger.IsActive)
         {
             _failedSound = null;
             Enter(DictationPhase.Idle);
@@ -181,6 +200,7 @@ public sealed class DictationSession
         _finished = now;
         _stopMicAt = now + Tail;
         Enter(DictationPhase.Working);
+        Working?.Invoke();
     }
 
     private void OnHeard(int id, float[] sound)
@@ -234,8 +254,13 @@ public sealed class DictationSession
             var spoken = TimeSpan.FromSeconds(_samplesHeard / (double)SpeechGate.SampleRate);
             Clear();
             if (text.Length == 0) { Enter(DictationPhase.NoSound); return; }
-            Finished?.Invoke(new DictationResult(text, spoken, _clock() - _finished, _stoppedItself, _clarity));
-            Enter(DictationPhase.Done);
+            var result = new DictationResult(text, spoken, _clock() - _finished, _stoppedItself, _clarity);
+            _delivering = true; // too late for Esc: the text may already be there
+            Changed?.Invoke();
+            bool delivered;
+            try { delivered = await Deliver(result); }
+            finally { _delivering = false; }
+            if (!ct.IsCancellationRequested) Enter(delivered ? DictationPhase.Done : DictationPhase.NotPasted);
         }
         catch (Exception) when (ct.IsCancellationRequested) { }
         catch (Exception)

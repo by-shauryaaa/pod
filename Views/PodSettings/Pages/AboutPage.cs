@@ -308,7 +308,8 @@ public sealed class AboutPage : SettingsPage
         }, "Dictation speech model");
         var missing = models.Where(m => AgyPet.Modules.Dictation.ModelStore.Find(m) == null).Select(m => m.Name).ToList();
         _dictationModelRow = SettingsUi.Row("Dictation speech model",
-            missing.Count == 0 ? "The test window shows which one wrote each text" : $"Not on this PC yet, so it can't start: {string.Join(", ", missing)}", _dictationModel);
+            missing.Count == 0 ? "The test window shows your last text and which model wrote it" : $"Not on this PC yet, so it can't start: {string.Join(", ", missing)}",
+            _dictationModel, SettingsUi.Button("Open test window", AgyPet.Views.DictationTestWindow.Open));
 
         // Stop preview button
         var stopBtn = SettingsUi.Button("Stop", () =>

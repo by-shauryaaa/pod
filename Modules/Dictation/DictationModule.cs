@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -16,7 +17,7 @@ using AgyPet.Utils;
 
 namespace AgyPet.Modules.Dictation;
 
-// Stage 1 of docs/dictation-module-plan.md: hold or double-tap the shortcut, talk, and see the text in a test window.
+// Stage 2 of docs/dictation-module-plan.md: hold or double-tap the shortcut, talk, and the text is pasted where you were typing.
 // The card is a plain stand-in for Big mouth and Lines.
 public sealed class DictationModule : IPodCardModule, IModuleLifecycle
 {
@@ -30,6 +31,8 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     private IDictationMic? _mic;
     private EngineClient? _engine;
     private KeyHook? _hook;
+    private TextPaster? _paster;
+    private Task<PasteTarget>? _target;
     private string _keys = "";
     private SpeechModel _model = ModelStore.Parakeet;
 
@@ -47,12 +50,14 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? PresentationChanged;
 
-    // Where the text goes until pasting is built.
-    public Action<DictationResult> Deliver { get; set; } = result => Views.DictationTestWindow.Show(result, ModelStore.Get(SettingsService.Instance.Dictation.Model).Name);
+    // The last text, kept only in memory. Never one that went into a password box, as far as the app says it is one.
+    public string? LastText { get; private set; }
+    public event Action<DictationResult>? TextReady;
 
     // Replaced by tests.
     internal Func<Action<Action>, IDictationMic> CreateMic { get; set; } = post => new MicCapture(post);
     internal Func<ProcessStartInfo>? EngineCommand { get; set; }
+    internal Func<string, PasteResult>? PasteInstead { get; set; }
 
     public DictationSession? Session => _session;
 
@@ -111,7 +116,9 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
         _engine = new EngineClient(() => ModelStore.Find(model), UnloadAfter, EngineCommand);
         _session = new DictationSession(_mic, _engine, () => Monotonic.Elapsed);
         _session.Changed += OnSessionChanged;
-        _session.Finished += result => Deliver(result);
+        _session.Working += () => _target = TextPaster.LookAsync();
+        _session.Deliver = DeliverAsync;
+        _paster = new TextPaster();
         UserActivity.Instance.SessionChanged += OnLockChanged;
         SystemEvents.PowerModeChanged += OnPowerChanged;
     }
@@ -132,7 +139,27 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
         _mic = null;
         _engine?.Dispose();
         _engine = null;
+        _paster?.Dispose();
+        _paster = null;
+        LastText = null;
         PresentationChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task<bool> DeliverAsync(DictationResult result)
+    {
+        LastText = result.Text;
+        // If it stopped by itself, you may be somewhere else by now.
+        var (outcome, isPassword) = result.StoppedItself || _paster == null ? (PasteResult.Nowhere, false)
+            : PasteInstead != null ? (PasteInstead(result.Text), false)
+            : await _paster.PasteAsync(result.Text, _target ?? TextPaster.LookAsync());
+        if (isPassword && outcome == PasteResult.Pasted) LastText = null;
+        if (!isPassword) TextReady?.Invoke(result);
+        return outcome == PasteResult.Pasted;
+    }
+
+    private async Task CopyLastAsync()
+    {
+        if (LastText is { } text && _paster is { } paster && await paster.CopyAsync(text)) _session?.Copied();
     }
 
     private void WatchKeys(DictationSettings settings)
@@ -202,7 +229,7 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
         {
             DictationPhase.Listening => s.IsHandsFree ? "Hands-free" : "Listening",
             DictationPhase.Working => "Working",
-            DictationPhase.Done => "Done",
+            DictationPhase.Done => "Pasted",
             DictationPhase.Cancelled => "Cancelled",
             DictationPhase.NoSound => "No sound",
             DictationPhase.Problem => s.Problem switch
@@ -211,18 +238,21 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
                 DictationProblem.NoMicrophone => "No mic",
                 _ => "Try again"
             },
+            DictationPhase.NotPasted => "Copy text",
+            DictationPhase.Copied => "Copied",
             _ => text.Text // leaving: keep the last word while the card closes
         };
         // The plain stand-in for the mouth: it brightens with your voice.
         text.Opacity = s.Phase == DictationPhase.Listening ? 0.55 + 0.45 * Math.Min(1, Math.Sqrt(s.Level) * 4) : 1;
     }
 
-    public void SetHovered(bool hovered) { }
+    public void SetHovered(bool hovered) => _session?.SetHovered(hovered);
 
     public void OnCardClicked()
     {
         if (_session is not { } s) return;
-        if (s.Phase is DictationPhase.NoSound or DictationPhase.Problem) s.Retry(Monotonic.Elapsed);
+        if (s.Phase == DictationPhase.NotPasted) _ = CopyLastAsync();
+        else if (s.Phase is DictationPhase.NoSound or DictationPhase.Problem) s.Retry(Monotonic.Elapsed);
         else s.Click(Monotonic.Elapsed);
     }
 }

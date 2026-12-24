@@ -172,8 +172,8 @@ static class DictationTests
     static void SessionTests()
     {
         TimeSpan now = default;
-        FakeMic mic = null!; FakeEngine engine = null!; DictationSession s = null!; List<DictationResult> texts = null!;
-        void New() { now = Ms(1000); mic = new(); engine = new(); texts = new(); s = new(mic, engine, () => now); s.Finished += texts.Add; }
+        FakeMic mic = null!; FakeEngine engine = null!; DictationSession s = null!; List<DictationResult> texts = null!; TaskCompletionSource<bool>? delivery = null;
+        void New() { now = Ms(1000); mic = new(); engine = new(); texts = new(); s = new(mic, engine, () => now); s.Deliver = r => { texts.Add(r); return delivery?.Task ?? Task.FromResult(true); }; delivery = null; }
         void At(double ms) { now = Ms(1000 + ms); s.Tick(now); }
         void Hold(double ms, params float[][] sound) { s.Press(now); At(200); foreach (var x in sound) mic.Say(x); At(ms); s.Release(now); At(ms + 150); }
 
@@ -227,6 +227,17 @@ static class DictationTests
         Check(s.Phase == DictationPhase.Working && asked is >= 118 and <= 122, $"a forgotten one stops after 2 minutes of quiet (after {asked} s)");
         now += Ms(150); s.Tick(now); foreach (var a in engine.Asked.ToList()) a.Answer.TrySetResult("Words.");
         Check(engine.Asked.Count == 1 && texts.Single() is { Text: "Words.", StoppedItself: true }, "keeps the words, never sends the silence, and says it stopped itself");
+
+        New(); delivery = new(); int working = 0; s.Working += () => working++;
+        Hold(1000, Sound(1, .3)); engine.Asked[0].Answer.SetResult("Text.");
+        Check(s is { Phase: DictationPhase.Working, IsBusy: false } && working == 1, "while pasting it still looks busy, but Esc belongs to the app again");
+        s.Cancel(); Check(s.Phase == DictationPhase.Working, "and it's too late to cancel");
+        delivery.SetResult(false); Check(s.Phase == DictationPhase.NotPasted, "nowhere to paste offers a copy");
+        now += TimeSpan.FromSeconds(29.9); s.Tick(now); Check(s.Phase == DictationPhase.NotPasted, "for 30 s");
+        s.SetHovered(true); now += TimeSpan.FromSeconds(90); s.Tick(now); Check(s.Phase == DictationPhase.NotPasted && s.Deadline == null, "longer while pointing at it");
+        s.SetHovered(false); s.Copied(); Check(s.Phase == DictationPhase.Copied, "copied");
+        now += Ms(1200); s.Tick(now); Check(s.Phase == DictationPhase.Idle, "then it leaves");
+        s.Copied(); Check(s.Phase == DictationPhase.Idle, "a late copy changes nothing");
 
         New(); s.Press(now); At(200); mic.Say(Sound(1, .3)); s.Stop(); Check(s.Phase == DictationPhase.Idle && mic.Discards == 1 && s.Deadline == null, "switching the mod off ends everything");
     }
@@ -367,7 +378,9 @@ static class DictationTests
         float[] pcm = ReadWav(wav);
         var module = (DictationModule)AgyPet.Modules.ModuleRegistry.Get(DictationModule.ModuleId)!;
         var results = new List<DictationResult>();
-        module.Deliver = results.Add;
+        module.TextReady += results.Add;
+        var outcome = AgyPet.Native.PasteResult.Pasted;
+        module.PasteInstead = _ => outcome; // the window in front belongs to whoever is using the PC
         module.CreateMic = post => new RecordedMic(pcm, post);
         module.EngineCommand = () => new System.Diagnostics.ProcessStartInfo(exe, EngineProtocol.Command);
         var live = SettingsService.Instance;
@@ -414,6 +427,11 @@ static class DictationTests
             var waits = results.Concat(holds.Skip(1)).Select(r => r.Waited.TotalSeconds).Order().ToList();
             Console.WriteLine($"20 holds and 20 double-taps, all the same words. {pcm.Length / 16000.0:F1} s of speech ready after {waits[waits.Count / 2]:F2} s (slowest {waits[^1]:F2} s, first with loading {holds[0].Waited.TotalSeconds:F2} s)");
 
+            outcome = AgyPet.Native.PasteResult.Nowhere;
+            Down(f24); Pump(300); Up(f24);
+            Check(Until(() => session.Phase == DictationPhase.NotPasted, 5000), "nowhere to paste offers a copy"); Pump(500); Shot("notpasted");
+            results.RemoveAt(20); outcome = AgyPet.Native.PasteResult.Pasted;
+
             // Only sent while pod is taking Esc, so it can't reach another app.
             Down(f24); Pump(300); Check(session.IsBusy, "listening before Esc"); Down(esc); Up(esc); Pump(50);
             Check(session.Phase == DictationPhase.Cancelled, "Esc cancels"); Up(f24); Pump(1200);
@@ -456,15 +474,15 @@ static class DictationTests
             // Scroll Lock stands in for Caps Lock, which other dictation apps may be listening for.
             const int scrollLock = 0x91;
             bool on = AgyPet.Native.KeyHook.IsSwitchedOn(scrollLock);
-            AgyPet.Native.KeyHook.Tap(scrollLock); Pump(80); bool switched = AgyPet.Native.KeyHook.IsSwitchedOn(scrollLock) != on;
-            AgyPet.Native.KeyHook.Tap(scrollLock); Pump(80);
+            AgyPet.Native.KeySender.Tap(scrollLock); Pump(80); bool switched = AgyPet.Native.KeyHook.IsSwitchedOn(scrollLock) != on;
+            AgyPet.Native.KeySender.Tap(scrollLock); Pump(80);
             Check(switched && AgyPet.Native.KeyHook.IsSwitchedOn(scrollLock) == on, "a lock key can be read, switched and put back");
             Console.WriteLine("Dictation live test passed.");
         }
         finally { Up(f24); module.Stop(); window.Close(); }
     }
 
-    // The live tests take the model from POD_MODEL: parakeet (the default) or cohere.
+    // The live tests take the model from POD_MODEL: cohere (the default) or parakeet.
     static SpeechModel Model => ModelStore.Get(Environment.GetEnvironmentVariable("POD_MODEL"));
 
     static void SettingsTests()
@@ -473,8 +491,12 @@ static class DictationTests
         Check(!s.Enabled && s.Shortcut == "CapsLock" && s.DoubleTap && s.HandsFreeShortcut == "", "off by default, on Caps Lock");
         s.Shortcut = "A"; s.HandsFreeShortcut = "Ctrl+C"; s.Normalize();
         Check(s.Shortcut == "CapsLock" && s.HandsFreeShortcut == "", "a hand-edited bad shortcut goes back to the default");
-        s.Model = "cohere"; s.Normalize(); Check(s.Model == "cohere", "the model choice is kept");
-        s.Model = "nonsense"; s.Normalize(); Check(s.Model == "parakeet", "an unknown model goes back to the default");
+        Check(s.Model == "cohere", "Cohere is the default");
+        s.Model = "parakeet"; s.Normalize(); Check(s.Model == "parakeet", "the model choice is kept");
+        var old = System.Text.Json.JsonSerializer.Deserialize<DictationSettings>("""{"Model":"parakeet"}""")!;
+        var saved = System.Text.Json.JsonSerializer.Deserialize<DictationSettings>(System.Text.Json.JsonSerializer.Serialize(s))!;
+        Check(old.Model == "cohere" && saved.Model == "parakeet", "an old saved default moves to Cohere, a choice made since stays");
+        s.Model = "nonsense"; s.Normalize(); Check(s.Model == "cohere", "an unknown model goes back to the default");
         s.HandsFreeShortcut = "CapsLock"; s.Normalize(); Check(s.HandsFreeShortcut == "", "one shortcut can't do both jobs");
 
         var live = SettingsService.Instance;
