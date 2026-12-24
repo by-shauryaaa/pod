@@ -88,11 +88,13 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
         var settings = SettingsService.Instance.Dictation;
         var model = ModelStore.Get(settings.Model);
         bool on = _started && IsEnabled && ModelStore.Find(model) != null;
+        bool keep = settings.KeepRecordings && SettingsService.Instance.DeveloperMode;
+        Recordings.SetOn(keep);
         // The engine holds one model, so another one means starting over.
         if (model != _model) { Deactivate(); _model = model; }
         string keys = on ? $"{settings.Shortcut}|{settings.HandsFreeShortcut}" : "";
         if (on && _session == null) Activate();
-        if (_session != null) _session.DoubleTap = settings.DoubleTap;
+        if (_session != null) (_session.DoubleTap, _session.KeepSound) = (settings.DoubleTap, keep);
         if (keys != _keys)
         {
             _keys = keys;
@@ -151,7 +153,11 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
             : PasteInstead != null ? (PasteInstead(result.Text), false)
             : await _paster.PasteAsync(result.Text, _target ?? TextPaster.LookAsync());
         if (isPassword && outcome == PasteResult.Pasted) LastText = null;
-        if (!isPassword) TextReady?.Invoke(result);
+        if (!isPassword)
+        {
+            TextReady?.Invoke(result);
+            if (result.Sound != null) _ = Task.Run(() => Recordings.Save(result, _model.Name, outcome == PasteResult.Pasted, DateTime.Now));
+        }
         return outcome == PasteResult.Pasted;
     }
 

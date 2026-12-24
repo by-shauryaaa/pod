@@ -34,9 +34,9 @@ public sealed class AboutPage : SettingsPage
 
     // Controls
     private TextBlock _configPathTb = null!;
-    private FrameworkElement? _dictationRow, _dictationModelRow, _dictationLookRow;
+    private FrameworkElement? _dictationRow, _dictationModelRow, _dictationLookRow, _dictationKeepRow;
     private Border? _dictationModel, _dictationLook;
-    private CheckBox? _dictationSwitch;
+    private CheckBox? _dictationSwitch, _dictationKeep;
     private CheckBox _devModeSwitch = null!;
     private UIElement? _stopPreviewRow;
     private Border _advancedCard = null!;
@@ -317,6 +317,14 @@ public sealed class AboutPage : SettingsPage
         }, "Dictation look");
         _dictationLookRow = SettingsUi.Row("Dictation look", "What the card shows while you talk", _dictationLook);
 
+        _dictationKeep = (CheckBox)SettingsUi.Switch(SettingsService.Instance.Dictation.KeepRecordings, on =>
+        {
+            if (!_loading) SettingsService.Instance.UpdateDictation(d => d.KeepRecordings = on);
+        }, "Keep recent recordings");
+        _dictationKeepRow = SettingsUi.Row("Keep recent recordings",
+            $"Your last {AgyPet.Modules.Dictation.Recordings.Most} dictations, only on this PC. Turning it off deletes them",
+            _dictationKeep, SettingsUi.Button("Open folder", OpenRecordings));
+
         // Stop preview button
         var stopBtn = SettingsUi.Button("Stop", () =>
         {
@@ -329,7 +337,7 @@ public sealed class AboutPage : SettingsPage
         var resetBtn = SettingsUi.ButtonDanger("Reset…", OnResetSettings, "Reset settings to defaults");
         var resetRow = SettingsUi.Row("Reset settings", "Keeps your mods and accounts", resetBtn);
 
-        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _dictationRow, _dictationLookRow, _dictationModelRow, _stopPreviewRow, resetRow);
+        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _dictationRow, _dictationLookRow, _dictationModelRow, _dictationKeepRow, _stopPreviewRow, resetRow);
         UpdateDevModeRows();
 
         var sec = SettingsUi.Section("ADVANCED", _advancedCard);
@@ -337,9 +345,16 @@ public sealed class AboutPage : SettingsPage
         _mainStack.Children.Add(sec);
     }
 
+    private static void OpenRecordings()
+    {
+        string folder = AgyPet.Modules.Dictation.Recordings.Folder;
+        System.IO.Directory.CreateDirectory(folder);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose();
+    }
+
     private void UpdateDevModeRows()
     {
-        foreach (var row in new[] { _dictationRow, _dictationLookRow, _dictationModelRow })
+        foreach (var row in new[] { _dictationRow, _dictationLookRow, _dictationModelRow, _dictationKeepRow })
             if (row != null) row.Visibility = SettingsService.Instance.DeveloperMode ? Visibility.Visible : Visibility.Collapsed;
         if (_stopPreviewRow != null)
         {
@@ -398,6 +413,7 @@ public sealed class AboutPage : SettingsPage
             _configPathTb.Text = PetConfig.GetConfigPath();
             _devModeSwitch.IsChecked = SettingsService.Instance.DeveloperMode;
             if (_dictationSwitch != null) _dictationSwitch.IsChecked = SettingsService.Instance.DictationEnabled;
+            if (_dictationKeep != null) _dictationKeep.IsChecked = SettingsService.Instance.Dictation.KeepRecordings;
             if (_dictationLook != null) SettingsUi.UpdateSegmented(_dictationLook, SettingsService.Instance.Dictation.Look);
             if (_dictationModel != null) SettingsUi.UpdateSegmented(_dictationModel, SettingsService.Instance.Dictation.Model);
             UpdateDevModeRows();

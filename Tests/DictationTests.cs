@@ -23,6 +23,7 @@ static class DictationTests
         ProtocolTests().GetAwaiter().GetResult();
         SettingsTests();
         Meter();
+        RecordingsTests();
         Console.WriteLine("Dictation shortcuts, key matching, hold and hands-free timing, silence and splitting, session states, engine messages and settings tests passed.");
     }
 
@@ -456,6 +457,8 @@ static class DictationTests
             var waits = results.Concat(holds.Skip(1)).Select(r => r.Waited.TotalSeconds).Order().ToList();
             Console.WriteLine($"20 holds and 20 double-taps{(redone > 0 ? $" ({redone} redone, someone was typing)" : "")}, all the same words. {pcm.Length / 16000.0:F1} s of speech ready after {waits[waits.Count / 2]:F2} s (slowest {waits[^1]:F2} s, first with loading {holds[0].Waited.TotalSeconds:F2} s)");
 
+            Check(!Directory.Exists(Recordings.Folder), "none of that was kept");
+            live.UpdateDictation(d => d.KeepRecordings = true);
             outcome = AgyPet.Native.PasteResult.Nowhere;
             Down(f24); Pump(300); Up(f24);
             Check(Until(() => session.Phase == DictationPhase.NotPasted, 5000), "nowhere to paste offers a copy");
@@ -465,6 +468,10 @@ static class DictationTests
             Check(view.Button is { Visibility: System.Windows.Visibility.Visible, ToolTip: "Couldn\u2019t paste. Copy the text" } && !view.IsMoving, "then the button is there and the card is at rest");
             Check(card.Applied.HoldsPointerCriticalUi && Math.Abs(card.Width - 100) < .01, "and the pod holds still for it");
             module.OnCardClicked(); Pump(30); Check(session.Phase == DictationPhase.NotPasted, "only the button copies");
+            Check(Until(() => Directory.Exists(Recordings.Folder) && Directory.GetFiles(Recordings.Folder, "*.txt").Length == 1, 2000), "with the switch on, it is kept");
+            Check(ReadWav(Directory.GetFiles(Recordings.Folder, "*.wav")[0]).SequenceEqual(pcm) && session.Phase == DictationPhase.NotPasted, "sound and all, and switching it didn't disturb the card");
+            live.DeveloperMode = false; Check(!Directory.Exists(Recordings.Folder), "leaving Developer mode deletes them");
+            live.DeveloperMode = true; live.UpdateDictation(d => d.KeepRecordings = false); session = module.Session!; Pump(500);
             results.RemoveAt(20); outcome = AgyPet.Native.PasteResult.Pasted;
 
             // Only sent while pod is taking Esc, so it can't reach another app.
@@ -587,6 +594,41 @@ static class DictationTests
                 return (Name: $"{(i < poses.Count ? "mouth" : "lines")} {poses[i % poses.Count].Phase} {poses[i % poses.Count].T}", Off: off * 100.0 / (5500 * scale * scale));
             }).OrderByDescending(x => x.Off).ToList();
             Console.WriteLine($"{scale * 100}%: clearly different pixels per card, average {worst.Average(x => x.Off):F2}%, most: {string.Join(", ", worst.Take(4).Select(x => $"{x.Name} {x.Off:F1}%"))}");
+        }
+    }
+
+    static void RecordingsTests()
+    {
+        Check(Recordings.Folder.StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase), "tests stay out of the real folder");
+        Check(!new DictationSettings().KeepRecordings, "nothing is kept unless you ask");
+        string[] Files(string kind) => Directory.Exists(Recordings.Folder) ? Directory.GetFiles(Recordings.Folder, kind).Order(StringComparer.Ordinal).ToArray() : [];
+        var sound = Enumerable.Range(0, 1600).Select(i => (float)Math.Sin(i * .1) * .3f).ToArray();
+        DictationResult Result(int i) => new($"Text {i}.", Ms(100), Ms(300), false, 9, sound, ["Text", $"{i}."]);
+
+        Recordings.SetOn(false); Recordings.Save(Result(0), "Nano", true, DateTime.Now);
+        Check(Files("*").Length == 0, "switched off, nothing is written");
+        Recordings.SetOn(true);
+        Recordings.Save(Result(0) with { Sound = null }, "Nano", true, DateTime.Now);
+        Check(Files("*").Length == 0, "no sound, no file");
+        for (int i = 1; i <= 7; i++) Recordings.Save(Result(i), "Nano", i != 7, new DateTime(2026, 1, 1, 0, 0, i));
+        Check(Files("*.wav").Length == Recordings.Most && Files("*.txt").Length == Recordings.Most, "only the last few stay");
+        Check(File.ReadAllText(Files("*.txt")[0]).StartsWith("Text 3.") && File.ReadAllText(Files("*.txt")[^1]) is var last && last.StartsWith("Text 7.") && last.Contains("Pasted: no") && last.Contains("Part 2: 7."), "with their text and parts");
+        Check(ReadWav(Files("*.wav")[0]).SequenceEqual(sound), "the sound is exactly what the model got");
+        string mine = Path.Combine(Recordings.Folder, "notes.md"); File.WriteAllText(mine, "mine");
+        Recordings.SetOn(false);
+        Check(Files("*").SequenceEqual([mine]), "switching off deletes them, and nothing else");
+        File.Delete(mine); Recordings.SetOn(false);
+        Check(!Directory.Exists(Recordings.Folder), "and the empty folder");
+
+        var mic = new FakeMic(); var engine = new FakeEngine(); TimeSpan now = Ms(1000); var got = new List<DictationResult>();
+        var s = new DictationSession(mic, engine, () => now) { Deliver = r => { got.Add(r); return Task.FromResult(true); } };
+        foreach (bool keep in new[] { false, true })
+        {
+            s.KeepSound = keep;
+            s.Press(now); now += Ms(200); s.Tick(now); mic.Say(Sound(1, .3)); now += Ms(800); s.Release(now); now += DictationSession.Tail; s.Tick(now);
+            engine.Asked[^1].Answer.SetResult("Hello.");
+            Check(got[^1].Text == "Hello." && (keep ? got[^1] is { Sound.Length: 16000, Parts: ["Hello."] } : got[^1] is { Sound: null, Parts: null }), $"the session hands over the sound only when asked ({keep})");
+            now += Ms(5000); s.Tick(now);
         }
     }
 

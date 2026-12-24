@@ -156,8 +156,13 @@ public static class PodSettingsTests
                 Key = "sk",
                 Username = "u"
             });
+            string recordings = AgyPet.Modules.Dictation.Recordings.Folder;
+            Directory.CreateDirectory(recordings);
+            File.WriteAllText(Path.Combine(recordings, "a.wav"), "sound");
+            File.WriteAllText(Path.Combine(recordings, "a.txt"), "words");
             bool startupCleared = false;
             AgyPet.Utils.AppDataStore.PurgeForUninstallAsync(secrets, new System.Net.Http.HttpClient(), () => startupCleared = true).GetAwaiter().GetResult();
+            Check(!Directory.Exists(recordings), "erasing everything includes dictation recordings");
             Check(startupCleared, "uninstall purge disables startup registration");
             Check(!Directory.Exists(AgyPet.Utils.AppDataStore.RoamingDir) && !Directory.Exists(AgyPet.Utils.AppDataStore.LegacyDir), "uninstall purge removes empty roaming folders");
             Check(!File.Exists(Path.Combine(AgyPet.Utils.AppDataStore.LocalDir, "pomodoro.json")) && !Directory.Exists(Path.Combine(AgyPet.Utils.AppDataStore.LocalDir, "calendar")),

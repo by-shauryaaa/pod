@@ -25,6 +25,9 @@ static partial class Program
         bool live = args.Contains("--ui-probe") || args.Contains("--live") || args.Contains("--deny-probe");
         string? tempConfig = live ? null : Path.Combine(Path.GetTempPath(), $"agpod-test-config-{Guid.NewGuid():N}.json");
         AgyPet.Config.PetConfig.PathOverride = tempConfig;
+        // Switching a setting off can delete files, so tests never see the real folder.
+        string tempLocal = Path.Combine(Path.GetTempPath(), $"agpod-test-local-{Guid.NewGuid():N}");
+        AgyPet.Utils.AppDataStore.LocalDir = tempLocal;
         AgyPet.MainWindow.AutoStartFirstRun = false;
         try
         {
@@ -32,6 +35,7 @@ static partial class Program
         }
         finally
         {
+            if (Directory.Exists(tempLocal)) Directory.Delete(tempLocal, true);
             if (tempConfig != null && File.Exists(tempConfig)) File.Delete(tempConfig);
         }
     }

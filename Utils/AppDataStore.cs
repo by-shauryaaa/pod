@@ -61,6 +61,7 @@ public static class AppDataStore
         }
         try { LastFmCredentials.DeleteAll(store); } catch (Exception) { }
         ClearCacheAndLogs();
+        Modules.Dictation.Recordings.DeleteAll();
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             PetConfig.GetConfigPath(),

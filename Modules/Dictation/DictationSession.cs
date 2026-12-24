@@ -27,7 +27,9 @@ public interface ISpeechEngine
     Task<string> TranscribeAsync(float[] pcm, CancellationToken ct);
 }
 
-public sealed record DictationResult(string Text, TimeSpan Spoken, TimeSpan Waited, bool StoppedItself, float Clarity);
+public sealed record DictationResult(string Text, TimeSpan Spoken, TimeSpan Waited, bool StoppedItself, float Clarity,
+    // Only with KeepSound: everything that was heard, and the text of each part it was split into.
+    float[]? Sound = null, string[]? Parts = null);
 
 // One dictation from key press to text: which state it is in and how long each lasts. No Windows calls, so tests drive it with a fake clock.
 public sealed class DictationSession
@@ -44,6 +46,7 @@ public sealed class DictationSession
     private readonly SpeechGate _gate = new();
     private readonly List<float> _sound = new();
     private readonly List<Task<string>> _pieces = new();
+    private readonly List<float> _whole = new(); // with KeepSound
     private CancellationTokenSource? _work;
     private int _micId;
     private bool _micOpen, _stoppedItself, _heardSpeech;
@@ -72,6 +75,8 @@ public sealed class DictationSession
     public bool IsBusy => _trigger.IsActive || Phase == DictationPhase.Working && !_delivering;
     public float Level => Phase == DictationPhase.Listening ? _gate.Level : 0;
     public bool DoubleTap { get => _trigger.DoubleTap; set => _trigger.DoubleTap = value; }
+
+    public bool KeepSound { get; set; }
 
     public event Action? Changed;
     // Puts the text where it belongs. False means it had nowhere to go, and the card offers to copy it.
@@ -195,6 +200,7 @@ public sealed class DictationSession
         _stoppedItself = false;
         if (sound == null) return;
         _sound.AddRange(sound);
+        if (KeepSound) _whole.AddRange(sound);
         _samplesHeard = sound.Length;
     }
 
@@ -210,6 +216,7 @@ public sealed class DictationSession
     {
         if (id != _micId || !(_micOpen || Phase == DictationPhase.Working)) return;
         _sound.AddRange(sound);
+        if (KeepSound) _whole.AddRange(sound);
         _gate.Add(sound);
         _samplesHeard += sound.Length;
         if (Phase != DictationPhase.Listening) return;
@@ -254,9 +261,10 @@ public sealed class DictationSession
             if (ct.IsCancellationRequested) return;
             string text = string.Join(" ", texts.Select(t => t.Trim()).Where(t => t.Length > 0));
             var spoken = TimeSpan.FromSeconds(_samplesHeard / (double)SpeechGate.SampleRate);
+            float[]? whole = KeepSound ? _whole.ToArray() : null;
             Clear();
             if (text.Length == 0) { Enter(DictationPhase.NoSound); return; }
-            var result = new DictationResult(text, spoken, _clock() - _finished, _stoppedItself, _clarity);
+            var result = new DictationResult(text, spoken, _clock() - _finished, _stoppedItself, _clarity, whole, whole == null ? null : texts);
             _delivering = true; // too late for Esc: the text may already be there
             Changed?.Invoke();
             bool delivered;
@@ -294,7 +302,7 @@ public sealed class DictationSession
         _mic.Discard(_micId);
     }
 
-    private void Clear() { _sound.Clear(); _gate.Reset(); _pieces.Clear(); _samplesHeard = 0; _heardSpeech = false; }
+    private void Clear() { _sound.Clear(); _whole.Clear(); _gate.Reset(); _pieces.Clear(); _samplesHeard = 0; _heardSpeech = false; }
 
     private void Enter(DictationPhase phase)
     {
