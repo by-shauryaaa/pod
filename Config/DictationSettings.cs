@@ -3,6 +3,9 @@ using AgyPet.Modules.Dictation;
 
 namespace AgyPet.Config;
 
+// How the card looks while you talk.
+public enum DictationLook { BigMouth, Lines }
+
 public class DictationSettings
 {
     public const string DefaultShortcut = "CapsLock";
@@ -13,6 +16,7 @@ public class DictationSettings
     public bool DoubleTap { get; set; } = true;
     // Optional: one press starts hands-free, one press stops.
     public string HandsFreeShortcut { get; set; } = "";
+    public DictationLook Look { get; set; } = DictationLook.BigMouth;
     // Saved under a new name since Cohere became the default, so configs that hold the old default move over too.
     [JsonPropertyName("SpeechModel")]
     public string Model { get; set; } = ModelStore.Cohere.Id;
@@ -20,6 +24,7 @@ public class DictationSettings
     public void Normalize()
     {
         Model = ModelStore.Get(Model).Id;
+        if (!System.Enum.IsDefined(Look)) Look = DictationLook.BigMouth;
         if (!DictationShortcut.TryParse(Shortcut, out _, out _)) Shortcut = DefaultShortcut;
         if (!DictationShortcut.TryParse(HandsFreeShortcut, out _, out _) || HandsFreeShortcut == Shortcut) HandsFreeShortcut = "";
     }

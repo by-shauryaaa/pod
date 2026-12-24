@@ -370,6 +370,7 @@ public partial class MainWindow : Window
             card.MorphStarted += (s, e) => OnCardMorphStarted();
 
             card.AppliedChanged += (s, e) => OnCardCriticalChanged((PodCardHost)s!);
+            module.PresentationChanged += (_, _) => MakeWayFor(module);
 
             _cards.Add(card);
 

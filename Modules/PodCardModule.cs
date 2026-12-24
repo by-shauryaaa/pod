@@ -27,7 +27,10 @@ public sealed record CardPresentation(
     // When set, the host paints this mesh gradient over CardColor.
     MeshPalette? Mesh = null,
     // False stops the mesh's drift regardless of the palette (user setting).
-    bool MeshMotion = true)
+    bool MeshMotion = true,
+    // You asked for this card just now, so it goes in front: the drawer and the always-on display make way,
+    // and it shows over full-screen apps too.
+    bool TakesOver = false)
 {
     public static CardPresentation Hidden { get; } = new(CardVisibility.Hidden, Colors.Transparent, "hidden");
 }

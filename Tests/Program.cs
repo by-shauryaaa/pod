@@ -41,6 +41,8 @@ static partial class Program
         if (args.Contains("--ui-paste")) { CreateTestApp().ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown; PasteTests.Ui(args); return; }
         if (args.Contains("--dictation-split")) { DictationTests.SplitAsync(args[^2], args[^1]).GetAwaiter().GetResult(); return; }
         if (args.Contains("--dictation-engine")) { DictationTests.EngineAsync(args[^2], args[^1]).GetAwaiter().GetResult(); return; }
+        if (args.Contains("--dictation-voice")) { DictationTests.Voice(args[^2], args[^1]); return; }
+        if (args.Contains("--dictation-faces")) { DictationTests.Faces(args[^1]); return; }
         if (args.Contains("--ui-dictation")) { CreateTestApp(); DictationTests.Ui(args[^2], args[^1], CreateQuietPod); return; }
         if (args.Contains("--dictation")) { DictationTests.Run(); PasteTests.Run(); return; }
         if (args.Contains("--ui-probe")) { RunUiProbe(); return; }

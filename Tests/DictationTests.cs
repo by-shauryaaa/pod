@@ -22,6 +22,7 @@ static class DictationTests
         SessionTests();
         ProtocolTests().GetAwaiter().GetResult();
         SettingsTests();
+        Meter();
         Console.WriteLine("Dictation shortcuts, key matching, hold and hands-free timing, silence and splitting, session states, engine messages and settings tests passed.");
     }
 
@@ -363,7 +364,8 @@ static class DictationTests
     public static void Ui(string exe, string wav, Func<AgyPet.MainWindow> createPod)
     {
         const byte f24 = 0x87, esc = 0x1B;
-        static void Down(byte k) => keybd_event(k, 0, 0, 0);
+        // Whoever is typing on this PC meanwhile may be holding Shift, and Shift + the shortcut is rightly something else.
+        static void Down(byte k) { Until(() => !AgyPet.Native.KeySender.AnyModifierDown(), 10000); keybd_event(k, 0, 0, 0); }
         static void Up(byte k) => keybd_event(k, 0, 2, 0);
         static void Pump(double ms)
         {
@@ -402,14 +404,39 @@ static class DictationTests
                 using var file = File.Create($"obj/dictation-{name}.png");
                 png.Save(file);
             }
+            // How evenly the card draws, for the live part below.
+            var frames = new List<(DictationPhase Phase, double Ms)>(); TimeSpan lastFrame = default;
+            System.Windows.Media.CompositionTarget.Rendering += (_, e) =>
+            {
+                var at = ((System.Windows.Media.RenderingEventArgs)e).RenderingTime;
+                if (at == lastFrame) return;
+                if (lastFrame != default) frames.Add((session.Phase, (at - lastFrame).TotalMilliseconds));
+                lastFrame = at;
+            };
+            // A press that someone's own typing spoiled is done again. One that fails without that is a real failure.
+            long typedAt = 0; int redone = 0; bool watching = true;
+            new Thread(() => { while (watching) { if (AgyPet.Native.KeySender.AnyModifierDown()) typedAt = Environment.TickCount64; Thread.Sleep(3); } }) { IsBackground = true }.Start();
+            bool Spoiled(int keep)
+            {
+                if (Environment.TickCount64 - typedAt > 1500 || redone++ > 20) return false;
+                session.Stop(); Up(f24); Pump(1600); session.Stop();
+                results.RemoveRange(keep, results.Count - keep);
+                return true;
+            }
             Down(f24); Pump(60); Up(f24); Pump(600);
             Check(results.Count == 0 && session.Phase == DictationPhase.Idle, "a stray tap does nothing");
 
             for (int i = 1; i <= 20; i++)
             {
                 Down(f24); Pump(300);
-                Check(session.Phase == DictationPhase.Listening && !session.IsHandsFree, $"hold {i} listens");
-                if (i == 1) { Pump(500); Shot("hold"); }
+                if (session.Phase != DictationPhase.Listening && Spoiled(i - 1)) { i--; continue; }
+                Check(session.Phase == DictationPhase.Listening && !session.IsHandsFree, $"hold {i} listens ({session.Phase}, hands-free {session.IsHandsFree})");
+                if (i == 1)
+                {
+                    Pump(500); Shot("hold");
+                    window.OpenModuleDrawer(); Check(!window.IsModuleDrawerOpen, "the drawer can't cover the mouth");
+                    window.TouchTopEdge(); Pump(50); Check(!window.IsAodShowing && Card(window).Opacity == 1, "nor can the always-on display");
+                }
                 Up(f24);
                 Check(Until(() => results.Count == i, 5000), $"hold {i} gives text ({session.Phase})");
             }
@@ -417,25 +444,44 @@ static class DictationTests
             for (int i = 1; i <= 20; i++)
             {
                 Down(f24); Pump(50); Up(f24); Pump(80); Down(f24); Pump(50); Up(f24);
-                Check(Until(() => session.IsHandsFree, 300), $"double-tap {i} goes hands-free");
+                if (!Until(() => session.IsHandsFree, 300) && Spoiled(i - 1)) { i--; continue; }
+                Check(session.IsHandsFree, $"double-tap {i} goes hands-free");
                 Pump(550);
                 if (i == 1) Shot("handsfree");
                 Down(f24); Pump(40); Up(f24);
-                Check(Until(() => results.Count == i, 5000), $"double-tap {i} gives text ({session.Phase})");
+                if (!Until(() => results.Count == i, 5000) && Spoiled(i - 1)) { i--; continue; }
+                Check(results.Count == i, $"double-tap {i} gives text ({session.Phase})");
             }
             if (results.Concat(holds).Select(r => r.Text).Distinct().Count() != 1) throw new Exception("Dictation: the same words every time");
             var waits = results.Concat(holds.Skip(1)).Select(r => r.Waited.TotalSeconds).Order().ToList();
-            Console.WriteLine($"20 holds and 20 double-taps, all the same words. {pcm.Length / 16000.0:F1} s of speech ready after {waits[waits.Count / 2]:F2} s (slowest {waits[^1]:F2} s, first with loading {holds[0].Waited.TotalSeconds:F2} s)");
+            Console.WriteLine($"20 holds and 20 double-taps{(redone > 0 ? $" ({redone} redone, someone was typing)" : "")}, all the same words. {pcm.Length / 16000.0:F1} s of speech ready after {waits[waits.Count / 2]:F2} s (slowest {waits[^1]:F2} s, first with loading {holds[0].Waited.TotalSeconds:F2} s)");
 
             outcome = AgyPet.Native.PasteResult.Nowhere;
             Down(f24); Pump(300); Up(f24);
-            Check(Until(() => session.Phase == DictationPhase.NotPasted, 5000), "nowhere to paste offers a copy"); Pump(500); Shot("notpasted");
+            Check(Until(() => session.Phase == DictationPhase.NotPasted, 5000), "nowhere to paste offers a copy");
+            var card = Card(window); var view = (AgyPet.Controls.DictationCardView)card.ActiveView;
+            Check(view.Button.Visibility != System.Windows.Visibility.Visible, "the face lands before its button");
+            Pump(1300); Shot("notpasted");
+            Check(view.Button is { Visibility: System.Windows.Visibility.Visible, ToolTip: "Couldn\u2019t paste. Copy the text" } && !view.IsMoving, "then the button is there and the card is at rest");
+            Check(card.Applied.HoldsPointerCriticalUi && Math.Abs(card.Width - 100) < .01, "and the pod holds still for it");
+            module.OnCardClicked(); Pump(30); Check(session.Phase == DictationPhase.NotPasted, "only the button copies");
             results.RemoveAt(20); outcome = AgyPet.Native.PasteResult.Pasted;
 
             // Only sent while pod is taking Esc, so it can't reach another app.
-            Down(f24); Pump(300); Check(session.IsBusy, "listening before Esc"); Down(esc); Up(esc); Pump(50);
+            do { Down(f24); Pump(300); } while (!session.IsBusy && Spoiled(20));
+            Check(session.IsBusy, "listening before Esc"); Down(esc); Up(esc); Pump(50);
             Check(session.Phase == DictationPhase.Cancelled, "Esc cancels"); Up(f24); Pump(1200);
             Check(results.Count == 20 && session.Phase == DictationPhase.Idle, "and nothing arrives later");
+            Check(!view.IsMoving && card.Visibility != System.Windows.Visibility.Visible, "hidden, the card draws nothing");
+            window.OpenModuleDrawer(); Pump(400); Check(window.IsModuleDrawerOpen, "the drawer opens again");
+            Down(f24); Pump(500); Check(!window.IsModuleDrawerOpen && card.Opacity == 1 && session.Phase == DictationPhase.Listening, "starting to dictate closes the drawer");
+            Down(esc); Up(esc); Up(f24); Pump(1300);
+            watching = false;
+            foreach (var phase in new[] { DictationPhase.Listening, DictationPhase.Working })
+            {
+                var ms = frames.Where(f => f.Phase == phase).Select(f => f.Ms).Order().ToList();
+                Console.WriteLine($"{phase}: {ms.Count} frames, usually {ms[ms.Count / 2]:F1} ms apart, 95% within {ms[(int)(ms.Count * .95)]:F1} ms, longest {ms[^1]:F0} ms, over 34 ms: {ms.Count(m => m > 34)}");
+            }
 
             // The real microphone, never printing what it hears.
             module.Stop();
@@ -480,6 +526,113 @@ static class DictationTests
             Console.WriteLine("Dictation live test passed.");
         }
         finally { Up(f24); module.Stop(); window.Close(); }
+    }
+
+    static AgyPet.Controls.PodCardHost Card(System.Windows.DependencyObject root)
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is AgyPet.Controls.PodCardHost { Module: DictationModule } host) return host;
+            if (child is not AgyPet.Controls.PodCardHost && Card(child) is { } found) return found;
+        }
+        return null!;
+    }
+
+    // Every state of both looks as one picture per scale. With the mockup's own pictures (mock-100.png...) it says how much differs.
+    public static void Faces(string folder)
+    {
+        var poses = new List<(DictationPhase Phase, double T, double Level)>
+        {
+            (DictationPhase.Listening, .8, 0), (DictationPhase.Listening, .8, .3), (DictationPhase.Listening, 1.02, .62), (DictationPhase.Listening, 1.1, 1),
+            (DictationPhase.Working, .05, 0), (DictationPhase.Working, .2, 0), (DictationPhase.Working, .35, 0), (DictationPhase.Working, .5, 0),
+            (DictationPhase.Done, .05, 0), (DictationPhase.Done, .15, 0), (DictationPhase.Done, .55, 0), (DictationPhase.Done, 1.2, 0),
+            (DictationPhase.Cancelled, 0, 0), (DictationPhase.Cancelled, .07, 0), (DictationPhase.Cancelled, .2, 0), (DictationPhase.Cancelled, .35, 0),
+            (DictationPhase.NoSound, .2, 0), (DictationPhase.NoSound, .58, 0), (DictationPhase.NoSound, .65, 0), (DictationPhase.NoSound, 1, 0),
+            (DictationPhase.NotPasted, .2, 0), (DictationPhase.NotPasted, .58, 0), (DictationPhase.NotPasted, 1, 0), (DictationPhase.Copied, .4, 0),
+        };
+        foreach (double scale in new[] { 1, 1.5, 2 })
+        {
+            var visual = new System.Windows.Media.DrawingVisual();
+            using (var c = visual.RenderOpen())
+            {
+                c.DrawRectangle(System.Windows.Media.Brushes.White, null, new System.Windows.Rect(0, 0, 440, 600));
+                for (int i = 0; i < poses.Count * 2; i++)
+                {
+                    var (phase, t, level) = poses[i % poses.Count];
+                    c.PushTransform(new System.Windows.Media.TranslateTransform(55 + i % 4 * 110, 25 + i / 4 * 50));
+                    c.DrawRoundedRectangle(System.Windows.Media.Brushes.Black, null, new System.Windows.Rect(-53, -23, 106, 46), 23, 23);
+                    c.DrawRoundedRectangle(new System.Windows.Media.SolidColorBrush(AgyPet.Controls.PodPalette.Pink), null, new System.Windows.Rect(-50, -20, 100, 40), 20, 20);
+                    AgyPet.Controls.DictationFaces.Draw(c, i < poses.Count ? DictationLook.BigMouth : DictationLook.Lines,
+                        new(phase, t, phase == DictationPhase.Working ? t + .1 : 5.02, _ => level), still: false);
+                    c.Pop();
+                }
+            }
+            var picture = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(440 * scale), (int)(600 * scale), 96 * scale, 96 * scale, System.Windows.Media.PixelFormats.Pbgra32);
+            picture.Render(visual);
+            var png = new System.Windows.Media.Imaging.PngBitmapEncoder(); png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(picture));
+            using (var file = File.Create(Path.Combine(folder, $"pod-{scale * 100}.png"))) png.Save(file);
+
+            string mock = Path.Combine(folder, $"mock-{scale * 100}.png");
+            if (!File.Exists(mock)) continue;
+            var other = new System.Windows.Media.Imaging.FormatConvertedBitmap(new System.Windows.Media.Imaging.BitmapImage(new Uri(Path.GetFullPath(mock))), System.Windows.Media.PixelFormats.Pbgra32, null, 0);
+            int w = picture.PixelWidth, h = picture.PixelHeight;
+            byte[] a = new byte[w * h * 4], b = new byte[w * h * 4];
+            picture.CopyPixels(a, w * 4, 0); other.CopyPixels(new System.Windows.Int32Rect(0, 0, w, h), b, w * 4, 0);
+            var worst = Enumerable.Range(0, poses.Count * 2).Select(i =>
+            {
+                int x0 = (int)(i % 4 * 110 * scale), y0 = (int)(i / 4 * 50 * scale), off = 0;
+                for (int y = 0; y < (int)(50 * scale); y++) for (int x = 0; x < (int)(110 * scale); x++)
+                    { int p = ((y0 + y) * w + x0 + x) * 4; if (Math.Abs(a[p] - b[p]) + Math.Abs(a[p + 1] - b[p + 1]) + Math.Abs(a[p + 2] - b[p + 2]) > 240) off++; }
+                return (Name: $"{(i < poses.Count ? "mouth" : "lines")} {poses[i % poses.Count].Phase} {poses[i % poses.Count].T}", Off: off * 100.0 / (5500 * scale * scale));
+            }).OrderByDescending(x => x.Off).ToList();
+            Console.WriteLine($"{scale * 100}%: clearly different pixels per card, average {worst.Average(x => x.Off):F2}%, most: {string.Join(", ", worst.Take(4).Select(x => $"{x.Name} {x.Off:F1}%"))}");
+        }
+    }
+
+    // How the mouth moves to a recording, as numbers and a strip of moments: --dictation-voice <wav> <picture.png>
+    public static void Voice(string wav, string png)
+    {
+        float[] pcm = ReadWav(wav);
+        var gate = new SpeechGate(); var meter = new VoiceMeter(); var levels = new List<double>();
+        const int packet = 160; int sent = 0; // 10 ms, as the microphone sends it
+        for (int frame = 0; frame * 16000 / 60 < pcm.Length; frame++)
+        {
+            for (; sent + packet <= frame * 16000 / 60; sent += packet) gate.Add(pcm.AsSpan(sent, packet));
+            meter.Update(gate.Level, 1 + frame / 60.0);
+            levels.Add(meter.Level);
+        }
+        string Share(IEnumerable<double> l) { var all = l.ToList(); return $"wide open {all.Count(v => v > .6) * 100 / all.Count}%, half {all.Count(v => v is > .25 and <= .6) * 100 / all.Count}%, nearly shut {all.Count(v => v <= .25) * 100 / all.Count}%"; }
+        Console.WriteLine($"{Path.GetFileName(wav)}: {Share(levels)}; first 3 s: {Share(levels.Take(180))}; goes from under .25 to over .5 {levels.Aggregate((N: 0, Open: true), (s, v) => v < .25 ? (s.N, false) : v > .5 && !s.Open ? (s.N + 1, true) : s).N} times in {levels.Count / 60} s");
+        var visual = new System.Windows.Media.DrawingVisual();
+        using (var c = visual.RenderOpen())
+            for (int i = 0; i < 40; i++)
+            {
+                double level = levels[Math.Min(levels.Count - 1, i * 6)]; // every 0.1 s
+                c.PushTransform(new System.Windows.Media.TranslateTransform(55 + i % 8 * 110, 25 + i / 8 * 50));
+                c.DrawRoundedRectangle(new System.Windows.Media.SolidColorBrush(AgyPet.Controls.PodPalette.Pink), new(System.Windows.Media.Brushes.Black, 3), new System.Windows.Rect(-51.5, -21.5, 103, 43), 21.5, 21.5);
+                AgyPet.Controls.DictationFaces.Draw(c, DictationLook.BigMouth, new(DictationPhase.Listening, i * .1, i * .1, _ => level), still: false);
+                c.Pop();
+            }
+        var picture = new System.Windows.Media.Imaging.RenderTargetBitmap(880, 250, 96, 96, System.Windows.Media.PixelFormats.Pbgra32); picture.Render(visual);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(picture));
+        using var file = File.Create(png); encoder.Save(file);
+    }
+
+    static void Meter()
+    {
+        static double Say(VoiceMeter m, double loud, ref double now, double seconds) { for (double end = now + seconds; now < end; now += 1 / 60.0) m.Update(loud, now); return m.Level; }
+        foreach (var (quiet, voice, name) in new[] { (.0046, .02, "a quiet, noisy microphone"), (.0005, .1, "a good microphone") })
+        {
+            var m = new VoiceMeter(); double now = 5;
+            Say(m, quiet, ref now, 1); Say(m, voice, ref now, 1);
+            Check(m.Level > .6, $"{name} opens the mouth ({m.Level:F2})");
+            Check(Say(m, quiet, ref now, .5) < .1, $"{name}: silence closes it ({m.Level:F2})");
+            Say(m, voice, ref now, .3); now += 5; m.Update(voice, now); m.Update(voice, now);
+            Check(m.Level < .5 && m.Ago(1) == 0, "a new dictation starts closed");
+            Check(Say(m, voice, ref now, .3) > .6, $"{name} is remembered next time ({m.Level:F2})");
+        }
+        var none = new VoiceMeter(); double t = 1; Check(Say(none, 0, ref t, 1) == 0, "no sound yet keeps it closed");
     }
 
     // The live tests take the model from POD_MODEL: cohere (the default) or parakeet.

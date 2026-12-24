@@ -34,8 +34,8 @@ public sealed class AboutPage : SettingsPage
 
     // Controls
     private TextBlock _configPathTb = null!;
-    private FrameworkElement? _dictationRow, _dictationModelRow;
-    private Border? _dictationModel;
+    private FrameworkElement? _dictationRow, _dictationModelRow, _dictationLookRow;
+    private Border? _dictationModel, _dictationLook;
     private CheckBox? _dictationSwitch;
     private CheckBox _devModeSwitch = null!;
     private UIElement? _stopPreviewRow;
@@ -311,6 +311,12 @@ public sealed class AboutPage : SettingsPage
             missing.Count == 0 ? "The test window shows your last text and which model wrote it" : $"Not on this PC yet, so it can't start: {string.Join(", ", missing)}",
             _dictationModel, SettingsUi.Button("Open test window", AgyPet.Views.DictationTestWindow.Open));
 
+        _dictationLook = SettingsUi.Segmented(new[] { (DictationLook.BigMouth, "Big mouth"), (DictationLook.Lines, "Lines") }, SettingsService.Instance.Dictation.Look, look =>
+        {
+            if (!_loading) SettingsService.Instance.UpdateDictation(d => d.Look = look);
+        }, "Dictation look");
+        _dictationLookRow = SettingsUi.Row("Dictation look", "What the card shows while you talk", _dictationLook);
+
         // Stop preview button
         var stopBtn = SettingsUi.Button("Stop", () =>
         {
@@ -323,7 +329,7 @@ public sealed class AboutPage : SettingsPage
         var resetBtn = SettingsUi.ButtonDanger("Reset…", OnResetSettings, "Reset settings to defaults");
         var resetRow = SettingsUi.Row("Reset settings", "Keeps your mods and accounts", resetBtn);
 
-        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _dictationRow, _dictationModelRow, _stopPreviewRow, resetRow);
+        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _dictationRow, _dictationLookRow, _dictationModelRow, _stopPreviewRow, resetRow);
         UpdateDevModeRows();
 
         var sec = SettingsUi.Section("ADVANCED", _advancedCard);
@@ -333,7 +339,7 @@ public sealed class AboutPage : SettingsPage
 
     private void UpdateDevModeRows()
     {
-        foreach (var row in new[] { _dictationRow, _dictationModelRow })
+        foreach (var row in new[] { _dictationRow, _dictationLookRow, _dictationModelRow })
             if (row != null) row.Visibility = SettingsService.Instance.DeveloperMode ? Visibility.Visible : Visibility.Collapsed;
         if (_stopPreviewRow != null)
         {
@@ -392,6 +398,7 @@ public sealed class AboutPage : SettingsPage
             _configPathTb.Text = PetConfig.GetConfigPath();
             _devModeSwitch.IsChecked = SettingsService.Instance.DeveloperMode;
             if (_dictationSwitch != null) _dictationSwitch.IsChecked = SettingsService.Instance.DictationEnabled;
+            if (_dictationLook != null) SettingsUi.UpdateSegmented(_dictationLook, SettingsService.Instance.Dictation.Look);
             if (_dictationModel != null) SettingsUi.UpdateSegmented(_dictationModel, SettingsService.Instance.Dictation.Model);
             UpdateDevModeRows();
         }

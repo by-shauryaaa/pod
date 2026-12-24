@@ -5,8 +5,6 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using AgyPet.Config;
@@ -17,8 +15,7 @@ using AgyPet.Utils;
 
 namespace AgyPet.Modules.Dictation;
 
-// Stage 2 of docs/dictation-module-plan.md: hold or double-tap the shortcut, talk, and the text is pasted where you were typing.
-// The card is a plain stand-in for Big mouth and Lines.
+// Hold or double-tap the shortcut, talk, and the text is pasted where you were typing (docs/dictation-module-plan.md).
 public sealed class DictationModule : IPodCardModule, IModuleLifecycle
 {
     public const string ModuleId = "dictation";
@@ -34,7 +31,8 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     private TextPaster? _paster;
     private Task<PasteTarget>? _target;
     private string _keys = "";
-    private SpeechModel _model = ModelStore.Parakeet;
+    private readonly VoiceMeter _meter = new();
+    private SpeechModel _model = ModelStore.Cohere;
 
     public string Id => ModuleId;
     public string Name => "Dictation";
@@ -214,45 +212,46 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
 
     public CardPresentation Presentation => _session is not { } s || !IsEnabled || s.Phase == DictationPhase.Idle
         ? CardPresentation.Hidden
-        : new CardPresentation(CardVisibility.Normal, PodPalette.Pink, "dictation");
+        // One content key for every state, so the face moves from one to the next instead of fading.
+        : new CardPresentation(CardVisibility.Normal, PodPalette.Pink, "dictation", TakesOver: true,
+            HoldsPointerCriticalUi: s.Phase is DictationPhase.NoSound or DictationPhase.Problem or DictationPhase.NotPasted);
 
-    public FrameworkElement CreateContentView() => new TextBlock
-    {
-        FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black,
-        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-    };
+    public FrameworkElement CreateContentView() => new DictationCardView(ReadFace, OnButton);
 
-    public void ApplyContent(FrameworkElement view)
-    {
-        if (view is not TextBlock text || _session is not { } s) return;
-        text.Text = s.Phase switch
+    public void ApplyContent(FrameworkElement view) =>
+        (view as DictationCardView)?.Apply(SettingsService.Instance.Dictation.Look, _session?.Phase switch
         {
-            DictationPhase.Listening => s.IsHandsFree ? "Hands-free" : "Listening",
-            DictationPhase.Working => "Working",
-            DictationPhase.Done => "Pasted",
-            DictationPhase.Cancelled => "Cancelled",
-            DictationPhase.NoSound => "No sound",
-            DictationPhase.Problem => s.Problem switch
+            DictationPhase.NoSound => "Can\u2019t hear you. Try again",
+            DictationPhase.Problem => _session.Problem switch
             {
-                DictationProblem.MicrophoneBlocked => "Mic blocked",
-                DictationProblem.NoMicrophone => "No mic",
-                _ => "Try again"
+                DictationProblem.MicrophoneBlocked => "Windows is blocking the microphone. Open settings",
+                DictationProblem.NoMicrophone => "No microphone found. Try again",
+                _ => "Something went wrong. Try again"
             },
-            DictationPhase.NotPasted => "Copy text",
-            DictationPhase.Copied => "Copied",
-            _ => text.Text // leaving: keep the last word while the card closes
-        };
-        // The plain stand-in for the mouth: it brightens with your voice.
-        text.Opacity = s.Phase == DictationPhase.Listening ? 0.55 + 0.45 * Math.Min(1, Math.Sqrt(s.Level) * 4) : 1;
+            DictationPhase.NotPasted => _session.StoppedItself ? "Stopped by itself. Copy the text" : "Couldn\u2019t paste. Copy the text",
+            _ => null
+        });
+
+    private DictationFace ReadFace()
+    {
+        double now = Monotonic.Elapsed.TotalSeconds;
+        if (_session is not { } s) return new(DictationPhase.Idle, 0, now, _meter.Ago);
+        if (s.Phase == DictationPhase.Listening) _meter.Update(s.Level, now);
+        return new(s.Phase, s.InPhase.TotalSeconds, now, _meter.Ago);
     }
 
     public void SetHovered(bool hovered) => _session?.SetHovered(hovered);
 
-    public void OnCardClicked()
+    // The rest of the card ends a hands-free dictation. The states with a button only listen to the button.
+    public void OnCardClicked() => _session?.Click(Monotonic.Elapsed);
+
+    private void OnButton()
     {
         if (_session is not { } s) return;
         if (s.Phase == DictationPhase.NotPasted) _ = CopyLastAsync();
+        else if (s.Phase == DictationPhase.Problem && s.Problem == DictationProblem.MicrophoneBlocked)
+            Process.Start(new ProcessStartInfo("ms-settings:privacy-microphone") { UseShellExecute = true })?.Dispose();
         else if (s.Phase is DictationPhase.NoSound or DictationPhase.Problem) s.Retry(Monotonic.Elapsed);
-        else s.Click(Monotonic.Elapsed);
+        OnSessionChanged();
     }
 }

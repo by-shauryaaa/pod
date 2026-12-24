@@ -141,7 +141,7 @@ public partial class MainWindow
     public void OpenModuleDrawer()
     {
         // Browsing replaces the pod contents, so never replace actionable approval UI.
-        if (_paused || _cards.Any(c => c.Applied.HoldsPointerCriticalUi || c.Module.Presentation.HoldsPointerCriticalUi)) return;
+        if (_paused || IsCardTakingOver || _cards.Any(c => c.Applied.HoldsPointerCriticalUi || c.Module.Presentation.HoldsPointerCriticalUi)) return;
         _launcher.Refresh(ModuleRegistry.Modules);
         _launcher.Open();
         if (!_launcher.IsOpen) return;

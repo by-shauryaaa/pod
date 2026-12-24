@@ -47,7 +47,7 @@ public sealed class DictationSession
     private CancellationTokenSource? _work;
     private int _micId;
     private bool _micOpen, _stoppedItself, _heardSpeech;
-    private TimeSpan _began, _phaseSince, _finished, _lastSpeech;
+    private TimeSpan _began, _entered, _phaseSince, _finished, _lastSpeech;
     private TimeSpan? _stopMicAt;
     private long _samplesHeard;
     private float _clarity;
@@ -64,6 +64,9 @@ public sealed class DictationSession
 
     public DictationPhase Phase { get; private set; }
     public DictationProblem Problem { get; private set; }
+    public TimeSpan InPhase => _clock() - _entered;
+    // It ran out of time or heard nothing for too long, instead of you ending it.
+    public bool StoppedItself => _stoppedItself;
     public bool IsHandsFree => _trigger.IsHandsFree;
     // Listening or working: Esc belongs to pod.
     public bool IsBusy => _trigger.IsActive || Phase == DictationPhase.Working && !_delivering;
@@ -225,7 +228,6 @@ public sealed class DictationSession
             _stoppedItself = true;
             _trigger.Finish(now);
         }
-        Changed?.Invoke();
     }
 
     private void SendTheRest()
@@ -297,7 +299,7 @@ public sealed class DictationSession
     private void Enter(DictationPhase phase)
     {
         if (phase != DictationPhase.Problem) Problem = DictationProblem.None;
-        _phaseSince = _clock();
+        _phaseSince = _entered = _clock();
         Phase = phase;
         Changed?.Invoke();
     }
