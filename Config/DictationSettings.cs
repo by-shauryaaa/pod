@@ -16,6 +16,8 @@ public class DictationSettings
     public bool DoubleTap { get; set; } = true;
     // Optional: one press starts hands-free, one press stops.
     public string HandsFreeShortcut { get; set; } = "";
+    // Pause what is playing while you dictate, and play it again afterwards.
+    public bool PauseMusic { get; set; } = true;
     // Developer mode only: the last few dictations stay on this PC as sound and text (Recordings).
     public bool KeepRecordings { get; set; } = false;
     public DictationLook Look { get; set; } = DictationLook.BigMouth;

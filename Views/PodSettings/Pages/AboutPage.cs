@@ -34,9 +34,9 @@ public sealed class AboutPage : SettingsPage
 
     // Controls
     private TextBlock _configPathTb = null!;
-    private FrameworkElement? _dictationRow, _dictationModelRow, _dictationLookRow, _dictationKeepRow;
+    private FrameworkElement? _dictationRow, _dictationModelRow, _dictationLookRow, _dictationKeepRow, _dictationMusicRow;
     private Border? _dictationModel, _dictationLook;
-    private CheckBox? _dictationSwitch, _dictationKeep;
+    private CheckBox? _dictationSwitch, _dictationKeep, _dictationMusic;
     private CheckBox _devModeSwitch = null!;
     private UIElement? _stopPreviewRow;
     private Border _advancedCard = null!;
@@ -317,6 +317,12 @@ public sealed class AboutPage : SettingsPage
         }, "Dictation look");
         _dictationLookRow = SettingsUi.Row("Dictation look", "What the card shows while you talk", _dictationLook);
 
+        _dictationMusic = (CheckBox)SettingsUi.Switch(SettingsService.Instance.Dictation.PauseMusic, on =>
+        {
+            if (!_loading) SettingsService.Instance.UpdateDictation(d => d.PauseMusic = on);
+        }, "Pause music while you dictate");
+        _dictationMusicRow = SettingsUi.Row("Pause music while you dictate", "Plays again when your text is in. Videos too", _dictationMusic);
+
         _dictationKeep = (CheckBox)SettingsUi.Switch(SettingsService.Instance.Dictation.KeepRecordings, on =>
         {
             if (!_loading) SettingsService.Instance.UpdateDictation(d => d.KeepRecordings = on);
@@ -337,7 +343,7 @@ public sealed class AboutPage : SettingsPage
         var resetBtn = SettingsUi.ButtonDanger("Reset…", OnResetSettings, "Reset settings to defaults");
         var resetRow = SettingsUi.Row("Reset settings", "Keeps your mods and accounts", resetBtn);
 
-        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _dictationRow, _dictationLookRow, _dictationModelRow, _dictationKeepRow, _stopPreviewRow, resetRow);
+        _advancedCard = SettingsUi.Card(configRow, logsRow, devModeRow, _dictationRow, _dictationLookRow, _dictationMusicRow, _dictationModelRow, _dictationKeepRow, _stopPreviewRow, resetRow);
         UpdateDevModeRows();
 
         var sec = SettingsUi.Section("ADVANCED", _advancedCard);
@@ -354,7 +360,7 @@ public sealed class AboutPage : SettingsPage
 
     private void UpdateDevModeRows()
     {
-        foreach (var row in new[] { _dictationRow, _dictationLookRow, _dictationModelRow, _dictationKeepRow })
+        foreach (var row in new[] { _dictationRow, _dictationLookRow, _dictationMusicRow, _dictationModelRow, _dictationKeepRow })
             if (row != null) row.Visibility = SettingsService.Instance.DeveloperMode ? Visibility.Visible : Visibility.Collapsed;
         if (_stopPreviewRow != null)
         {
@@ -413,6 +419,7 @@ public sealed class AboutPage : SettingsPage
             _configPathTb.Text = PetConfig.GetConfigPath();
             _devModeSwitch.IsChecked = SettingsService.Instance.DeveloperMode;
             if (_dictationSwitch != null) _dictationSwitch.IsChecked = SettingsService.Instance.DictationEnabled;
+            if (_dictationMusic != null) _dictationMusic.IsChecked = SettingsService.Instance.Dictation.PauseMusic;
             if (_dictationKeep != null) _dictationKeep.IsChecked = SettingsService.Instance.Dictation.KeepRecordings;
             if (_dictationLook != null) SettingsUi.UpdateSegmented(_dictationLook, SettingsService.Instance.Dictation.Look);
             if (_dictationModel != null) SettingsUi.UpdateSegmented(_dictationModel, SettingsService.Instance.Dictation.Model);

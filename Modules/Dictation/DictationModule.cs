@@ -29,6 +29,7 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     private EngineClient? _engine;
     private KeyHook? _hook;
     private TextPaster? _paster;
+    private MediaPauser? _media;
     private Task<PasteTarget>? _target;
     private double _faint, _faintAt;
     private string _keys = "";
@@ -55,6 +56,7 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
 
     // Replaced by tests.
     internal Func<Action<Action>, IDictationMic> CreateMic { get; set; } = post => new MicCapture(post);
+    internal Func<IMediaPlayers> CreatePlayers { get; set; } = () => new WindowsMediaPlayers();
     internal Func<ProcessStartInfo>? EngineCommand { get; set; }
     internal Func<string, PasteResult>? PasteInstead { get; set; }
 
@@ -105,6 +107,7 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
             if (on) WatchKeys(settings);
         }
         if (!on) Deactivate();
+        KeepQuiet();
     }
 
     private void Activate()
@@ -120,6 +123,7 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
         _session.Working += () => _target = TextPaster.LookAsync();
         _session.Deliver = DeliverAsync;
         _paster = new TextPaster();
+        _media = new MediaPauser(CreatePlayers());
         UserActivity.Instance.SessionChanged += OnLockChanged;
         SystemEvents.PowerModeChanged += OnPowerChanged;
     }
@@ -134,6 +138,10 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
         SystemEvents.PowerModeChanged -= OnPowerChanged;
         _session.Stop();
         _session = null;
+        KeepQuiet();
+        // pod may be closing: don't leave the music paused.
+        _media?.Settled.Wait(500);
+        _media = null;
         _timer?.Stop();
         _timer = null;
         (_mic as IDisposable)?.Dispose();
@@ -193,8 +201,12 @@ public sealed class DictationModule : IPodCardModule, IModuleLifecycle
     {
         if (_hook != null) _hook.TakeEscape = _session?.IsBusy == true;
         Schedule();
+        KeepQuiet();
         PresentationChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    // Music stays paused until the text is pasted, not just until you stop talking.
+    private void KeepQuiet() => _media?.SetQuiet(SettingsService.Instance.Dictation.PauseMusic && _session?.Phase is DictationPhase.Listening or DictationPhase.Working);
 
     private void Schedule()
     {

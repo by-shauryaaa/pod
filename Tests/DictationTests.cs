@@ -24,6 +24,7 @@ static class DictationTests
         SettingsTests();
         Meter();
         RecordingsTests();
+        Music().GetAwaiter().GetResult();
         Console.WriteLine("Dictation shortcuts, key matching, hold and hands-free timing, silence and splitting, session states, engine messages and settings tests passed.");
     }
 
@@ -408,6 +409,7 @@ static class DictationTests
         var outcome = AgyPet.Native.PasteResult.Pasted;
         int pastes = 0; RecordedMic said = null!;
         module.PasteInstead = _ => { pastes++; return outcome; }; // the window in front belongs to whoever is using the PC
+        var tune = new FakePlayer(); module.CreatePlayers = () => new FakePlayers { All = { tune } }; // never the music of whoever is using the PC
         module.CreateMic = post => said = new RecordedMic(pcm, post);
         module.EngineCommand = () => new System.Diagnostics.ProcessStartInfo(exe, EngineProtocol.Command);
         var live = SettingsService.Instance;
@@ -514,9 +516,11 @@ static class DictationTests
 
             // Only sent while pod is taking Esc, so it can't reach another app.
             do { Down(f24); Pump(300); } while (!session.IsBusy && Spoiled(20));
-            Check(session.IsBusy, "listening before Esc"); Down(esc); Up(esc); Pump(50);
+            Check(session.IsBusy, "listening before Esc"); Check(Until(() => tune.Now == MediaNow.Paused, 1000), "music is paused"); Down(esc); Up(esc); Pump(50);
             Check(session.Phase == DictationPhase.Cancelled, "Esc cancels"); Up(f24); Pump(1200);
             Check(results.Count == 20 && session.Phase == DictationPhase.Idle, "and nothing arrives later");
+            Check(tune.Now == MediaNow.Playing && tune.Pauses == tune.Plays, "and the music plays again");
+            Console.WriteLine($"Music paused {tune.Pauses} times and came back {tune.Plays} times");
             Check(!view.IsMoving && card.Visibility != System.Windows.Visibility.Visible, "hidden, the card draws nothing");
             window.OpenModuleDrawer(); Pump(400); Check(window.IsModuleDrawerOpen, "the drawer opens again");
             Down(f24); Pump(500); Check(!window.IsModuleDrawerOpen && card.Opacity == 1 && session.Phase == DictationPhase.Listening, "starting to dictate closes the drawer");
@@ -635,6 +639,97 @@ static class DictationTests
             }).OrderByDescending(x => x.Off).ToList();
             Console.WriteLine($"{scale * 100}%: clearly different pixels per card, average {worst.Average(x => x.Off):F2}%, most: {string.Join(", ", worst.Take(4).Select(x => $"{x.Name} {x.Off:F1}%"))}");
         }
+    }
+
+    sealed class FakePlayer : IMediaPlayer
+    {
+        public MediaNow Now { get; private set; } = MediaNow.Playing;
+        public int Pauses, Plays, Listeners; public bool Refuses, Broken; public Task Slow = Task.CompletedTask;
+        private Action? _changed;
+        public event Action? Changed { add { _changed += value; Listeners++; } remove { _changed -= value; Listeners--; } }
+        public void Set(MediaNow now) { Now = now; _changed?.Invoke(); }
+        public Task<bool> PauseAsync()
+        {
+            if (Broken) throw new InvalidOperationException("closed");
+            if (Refuses) return Task.FromResult(false);
+            Pauses++; _ = Slow.ContinueWith(_ => Set(MediaNow.Paused), TaskContinuationOptions.ExecuteSynchronously); return Task.FromResult(true);
+        }
+        public Task<bool> PlayAsync() { if (Broken) throw new InvalidOperationException("closed"); Plays++; Set(MediaNow.Playing); return Task.FromResult(true); }
+        public void Dispose() { }
+    }
+    sealed class FakePlayers : IMediaPlayers
+    {
+        public List<FakePlayer> All = new(); public Task Ready = Task.CompletedTask;
+        public async Task<IReadOnlyList<IMediaPlayer>> PlayingAsync() { await Ready; return All.Where(p => p.Now == MediaNow.Playing).ToList(); }
+    }
+
+    static async Task Music()
+    {
+        FakePlayers players = null!; FakePlayer a = null!, b = null!; MediaPauser pauser = null!;
+        void New() { players = new() { All = { (a = new()), (b = new()) } }; pauser = new(players) { SlowPause = Ms(500) }; }
+        async Task Quiet(bool on) { pauser.SetQuiet(on); await pauser.Settled; }
+
+        New(); b.Set(MediaNow.Paused); await Quiet(true);
+        Check(a.Now == MediaNow.Paused && b.Pauses == 0, "what plays is paused"); await Quiet(false);
+        Check(a is { Now: MediaNow.Playing, Plays: 1, Listeners: 0 } && b is { Now: MediaNow.Paused, Plays: 0 }, "and plays again, but not what you had paused yourself");
+        New(); await Quiet(true); await Quiet(false); Check(a.Plays == 1 && b.Plays == 1, "several at once"); await Quiet(false); Check(a.Plays == 1, "only once");
+        New(); await Quiet(true); a.Set(MediaNow.Playing); a.Set(MediaNow.Paused); b.Set(MediaNow.Playing); await Quiet(false);
+        Check(a is { Plays: 0, Now: MediaNow.Paused } && b.Plays == 0, "press play or pause meanwhile and it is yours again");
+        New(); await Quiet(true); a.Set(MediaNow.Other); b.Broken = true; await Quiet(false); Check(a.Plays == 0 && b.Listeners == 0, "a closed app is left alone");
+        New(); a.Refuses = true; b.Broken = true; await Quiet(true); await Quiet(false); Check(a is { Plays: 0, Listeners: 0 } && b.Listeners == 0, "so is one that won't pause");
+        New(); var slow = new TaskCompletionSource(); a.Slow = slow.Task; await Quiet(true); pauser.SetQuiet(false); await Task.Delay(50);
+        Check(a.Plays == 0, "a slow app is waited for"); slow.SetResult(); await pauser.Settled; Check(a is { Plays: 1, Now: MediaNow.Playing }, "so it doesn't stay paused");
+        New(); pauser = new(players); slow = new(); a.Slow = slow.Task; await Quiet(true); pauser.SetQuiet(false); await Task.Delay(50); var next = System.Diagnostics.Stopwatch.StartNew(); await Quiet(true);
+        Check(next.ElapsedMilliseconds < 1000 && a.Plays == 0, "dictating again ends that wait"); slow.SetResult(); await Quiet(false);
+        Check(a.Now == MediaNow.Playing && b.Now == MediaNow.Playing && a.Listeners == 0, "and the slow one still comes back");
+        New(); var ready = new TaskCompletionSource(); players.Ready = ready.Task; pauser.SetQuiet(true); pauser.SetQuiet(false); pauser.SetQuiet(true); ready.SetResult(); await pauser.Settled;
+        Check(a is { Now: MediaNow.Paused, Pauses: 1, Plays: 0 }, "dictating again at once doesn't play in between"); await Quiet(false); Check(a.Now == MediaNow.Playing, "and it still comes back");
+        New(); await Quiet(true); a.Set(MediaNow.Playing); await Quiet(false); await Quiet(true); await Quiet(false); Check(a is { Pauses: 2, Plays: 1 }, "the next dictation pauses it again");
+        Check(new DictationSettings().PauseMusic, "on unless you switch it off");
+    }
+
+    // With real players that this test starts itself, never yours: a Windows media player, and a browser tab. --ui-media <folder for the browser's files>
+    public static void RealPlayers(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        string wav = Path.Combine(folder, "tone.wav");
+        using (var w = new BinaryWriter(File.Create(wav)))
+        {
+            const int rate = 16000, seconds = 60; int bytes = rate * seconds * 2;
+            w.Write("RIFF"u8); w.Write(36 + bytes); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16); w.Write("data"u8); w.Write(bytes);
+            for (int i = 0; i < rate * seconds; i++) w.Write((short)(12 * Math.Sin(i * .1))); // about -69 dB: there, but nobody hears it
+        }
+        var before = Ids(); Console.WriteLine($"Players already there, left alone: {before.Count}");
+        using var player = new Windows.Media.Playback.MediaPlayer { Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(wav)) };
+        player.Play();
+        string page = Path.Combine(folder, "tab.html"); File.WriteAllText(page, "<title>pod test</title><audio src=tone.wav autoplay loop controls></audio>");
+        string edge = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe";
+        var tab = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(edge) { UseShellExecute = false, ArgumentList = { $"--user-data-dir={Path.Combine(folder, "profile")}", "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--headless=new", new Uri(page).ToString() } })!;
+        try
+        {
+            Check(Wait(() => Mine().Count(p => p.State == "Playing") == 2, 15000), $"both players are playing ({string.Join(", ", Mine())})");
+            var pauser = new MediaPauser(new AgyPet.Native.WindowsMediaPlayers { Mine = id => !before.Contains(id) });
+            foreach (int hold in new[] { 1000, 1000, 1000, 60, 0 })
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew(); pauser.SetQuiet(true); bool paused = hold == 0 || Wait(() => Mine().All(p => p.State == "Paused"), hold); double after = clock.Elapsed.TotalMilliseconds;
+                if (hold >= 1000) Check(paused, $"both pause ({string.Join(", ", Mine())})");
+                clock.Restart(); pauser.SetQuiet(false); Check(pauser.Settled.Wait(6000) && Wait(() => Mine().Count(p => p.State == "Playing") == 2, 3000), $"both play again ({string.Join(", ", Mine())})");
+                Console.WriteLine(hold >= 1000 ? $"Both paused after {after:F0} ms, playing again after {clock.Elapsed.TotalMilliseconds:F0} ms" : $"Let go after {hold} ms: still playing in the end");
+            }
+            player.Pause(); Check(Wait(() => Mine().Count(p => p.State == "Paused") == 1, 3000), "one is paused by hand");
+            Console.WriteLine($"by hand:   {string.Join(", ", Mine())}"); pauser.SetQuiet(true); pauser.Settled.Wait(6000); Thread.Sleep(300);
+            Console.WriteLine($"dictating: {string.Join(", ", Mine())}"); pauser.SetQuiet(false); pauser.Settled.Wait(6000); Wait(() => Mine().Any(p => p.State == "Playing"), 5000); Thread.Sleep(300);
+            Console.WriteLine($"after:     {string.Join(", ", Mine())}, player itself {player.PlaybackSession.PlaybackState}");
+            Check(Mine().Count(p => p.State == "Playing") == 1 && player.PlaybackSession.PlaybackState == Windows.Media.Playback.MediaPlaybackState.Paused, "and it stays paused");
+            Check(before.SetEquals(Ids().Intersect(before)), "nothing else was touched");
+            Console.WriteLine("Real players: paused, played again, and what was paused by hand stayed paused.");
+        }
+        finally { tab.Kill(entireProcessTree: true); tab.WaitForExit(3000); }
+
+        List<(string Id, string State)> Sessions() => Task.Run(async () => (await Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync()).GetSessions().Select(s => (s.SourceAppUserModelId, s.GetPlaybackInfo().PlaybackStatus.ToString())).ToList()).Result;
+        HashSet<string> Ids() => Sessions().Select(s => s.Id).ToHashSet();
+        List<(string Id, string State)> Mine() => Sessions().Where(s => !before.Contains(s.Id)).ToList();
+        static bool Wait(Func<bool> done, double ms) { var c = System.Diagnostics.Stopwatch.StartNew(); while (!done()) { if (c.Elapsed.TotalMilliseconds > ms) return false; Thread.Sleep(20); } return true; }
     }
 
     static void RecordingsTests()
