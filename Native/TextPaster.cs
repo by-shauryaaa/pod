@@ -19,17 +19,13 @@ public sealed class TextPaster : IDisposable
     [DllImport("user32.dll")] private static extern nint SetClipboardData(uint format, nint data);
     [DllImport("user32.dll")] private static extern nint GetClipboardOwner();
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
-    [DllImport("user32.dll")] private static extern nint GetOpenClipboardWindow();
-    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out int processId);
 
     private const int RenderFormat = 0x0305, RenderAllFormats = 0x0306;
     private const nint MessageOnly = -3;
     // An app that is busy may take a moment to get to the keys. After this, nothing wanted the text.
     private static readonly TimeSpan GiveUpAfter = TimeSpan.FromMilliseconds(1500);
-    // An app may look at the clipboard more than once for one paste.
-    private static readonly TimeSpan RestoreAfter = TimeSpan.FromMilliseconds(400);
-    // Something else read it, which may be the app's own helper or a clipboard manager that got there first. The app may still be coming.
-    private static readonly TimeSpan RestoreAfterOther = TimeSpan.FromMilliseconds(1200);
+    // An app may read the clipboard again for the same paste: Word, just opened, does so 0.7 s later. A clipboard manager may also have got there first.
+    private static readonly TimeSpan RestoreAfter = TimeSpan.FromMilliseconds(2000);
     private static readonly TimeSpan ModifiersWithin = TimeSpan.FromMilliseconds(1000);
 
     // The clipboard needs a window and a thread that is never busy: apps wait on it while they paste.
@@ -37,7 +33,7 @@ public sealed class TextPaster : IDisposable
     private readonly SemaphoreSlim _oneAtATime = new(1);
     private HwndSource _window = null!;
     private string _promised = "";
-    private TaskCompletionSource<int>? _taken; // by which process
+    private TaskCompletionSource? _taken;
     private ClipboardSnapshot? _toRestore;
 
     public TextPaster()
@@ -58,6 +54,9 @@ public sealed class TextPaster : IDisposable
     // Looks at where the text will go while the words are still being worked out, because some apps are slow to answer.
     internal static Task<PasteTarget> LookAsync() => Task.Run(PasteTarget.Look);
 
+    // The next dictation often carries on in the same place. In a password the space would count.
+    internal static string WithSpace(string text, bool isPassword) => isPassword || text.Length == 0 || char.IsWhiteSpace(text[^1]) ? text : text + " ";
+
     // Returns as soon as an app has taken the text. The old clipboard comes back shortly after.
     internal Task<(PasteResult Result, bool IsPassword)> PasteAsync(string text, Task<PasteTarget> looked) => _dispatcher.InvokeAsync(async () =>
     {
@@ -70,6 +69,7 @@ public sealed class TextPaster : IDisposable
             if (target.Window != GetForegroundWindow()) target = await LookAsync();
             if (target.Nowhere || !await ModifiersUpAsync()) return (PasteResult.Nowhere, target.IsPassword);
 
+            text = WithSpace(text, target.IsPassword);
             if (!Promise(text))
             {
                 // What's on the clipboard can't be put back, or another app won't let go of it. Typing leaves it alone.
@@ -79,7 +79,7 @@ public sealed class TextPaster : IDisposable
             restoring = true;
             KeySender.Send(target.Keys);
             bool taken = await Task.WhenAny(_taken!.Task, Task.Delay(GiveUpAfter)) == _taken.Task;
-            _ = RestoreLaterAsync(!taken ? TimeSpan.Zero : _taken.Task.Result == ProcessOf(target.Window) ? RestoreAfter : RestoreAfterOther);
+            _ = RestoreLaterAsync(taken ? RestoreAfter : TimeSpan.Zero);
             return (taken ? PasteResult.Pasted : PasteResult.Nowhere, target.IsPassword);
         }
         finally { if (!restoring) _oneAtATime.Release(); }
@@ -110,7 +110,7 @@ public sealed class TextPaster : IDisposable
         try
         {
             if (ClipboardSnapshot.Take() is not { } old) return false;
-            (_promised, _taken, _toRestore) = (text, new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously), old);
+            (_promised, _taken, _toRestore) = (text, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously), old);
             EmptyClipboard(); // makes this window the owner
             SetClipboardData(ClipboardSnapshot.UnicodeText, 0);
             ClipboardSnapshot.KeepOutOfHistory();
@@ -129,15 +129,13 @@ public sealed class TextPaster : IDisposable
         finally { CloseClipboard(); _promised = ""; }
     }
 
-    private static int ProcessOf(nint window) => window != 0 && GetWindowThreadProcessId(window, out int id) != 0 ? id : -1;
-
     private nint OnMessage(nint window, int message, nint w, nint l, ref bool handled)
     {
         if (message == RenderFormat)
         {
             // The app that is pasting has the clipboard open and is waiting.
             if (w == (nint)ClipboardSnapshot.UnicodeText) SetClipboardData(ClipboardSnapshot.UnicodeText, ClipboardSnapshot.TextMemory(_promised));
-            _taken?.TrySetResult(ProcessOf(GetOpenClipboardWindow()));
+            _taken?.TrySetResult();
             handled = true;
         }
         else if (message == RenderAllFormats) handled = true; // Restore has already run by the time the window closes.

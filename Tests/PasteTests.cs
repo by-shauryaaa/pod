@@ -38,6 +38,7 @@ static class PasteTests
     static double IdleSeconds() { var i = new LastInput { Size = 8 }; GetLastInputInfo(ref i); return (uint)(Environment.TickCount - (int)i.Time) / 1000.0; }
     static bool IsOurs(nint window) => _expected == 0 || window == _expected;
 
+    const int RestoredBy = 2300; // a little after pod puts the old clipboard back
     const string Words = "Hello from pod: “quotes”, naïve café, 50% & done.";
 
     static void Check(bool condition, string message) { if (!condition && !IsOurs(GetForegroundWindow())) throw new Interrupted(); if (!condition) throw new Exception("Pasting: " + message); }
@@ -53,6 +54,7 @@ static class PasteTests
         Check(!PasteTarget.Describe(Environment.ProcessId).Elevated || Environment.IsPrivilegedProcess, "this test isn't an administrator");
         var system = Process.GetProcessesByName("winlogon").FirstOrDefault();
         Check(system == null || PasteTarget.Describe(system.Id).Elevated, "a process with more rights is recognised");
+        Check(TextPaster.WithSpace("One.", false) == "One. " && TextPaster.WithSpace("One.", true) == "One." && TextPaster.WithSpace("One.\n", false) == "One.\n" && TextPaster.WithSpace("", false) == "", "one space after the text, except in a password");
         Console.WriteLine("Pasting: keys per app, where text can't go, and administrator checks passed.");
     }
 
@@ -109,7 +111,7 @@ static class PasteTests
         catch (Interrupted) { Console.WriteLine("Stopped: someone started using the PC."); return; }
         finally
         {
-            Pump(600);
+            Pump(RestoredBy);
             if (OpenClipboard(new WindowInteropHelper(new Window()).EnsureHandle())) try { EmptyClipboard(); mine.Put(); } finally { CloseClipboard(); }
             for (int i = 0; i < 20 && Directory.Exists(folder); i++) try { Directory.Delete(folder, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(150); }
         }
@@ -124,7 +126,7 @@ static class PasteTests
         Clipboard.SetDataObject(old, true);
         test();
         _expected = 0;
-        Check(Until(() => Clipboard.ContainsText() && Clipboard.GetText() == "old", 2500), "the old clipboard comes back");
+        Check(Until(() => Clipboard.ContainsText() && Clipboard.GetText() == "old", 3500), "the old clipboard comes back");
     }
 
     static double Paste(TextPaster paster, nint window, PasteResult expected = PasteResult.Pasted)
@@ -184,33 +186,37 @@ static class PasteTests
                 Check(back(), $"{name} can be read back before pasting ({before})");
                 Clear();
                 times.Add(Paste(paster, handle));
-                Check(Until(() => box.Text.Length > 0, 500) && box.Text == Words, $"with {name} copied, exactly the words arrive ({box.Text})");
-                Pump(600);
+                Check(Until(() => box.Text.Length > 0, 500) && box.Text == Words + " ", $"with {name} copied, exactly the words and a space arrive ({box.Text})");
+                Pump(RestoredBy);
                 Check(back(), $"{name} comes back (before: {before}; after: {Describe()})");
             }
 
-            Clipboard.Clear(); Clear(); Paste(paster, handle); Pump(600);
-            Check(box.Text == Words && Clipboard.GetDataObject()?.GetFormats().Length is null or 0, "an empty clipboard ends up empty");
+            Clipboard.SetText("old"); Clear(); Paste(paster, handle); Pump(1500);
+            Check(Clipboard.GetText() == Words + " ", "an app that reads it again late still gets the words"); Pump(RestoredBy - 1500);
+            Check(Clipboard.GetText() == "old", "and then the old clipboard is back");
 
-            Clipboard.SetText("old"); Clear(); Paste(paster, handle); Clipboard.SetText("new"); Pump(700);
+            Clipboard.Clear(); Clear(); Paste(paster, handle); Pump(RestoredBy);
+            Check(box.Text == Words + " " && Clipboard.GetDataObject()?.GetFormats().Length is null or 0, "an empty clipboard ends up empty");
+
+            Clipboard.SetText("old"); Clear(); Paste(paster, handle); Clipboard.SetText("new"); Pump(RestoredBy);
             Check(Clipboard.GetText() == "new", "something copied in between wins");
 
             Clipboard.SetText("old"); Clear();
-            var first = paster.PasteAsync("One.", TextPaster.LookAsync()); var second = paster.PasteAsync(" Two.", TextPaster.LookAsync());
-            Wait(first); Wait(second); Pump(600);
-            Check(box.Text == "One. Two." && Clipboard.GetText() == "old", $"two in a row keep their order and the first clipboard ({box.Text})");
+            var first = paster.PasteAsync("One.", TextPaster.LookAsync()); var second = paster.PasteAsync("Two.", TextPaster.LookAsync());
+            Wait(first); Wait(second); Pump(RestoredBy);
+            Check(box.Text == "One. Two. " && Clipboard.GetText() == "old", $"two in a row keep their order and the first clipboard ({box.Text})");
 
             // A mail attachment can't be saved, so the words are typed.
             var mail = new DataObject(); mail.SetData("FileGroupDescriptorW", new MemoryStream(new byte[600])); mail.SetData("pod test", "kept");
             Clipboard.SetDataObject(mail, true); Clear(); Paste(paster, handle);
-            Check(Until(() => box.Text == Words, 1000) && Clipboard.GetData("pod test") as string == "kept", $"typed instead, and the clipboard is untouched ({box.Text})");
+            Check(Until(() => box.Text == Words + " ", 1000) && Clipboard.GetData("pod test") as string == "kept", $"typed instead, and the clipboard is untouched ({box.Text})");
 
             Clipboard.SetText("old"); Clear(); box.IsReadOnly = true; Paste(paster, handle, PasteResult.Nowhere);
             Check(Clipboard.GetText() == "old", "a read-only box is refused before the clipboard is touched");
 
             var password = new PasswordBox(); window.Content = password; Pump(100); password.Focus(); Pump(50); Front(handle);
-            var (pasted, secret) = Wait(paster.PasteAsync(Words, TextPaster.LookAsync())); Pump(600);
-            Check(pasted == PasteResult.Pasted && secret && password.Password == Words, "a password box takes the text and is recognised");
+            var (pasted, secret) = Wait(paster.PasteAsync(Words, TextPaster.LookAsync())); Pump(RestoredBy);
+            Check(pasted == PasteResult.Pasted && secret && password.Password == Words, "a password box takes the text without a space and is recognised");
 
             // Nothing in this window wants text, but it doesn't say so.
             window.Content = new Border { Focusable = true }; Pump(100); ((Border)window.Content).Focus(); Pump(50);
@@ -265,7 +271,7 @@ static class PasteTests
             Check(Until(() => Find("pod-code-test") != 0, 25000), "VS Code opens"); Pump(3000);
             double ms = Paste(paster, Find("pod-code-test"));
             string Read() { using var s = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)); return s.ReadToEnd(); }
-            Check(Until(() => Read() == Words, 3000), $"VS Code got the words ({Read()})");
+            Check(Until(() => Read() == Words + " ", 3000), $"VS Code got the words ({Read()})");
             Console.WriteLine($"VS Code: {ms:F0} ms");
         }
         finally { code.Kill(true); code.WaitForExit(3000); }
@@ -282,7 +288,7 @@ static class PasteTests
         double ms = Paste(paster, window); Pump(300);
         Check(GetForegroundWindow() == window, "still in front"); KeySender.Tap(0x0D);
         Check(Until(() => File.Exists(result), 4000), "Windows Terminal answers"); Pump(200);
-        Check(File.ReadAllText(result) == Words, $"Windows Terminal got the words ({File.ReadAllText(result)})");
+        Check(File.ReadAllText(result) == Words + " ", $"Windows Terminal got the words ({File.ReadAllText(result)})");
         Console.WriteLine($"Windows Terminal: {ms:F0} ms");
     }
 
@@ -297,9 +303,11 @@ static class PasteTests
             dynamic document = word.Documents.Add();
             document.ActiveWindow.Caption = "pod-word-test";
             Check(Until(() => Find("pod-word-test") != 0, 15000), "Word opens"); Pump(1500);
-            double ms = Paste(paster, Find("pod-word-test")); Pump(500);
+            double ms = Paste(paster, Find("pod-word-test")); Pump(RestoredBy);
+            Paste(paster, Find("pod-word-test")); Pump(RestoredBy);
             string text = ((string)document.Content.Text).TrimEnd('\r');
-            Check(text == Words, $"Word got the words ({text})");
+            // Word drops a space at the end of a paragraph, and adds it when more follows.
+            Check(text.TrimEnd() == Words + " " + Words, $"Word got the words ({text})");
             Console.WriteLine($"Word: {ms:F0} ms");
         }
         finally { word.Quit(0); }
