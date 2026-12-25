@@ -4,7 +4,8 @@ param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Tests
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'This erases everything pod stored. It only runs on a GitHub-hosted machine.' }
 $app = "$env:LOCALAPPDATA\agPod"; $exe = "$app\AgyPet.exe"; $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-function Check([bool]$ok, [string]$what) { if (-not $ok) { throw "FAILED: $what" }; "ok  $what" }
+$failed = 0
+function Check([bool]$ok, [string]$what) { if ($ok) { "ok  $what" } else { $script:failed++; "FAILED  $what" } }
 function PodProcesses { @(Get-Process AgyPet -ErrorAction SilentlyContinue) }
 
 Check (-not (Test-Path $app)) 'a clean machine'
@@ -23,7 +24,7 @@ Add-Type -AssemblyName System.Speech
 "@
 $shared = "$env:USERPROFILE\.cache\huggingface\hub\models--handy-computer--cohere-transcribe-2.0-nano-gguf\snapshots\test"
 New-Item -ItemType Directory $shared | Out-Null
-New-Item -ItemType HardLink "$shared\$(Split-Path $Model -Leaf)" -Target $Model | Out-Null
+Copy-Item $Model $shared
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $heard = & $Tests --dictation-hear $exe $clips.FullName | Out-String
 "Heard in $([int]$clock.ElapsedMilliseconds) ms: $heard"
@@ -55,3 +56,4 @@ Check (-not (Get-ItemProperty $run).AgyPet) 'no longer starts with Windows'
 $left = @(Get-ChildItem $app, "$env:APPDATA\agPod", "$env:APPDATA\AgyPet" -Recurse -File -ErrorAction SilentlyContinue).FullName
 Check ("$left" -eq "$app\mine.txt") "only the file that isn't pod's is left: $left"
 Check (Test-Path "$shared\$(Split-Path $Model -Leaf)") "another app's copy of the model stays"
+if ($failed) { throw "$failed checks failed." }
