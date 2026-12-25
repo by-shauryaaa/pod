@@ -1,0 +1,55 @@
+name: Installer
+
+# Builds both installers and tries them on a clean PC: install, dictate, uninstall. It publishes nothing and keeps no files.
+on:
+  push:
+    branches: [dictation]
+    paths: ['installer.iss', 'scripts/*-Installer.ps1', '.github/workflows/installer.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # the engine is a build artifact of the other workflow
+
+jobs:
+  try:
+    name: ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: windows-11-arm }
+          - { arch: x64, runner: windows-2025 }
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Get the engine
+        run: ./scripts/Get-DictationEngine.ps1
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Get Inno Setup
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress | Select-Object -Last 3 }
+      - name: Build the installer
+        run: ./scripts/Build-Installer.ps1 ${{ matrix.arch }}
+      - name: Build the test program
+        run: dotnet build Tests/ApprovalTests.csproj -c Check --nologo -v q
+      - name: Get the speech model
+        run: |
+          $source = Get-Content Modules/Dictation/ModelStore.cs -Raw
+          if ($source -notmatch 'Cohere = new\("cohere", "[^"]+", "([^"]+)", [\d_]+,\s*"([^"]+)", "([^"]+)", "([^"]+)"') { throw 'ModelStore.cs changed' }
+          $file = "$env:RUNNER_TEMP\$($Matches[1])"
+          curl.exe -sSfL --retry 3 -o $file "https://huggingface.co/$($Matches[2])/resolve/$($Matches[3])/$($Matches[1])"
+          if ((Get-FileHash $file).Hash -ne $Matches[4]) { throw 'The model is damaged' }
+          "MODEL=$file" >> $env:GITHUB_ENV
+      - name: Install, dictate, uninstall
+        run: |
+          $tests = (Get-ChildItem Tests/bin/Check -Recurse -Filter ApprovalTests.exe | Select-Object -First 1).FullName
+          ./scripts/Test-Installer.ps1 -Setup (Resolve-Path dist/pod-Setup-${{ matrix.arch }}.exe) -Tests $tests -Model $env:MODEL

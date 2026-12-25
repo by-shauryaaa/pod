@@ -44,6 +44,7 @@ Everything beyond the pod itself is a *mod* you can switch on or off, and it run
 - **Pomodoro.** A focus timer with focus and break lengths and repeats; its card stays in the pod while a session runs.
 - **Wi-Fi sign-in.** When your network needs a browser sign-in (captive portal), one click opens it.
 - **Antigravity.** For Google Antigravity users: see what your agent is doing and answer its requests from the pod. [More below](#antigravity).
+- **Dictation (preview).** Hold Caps Lock, talk, and your words are typed where your cursor is; double-tap to go hands-free. It runs on your PC: the only thing it uses the internet for is downloading its speech model (528 MB), when you ask it to. English only. Not finished yet, so it needs Developer mode (**Settings → About**), and a processor with AVX2 or, on ARM64, dot product instructions.
 - **Calendar (Google) and Weather** are marked *Soon* and aren't part of v1. Calendar can be tried with Developer mode.
 
 ### Extras
@@ -97,29 +98,25 @@ dotnet run --project Tests/ApprovalTests.csproj -c Release           # tests
 dotnet run --project Tests/ApprovalTests.csproj -c Release -- --ui-snow   # an on-screen test (others: --ui-festive, …)
 ```
 
-To build the installers, publish each architecture, then compile `installer.iss`:
+To build the installers, fetch the dictation engine once, then build each architecture. They land in `dist`:
 
 ```powershell
-# ARM64 (Windows on ARM)
-dotnet publish AgyPet.csproj -c Release -r win-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist\arm64
-dotnet publish HookCli\HookCli.csproj -c Release -r win-arm64 -o dist\arm64
-ISCC /DMyAppPublishDir=dist\arm64 /DMyAppOutputBaseFilename=pod-Setup-arm64 /DMyAppArchAllowed=arm64 /DMyAppArchInstall64=arm64 installer.iss
-
-# x64 (Intel / AMD)
-dotnet publish AgyPet.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist\x64
-dotnet publish HookCli\HookCli.csproj -c Release -r win-x64 -o dist\x64
-ISCC /DMyAppPublishDir=dist\x64 /DMyAppOutputBaseFilename=pod-Setup-x64 /DMyAppArchAllowed=x64os /DMyAppArchInstall64=x64os installer.iss
+./scripts/Get-DictationEngine.ps1
+./scripts/Build-Installer.ps1 arm64   # Windows on ARM
+./scripts/Build-Installer.ps1 x64     # Intel / AMD
 ```
 
 - `agPod-hook.exe` is self-contained and trimmed (about 20 MB), so hooks work on PCs without .NET installed; its settings live in `HookCli.csproj`.
 - If `dotnet publish` fails with `MSB4216` or can't find the SDK, check that `DOTNET_ROOT` and `MSBuildSDKsPath` aren't pointing at a different SDK.
-- If `ISCC` isn't on your PATH, run `ISCC.exe` from the Inno Setup folder. Keep the script's `AppId` unchanged so new installers upgrade the existing app.
+- The engine is [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), built by the *Dictation engine* workflow; fetching it needs the GitHub CLI, signed in. Without it pod still builds and runs, but Dictation can't work and publishing stops with an error.
+- The *Installer* workflow builds both installers and tries them on clean PCs: install, dictate, uninstall.
+- Keep `installer.iss`'s `AppId` unchanged so new installers upgrade the existing app.
 
 ### Project layout
 | Folder | What's in it |
 |---|---|
 | `MainWindow*.cs`, `App.xaml*` | The pod window, split by feature (AOD, snow, festive, edge light, launcher, hiding, displays) |
-| `Modules/` | Mods (Music, Downloads, Screenshots, Pomodoro, Wi-Fi sign-in, Scrobbler, Calendar) and the minis |
+| `Modules/` | Mods (Music, Downloads, Screenshots, Pomodoro, Wi-Fi sign-in, Scrobbler, Calendar, Dictation) and the minis |
 | `Views/`, `Controls/` | Settings window (`Views/PodSettings`), overlays and custom controls |
 | `Native/` | Antigravity server discovery and approvals, battery, Win32 calls |
 | `Hook/`, `HookCli/`, `Install/`, `Ipc/` | Hook handler, the `agPod-hook.exe` program, hook installation, named-pipe messaging |

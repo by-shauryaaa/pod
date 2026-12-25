@@ -301,6 +301,12 @@ static partial class DictationTests
             live.UpdateDictation(d => d.HandsFreeShortcut = ""); module.LastText = "Can you send me the two files before lunch? I want to check them too."; Shot("lastwords", "Ready", "Last words", "before lunch", "Talk");
             live.PrivacyMode = true; Pump(50); Shot("hidden", "Ready", "Last words", "Hidden by Privacy mode"); Check(!DrawerText().Contains("lunch"), "Privacy mode hides the last text"); live.PrivacyMode = false;
 
+            // Too old a processor: no download, also when another app's copy is here
+            var canRun = ModelDownload.CanRun; ModelDownload.CanRun = () => false; live.UpdateDictation(_ => { });
+            Check(module.Session == null && !mini.MiniPresentation.Visible, "an old processor never starts the engine"); Shot("oldprocessor", "Can\u2019t run on this PC", "Can\u2019t run here", "newer processor");
+            int asked = web.AskedFrom.Count; module.Download.Start(); Pump(100); Check(web.AskedFrom.Count == asked && On(window.CurrentPage!, "Try again") == null, "nor downloads anything");
+            ModelDownload.CanRun = canRun; live.UpdateDictation(_ => { }); Check(module.Session != null, "and back"); miniChanged = 1;
+
             // Talk
             Click(circle, "Talk"); var session = module.Session!;
             Check(session is { Phase: DictationPhase.Listening, IsHandsFree: true } && room == 1 && mic.Id == 1, "Talk closes the drawer and listens with nothing held");

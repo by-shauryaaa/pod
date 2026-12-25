@@ -9,6 +9,14 @@ internal static unsafe partial class SpeechNative
     private const string Dll = "pod-speech";
     public const int Ok = 0, Aborted = 13, BackendCpu = 1, FeatureVocabulary = 7;
 
+    // What the engine is built for (.github/workflows/dictation-engine.yml). On anything older it would crash at once.
+    public static bool CanRun => RuntimeInformation.ProcessArchitecture switch
+    {
+        Architecture.X64 => System.Runtime.Intrinsics.X86.Avx2.IsSupported && System.Runtime.Intrinsics.X86.Fma.IsSupported && System.Runtime.Intrinsics.X86.Bmi2.IsSupported,
+        Architecture.Arm64 => System.Runtime.Intrinsics.Arm.Dp.IsSupported,
+        _ => false
+    };
+
     [StructLayout(LayoutKind.Sequential)]
     public struct ModelLoadParams { public ulong Size; public int Backend; public nint Device; public byte NoMmap, MetadataOnly; }
 

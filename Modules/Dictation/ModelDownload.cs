@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 namespace AgyPet.Modules.Dictation;
 
 public enum ModelState { Missing, Downloading, Checking, Ready }
-public enum DownloadProblem { None, NoInternet, NotEnoughSpace, Damaged, Unavailable, CannotSave }
+public enum DownloadProblem { None, NoInternet, NotEnoughSpace, Damaged, Unavailable, CannotSave, OldProcessor }
 
 // Fetches one speech model: only when asked, carrying on where it stopped, and never putting a file in place that doesn't
 // match its checksum. The only internet use of dictation. Everything is called and raised on the thread that created it.
@@ -36,6 +36,7 @@ public sealed class ModelDownload
     }
 
     // Replaced by tests.
+    internal static Func<bool> CanRun { get; set; } = () => Engine.SpeechNative.CanRun;
     internal Func<string, long> FreeSpace { get; init; } = folder => new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))!).AvailableFreeSpace;
     internal TimeSpan Silence { get; init; } = TimeSpan.FromSeconds(30); // nothing arrived for this long: the connection is gone
     internal TimeSpan RetryAfter { get; init; } = TimeSpan.FromSeconds(2);
@@ -67,11 +68,13 @@ public sealed class ModelDownload
         try { Saved = found != null ? Model.FileSize : File.Exists(Partial) ? Math.Min(new FileInfo(Partial).Length, Model.FileSize) : 0; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Saved = 0; }
         if (found != null) Problem = DownloadProblem.None;
+        // Nothing to dictate with here, so don't fetch half a gigabyte for it either.
+        if (!CanRun()) (State, Problem, Saved) = (ModelState.Missing, DownloadProblem.OldProcessor, found == null || IsOwn ? Saved : 0);
     }
 
     public void Start()
     {
-        if (_stop != null || State == ModelState.Ready) return;
+        if (_stop != null || State == ModelState.Ready || !CanRun()) return;
         var stop = _stop = new CancellationTokenSource();
         (Problem, State, Speed) = (DownloadProblem.None, ModelState.Downloading, 0);
         var before = _running;

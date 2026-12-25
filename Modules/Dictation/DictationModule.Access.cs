@@ -52,7 +52,7 @@ public sealed partial class DictationModule
         ModelState.Ready => DictationShortcut.TryParse(SettingsService.Instance.Dictation.Shortcut, out var key, out _) ? key.Display : "On",
         ModelState.Downloading => $"Downloading {Download.Percent}%",
         ModelState.Checking => "Checking",
-        _ => Download.Problem != DownloadProblem.None ? "Download stopped" : "Needs a download"
+        _ => Download.Problem == DownloadProblem.OldProcessor ? "Can\u2019t run here" : Download.Problem != DownloadProblem.None ? "Download stopped" : "Needs a download"
     };
 
     private void DownloadChanged()
@@ -113,6 +113,7 @@ public sealed partial class DictationModule
             (_, DownloadProblem.Damaged) => ("The download was damaged", "pod deleted it, so nothing broken is left. Please download it again."),
             (_, DownloadProblem.Unavailable) => ("Can\u2019t download it right now", "The website that has it isn\u2019t answering properly. Try again later."),
             (_, DownloadProblem.CannotSave) => ("Couldn\u2019t save it", "Windows didn\u2019t let pod write the file."),
+            (_, DownloadProblem.OldProcessor) => ("Can\u2019t run on this PC", "Dictation needs a newer processor than this one."),
             _ => d.Saved > 0 ? ("Download paused", kept) : ("Download the speech model", $"{d.Model.Size}, once. After that Dictation works without internet.")
         };
     }
@@ -147,7 +148,8 @@ public sealed partial class DictationModule
             {
                 var (title, detail) = d.Problem != DownloadProblem.None || d.Saved > 0 ? Describe(d)
                     : ("Talk to type", $"Hold {key} and talk. Your words land where you\u2019re typing.");
-                string open = d.Problem switch { DownloadProblem.Damaged => "Damaged file", DownloadProblem.Unavailable => "Can\u2019t download", _ => title };
+                string open = d.Problem switch { DownloadProblem.Damaged => "Damaged file", DownloadProblem.Unavailable => "Can\u2019t download", DownloadProblem.OldProcessor => "Can\u2019t run here", _ => title };
+                if (d.Problem == DownloadProblem.OldProcessor) return new(open, null, open, open, () => new FrameworkElement[] { PodHome.Note(detail) });
                 return new(open, null, open, $"{open}|{detail}", () => new FrameworkElement[]
                     { PodHome.Note(detail), PodHome.Row(PodHome.Button(DownloadLabel(d), d.Start, filled: true, PodPalette.Pink)) });
             }

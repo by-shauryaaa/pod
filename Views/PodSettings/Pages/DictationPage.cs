@@ -103,7 +103,11 @@ public sealed class DictationPage : SettingsPage
 
         Refresh();
         AttachDownload();
+        // The model can also go without a download: another app may delete its copy.
+        if (Module is { } module) module.StatusChanged += StatusChanged;
     }
+
+    private void StatusChanged(object? sender, EventArgs e) => RefreshModel();
 
     private static TextBlock Note(string text = "") => SettingsUi.CreateTextBlock(text, 12, FontWeights.Medium, "Ps.TextSecondary");
 
@@ -197,7 +201,7 @@ public sealed class DictationPage : SettingsPage
         {
             // What was saved takes up space too.
             if (d.Saved > 0) buttons.Add(SettingsUi.Button("Delete", () => _ = DeleteAsync(ask: false), "Delete the unfinished download"));
-            buttons.Add(SettingsUi.ButtonPrimary(DictationModule.DownloadLabel(d), d.Start));
+            if (d.Problem != DownloadProblem.OldProcessor) buttons.Add(SettingsUi.ButtonPrimary(DictationModule.DownloadLabel(d), d.Start));
         }
         else if (d.IsOwn) buttons.Add(SettingsUi.ButtonDanger("Delete\u2026", () => _ = DeleteAsync(ask: true), $"Delete the speech model, {d.Model.Size}"));
         var row = SettingsUi.Row(title, _modelDetail, buttons.ToArray());
@@ -300,5 +304,6 @@ public sealed class DictationPage : SettingsPage
     public override void Dispose()
     {
         if (_download != null) _download.Changed -= RefreshModel;
+        if (Module is { } module) module.StatusChanged -= StatusChanged;
     }
 }

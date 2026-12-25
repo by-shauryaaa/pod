@@ -1,6 +1,6 @@
 # THIRD-PARTY SOFTWARE LICENSES
 
-This software bundles and embeds the following third-party fonts and icons. The SIL Open Font License below applies to Geist and Geist Mono.
+This software bundles and embeds the following third-party fonts, icons and software. The SIL Open Font License below applies to Geist and Geist Mono.
 
 --------------------------------------------------------------------------------
 1. Geist & Geist Mono
@@ -256,3 +256,52 @@ This software also embeds the following third-party icons:
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+================================================================================
+The Dictation mod's speech engine (pod-speech.dll, inside AgyPet.exe) is built from
+the following software, all under the MIT License below:
+
+--------------------------------------------------------------------------------
+3. transcribe.cpp 0.6.0
+   Copyright (c) 2026 The transcribe.cpp authors (https://github.com/handy-computer/transcribe.cpp)
+4. ggml
+   Copyright (c) 2023-2026 The ggml authors (https://github.com/ggml-org/ggml)
+5. Silero VAD
+   Copyright (c) 2020-present Silero Team (https://github.com/snakers4/silero-vad)
+6. miniz
+   Copyright 2013-2014 RAD Game Tools and Valve Software
+   Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+   All Rights Reserved. (https://github.com/richgel999/miniz)
+
+--------------------------------------------------------------------------------
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+Dictation downloads a speech model when you ask it to. The models are not part of
+pod's installer:
+
+--------------------------------------------------------------------------------
+7. Cohere Transcribe 2.0 Nano, by Cohere
+   Converted by handy-computer (https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf)
+   License: Apache License, Version 2.0 (the text under Material Symbols above)
+8. Parakeet TDT 0.6B v2, by NVIDIA (only offered in Developer mode)
+   Converted by handy-computer (https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v2-gguf)
+   License: Creative Commons Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/)

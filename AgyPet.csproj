@@ -38,6 +38,11 @@
     <None Include="$(DictationEngineDll)" Link="pod-speech.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- A release without it would offer a mod that can't work. -->
+  <Target Name="RequireDictationEngine" BeforeTargets="PrepareForPublish" Condition="!Exists('$(DictationEngineDll)')">
+    <Error Text="The dictation engine for $(DictationEngineRid) is missing. Run scripts\Get-DictationEngine.ps1 first." />
+  </Target>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />
     <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.106" PrivateAssets="all" />
