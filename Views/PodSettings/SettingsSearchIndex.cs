@@ -128,6 +128,9 @@ public static class SettingsSearchIndex
         ("dictation", "talk", "Pause music while you talk"),
         ("dictation", "talk", "Off in full-screen apps"),
         ("dictation", "talk", "Keep ready"),
+        ("dictation", "words", "My words"),
+        ("dictation", "words", "Always replace"),
+        ("dictation", "words", "Tidy up \u201Cuh\u201D and \u201Cum\u201D"),
         ("dictation", "mini", "Dictate mini"),
         ("dictation", "privacy", "Your voice stays on this PC"),
 

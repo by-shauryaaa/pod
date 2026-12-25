@@ -24,7 +24,8 @@ public sealed class DictationPage : SettingsPage
     private static DictationModule? Module => ModuleRegistry.Get(DictationModule.ModuleId) as DictationModule;
 
     private readonly StackPanel _mainStack;
-    private readonly CheckBox _enableSwitch, _doubleTap, _pauseMusic, _offInFullScreen, _keepReady, _keepRecordings;
+    private readonly CheckBox _enableSwitch, _doubleTap, _pauseMusic, _offInFullScreen, _keepReady, _keepRecordings, _tidyUp;
+    private readonly WordLists _lists = new();
     private readonly ShortcutBox _shortcut, _handsFree;
     private readonly TextBlock _shortcutNote, _handsFreeNote, _microphoneNote;
     private readonly Button _reset, _clear;
@@ -79,6 +80,10 @@ public sealed class DictationPage : SettingsPage
             SettingsUi.Row("Pause music and videos", "They play again when your text is in.", _pauseMusic),
             SettingsUi.Row("Off in full-screen apps", "The shortcut is always off in full-screen games.", _offInFullScreen),
             SettingsUi.Row("Keep ready", "Starts faster, but uses about 0.6 GB of memory all the time. Otherwise that\u2019s freed after 15 minutes.", _keepReady)));
+
+        _tidyUp = Toggle(settings.TidyUp, (d, on) => d.TidyUp = on, "Tidy up");
+        Add("YOUR WORDS", "words", SettingsUi.Card(_lists.WordsRow, _lists.ReplacementsRow,
+            SettingsUi.Row("Tidy up", "Leaves out \u201Cuh\u201D, \u201Cum\u201D and words you said twice by accident.", _tidyUp)));
 
         if (SettingsUi.MiniRow("dictation.talk") is { } mini) Add("MINIS", "mini", SettingsUi.Card(mini));
 
@@ -276,6 +281,8 @@ public sealed class DictationPage : SettingsPage
         _offInFullScreen.IsChecked = d.OffInFullScreen;
         _keepReady.IsChecked = d.KeepReady;
         _keepRecordings.IsChecked = d.KeepRecordings;
+        _tidyUp.IsChecked = d.TidyUp;
+        _lists.Refresh();
         foreach (var (look, choice) in _looks) choice.IsChecked = d.Look == look;
         SettingsUi.UpdateSegmented(_speechModel, d.Model);
         SettingsUi.UpdateSelect(_microphone, d.Microphone);

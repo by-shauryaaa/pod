@@ -87,6 +87,8 @@ public sealed class DictationSession
     public event Action? Changed;
     // Puts the text where it belongs. False means it had nowhere to go, and the card offers to copy it.
     public Func<DictationResult, Task<bool>> Deliver { get; set; } = _ => Task.FromResult(true);
+    // Corrects the finished text. Whatever goes wrong there, the words as heard are still good.
+    public Func<string, string> Fix { get; set; } = text => text;
     // The recording has ended and the words are being worked out.
     public event Action? Working;
 
@@ -276,6 +278,9 @@ public sealed class DictationSession
             float[]? whole = KeepSound ? _whole.ToArray() : null;
             Clear();
             if (text.Length == 0) { Enter(DictationPhase.NoSound); return; }
+            try { text = Fix(text); }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Correcting the text failed: {ex.GetType().Name}"); }
+            if (text.Length == 0) { Enter(DictationPhase.Idle); return; } // only an "um"
             var result = new DictationResult(text, spoken, _clock() - _finished, _stoppedItself, _clarity, whole, whole == null ? null : texts, _tooFaint);
             _delivering = true; // too late for Esc: the text may already be there
             Changed?.Invoke();

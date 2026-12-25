@@ -230,6 +230,16 @@ static partial class DictationTests
         using var stream = File.Create(file); png.Save(stream);
     }
 
+    // One part of a page, wherever it sits.
+    static void Part(FrameworkElement what, string file, Brush behind)
+    {
+        what.BringIntoView(); Pump(100);
+        var box = new Rect(what.RenderSize); var copy = new DrawingVisual();
+        using (var draw = copy.RenderOpen()) { draw.DrawRectangle(behind, null, box); draw.DrawRectangle(new VisualBrush(what), null, box); }
+        var image = new RenderTargetBitmap((int)(box.Width * 1.5), (int)(box.Height * 1.5), 144, 144, PixelFormats.Pbgra32); image.Render(copy);
+        var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(image)); using var stream = File.Create(file); png.Save(stream);
+    }
+
     // The settings page and the drawer card in every state, clicked and photographed: --ui-dictation-setup. Pictures go to obj.
     public static void SetupUi()
     {
@@ -327,6 +337,23 @@ static partial class DictationTests
             var lines = Below<RadioButton>(window.CurrentPage!).First(b => AutomationProperties.GetName(b) == "Look: Lines"); lines.IsChecked = true; lines.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Check(live.Dictation.Look == DictationLook.Lines, "the look");
             var microphones = MicCapture.Microphones(); Check(microphones.All(m => m.Id.Length > 0 && m.Name.Length > 0), "microphones have names"); Console.WriteLine($"{microphones.Count} microphone(s) listed");
             var list = Below<ComboBox>(window.CurrentPage!).First(c => AutomationProperties.GetName(c) == "Microphone"); Check(PumpUntil(() => list.Items.Count == microphones.Count + 1, 3000), "all of them can be picked");
+
+            // The word lists
+            TextBox Box(string name) => Below<TextBox>(window.CurrentPage!).First(b => AutomationProperties.GetName(b) == name);
+            void Type(string name, string text) { Box(name).Text = text; Pump(20); }
+            Type("Add to My words", "Kavya, NuGet, sherpa-onnx, Visual Studio"); Click(window.CurrentPage!, "Add to My words");
+            Check(live.Dictation.Words.SequenceEqual(["Kavya", "NuGet", "sherpa-onnx", "Visual Studio"]) && Box("Add to My words").Text == "", "several words at once");
+            Type("Add to My words", "nuget"); Click(window.CurrentPage!, "Add to My words"); Check(live.Dictation.Words.Count == 4 && live.Dictation.Words[^1] == "nuget", "new capitals take the old one's place");
+            Type("Add to My words", "pod"); Click(window.CurrentPage!, "Add to My words"); Check(PageText().Contains("use Always replace"), "it says what a short word can't do");
+            Type("Add to My words", "!!"); Click(window.CurrentPage!, "Add to My words"); Check(live.Dictation.Words.Count == 5 && PageText().Contains("Use letters"), "only symbols are refused");
+            Type("Add to My words", ""); Check(!PageText().Contains("Use letters"), "the message goes when you type again"); Click(window.CurrentPage!, "Remove pod"); Check(!live.Dictation.Words.Contains("pod"), "a word goes with its button");
+            foreach (var (from, to) in new[] { ("sherpa on x", "sherpa-onnx"), ("my address", "221B Baker Street, London, a long address that has to be cut off somewhere in this row"), ("Sherpa On X", "sherpa-onnx!") })
+            { Type("When it hears", from); Type("Write this instead", to); Click(window.CurrentPage!, "Add to Always replace"); }
+            Check(live.Dictation.Replacements.Select(r => r.To).SequenceEqual(["221B Baker Street, London, a long address that has to be cut off somewhere in this row", "sherpa-onnx!"]), "the same words again replace the old rule");
+            Type("When it hears", "half"); Click(window.CurrentPage!, "Add to Always replace"); Check(live.Dictation.Replacements.Count == 2 && Box("When it hears").Text == "half", "half a rule isn't added, and isn't lost"); Type("When it hears", "");
+            Check(session.Fix("Uh, ask Cavya about Sherpa on X.") == "Ask Kavya about sherpa-onnx!.", "the next dictation already uses them: " + session.Fix("Uh, ask Cavya about Sherpa on X."));
+            var section = Below<StackPanel>(window.CurrentPage!).First(p => p.Tag as string == "words"); live.Theme = "Dark"; Pump(150); Part(section, "obj/dictation-words-dark.png", Brushes.Black); live.Theme = "Light"; Pump(150); Part(section, "obj/dictation-words.png", Brushes.White);
+            Click(window.CurrentPage!, "Remove Sherpa On X"); Check(live.Dictation.Replacements.Count == 1, "a rule goes with its button");
 
             // Delete, with the mod running
             Check(module.DeleteModelAsync() is var deleting && PumpUntil(() => deleting.IsCompleted, 5000) && deleting.Result, "deletes the model");

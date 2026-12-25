@@ -22,6 +22,7 @@ public static class SettingsIcons
     public static Geometry Privacy => MaterialSymbols.Shield;
     public static Geometry About => MaterialSymbols.Info;
     public static Geometry Info => MaterialSymbols.Info;
+    public static Geometry Close => MaterialSymbols.Close;
     public static Geometry Search => MaterialSymbols.Search;
     public static Geometry DragHandle => MaterialSymbols.DragIndicator;
     public static Geometry ExpandMore => MaterialSymbols.ExpandMore;

@@ -23,6 +23,7 @@ static partial class DictationTests
         ProtocolTests().GetAwaiter().GetResult();
         SettingsTests();
         SetupTests();
+        WordsTests();
         Meter();
         RecordingsTests();
         Music().GetAwaiter().GetResult();
@@ -188,6 +189,11 @@ static partial class DictationTests
         void New() { now = Ms(1000); mic = new(); engine = new(); texts = new(); s = new(mic, engine, () => now); s.Deliver = r => { texts.Add(r); return delivery?.Task ?? Task.FromResult(true); }; delivery = null; }
         void At(double ms) { now = Ms(1000 + ms); s.Tick(now); }
         void Hold(double ms, params float[][] sound) { s.Press(now); At(200); foreach (var x in sound) mic.Say(x); At(ms); s.Release(now); now += DictationSession.LongestTail; s.Tick(now); }
+
+        New(); s.Fix = text => text.Replace("Um.", ""); Hold(1500, Sound(1, .3)); engine.Asked[0].Answer.SetResult("Um.");
+        Check(texts.Count == 0 && s.Phase == DictationPhase.Idle, "only an \"um\": closes without pasting anything");
+        New(); s.Fix = _ => throw new InvalidOperationException(); Hold(1500, Sound(1, .3)); engine.Asked[0].Answer.SetResult("Hello there.");
+        Check(texts.Single().Text == "Hello there." && s.Phase == DictationPhase.Done, "if correcting fails, the words arrive as heard");
 
         New(); s.Press(now);
         Check(mic.Id == 1 && engine.Prepared == 1 && s.Phase == DictationPhase.Idle && s.IsBusy, "key down opens the microphone and loads the model, showing nothing");
@@ -414,7 +420,7 @@ static partial class DictationTests
         module.CreateMic = post => said = new RecordedMic(pcm, post);
         module.EngineCommand = () => new System.Diagnostics.ProcessStartInfo(exe, EngineProtocol.Command);
         var live = SettingsService.Instance;
-        live.UpdateDictation(d => { d.Enabled = true; d.Shortcut = "F24"; d.Model = Model.Id; });
+        live.UpdateDictation(d => { d.Enabled = true; d.Shortcut = "F24"; d.Model = Model.Id; d.Words = ["Kavya"]; }); // --dictation-hear says what the model makes of the name
         live.DeveloperMode = true;
         var window = createPod();
         window.Show();
@@ -482,7 +488,7 @@ static partial class DictationTests
             }
             if (results.Concat(holds).Select(r => r.Text).Distinct().Count() != 1) throw new Exception("Dictation: the same words every time");
             var waits = results.Concat(holds.Skip(1)).Select(r => r.Waited.TotalSeconds).Order().ToList();
-            Console.WriteLine($"20 holds and 20 double-taps{(redone > 0 ? $" ({redone} redone, someone was typing)" : "")}, all the same words. {pcm.Length / 16000.0:F1} s of speech ready after {waits[waits.Count / 2]:F2} s (slowest {waits[^1]:F2} s, first with loading {holds[0].Waited.TotalSeconds:F2} s)");
+            Console.WriteLine($"20 holds and 20 double-taps{(redone > 0 ? $" ({redone} redone, someone was typing)" : "")}, all the same words: \"{results[0].Text}\". {pcm.Length / 16000.0:F1} s of speech ready after {waits[waits.Count / 2]:F2} s (slowest {waits[^1]:F2} s, first with loading {holds[0].Waited.TotalSeconds:F2} s)");
 
             Check(!Directory.Exists(Recordings.Folder), "none of that was kept");
             live.UpdateDictation(d => d.KeepRecordings = true);

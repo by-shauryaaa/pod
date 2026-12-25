@@ -31,6 +31,7 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
     private TextPaster? _paster;
     private MediaPauser? _media;
     private Task<PasteTarget>? _target;
+    private TextFixes? _fixes; // made again when the settings change
     private double _faint, _faintAt;
     private string _keys = "";
     private readonly VoiceMeter _meter = new();
@@ -90,6 +91,7 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
     // Brings everything in line with the settings. The keyboard is only watched while there is a model to dictate with.
     private void Apply()
     {
+        _fixes = null;
         var settings = SettingsService.Instance.Dictation;
         var model = ModelStore.Get(settings.Model);
         // Switching the mod off also stops its download.
@@ -132,6 +134,9 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
         _session.Changed += OnSessionChanged;
         _session.Working += () => _target = TextPaster.LookAsync();
         _session.Deliver = DeliverAsync;
+        _session.Fix = text => (_fixes ??= new TextFixes(SettingsService.Instance.Dictation, Spelling.IsWord)).Apply(text);
+        // Starting Windows' spelling checker takes a moment, so not when the first text is waiting.
+        Task.Run(() => Spelling.IsWord("ready"));
         _paster = new TextPaster();
         _media = new MediaPauser(CreatePlayers());
         UserActivity.Instance.SessionChanged += OnLockChanged;

@@ -46,6 +46,8 @@ static partial class Program
         if (args.Contains("--dictation-split")) { DictationTests.SplitAsync(args[^2], args[^1]).GetAwaiter().GetResult(); return; }
         if (args.Contains("--dictation-engine")) { DictationTests.EngineAsync(args[^2], args[^1]).GetAwaiter().GetResult(); return; }
         if (args.Contains("--ui-media")) { DictationTests.RealPlayers(args[^1]); return; }
+        if (args.Contains("--dictation-hear")) { DictationTests.HearAsync(args[^2], args[^1]).GetAwaiter().GetResult(); return; }
+        if (args.Contains("--dictation-prose")) { DictationTests.Prose(args[^1]); return; }
         if (args.Contains("--dictation-tail")) { DictationTests.TailLoss(args[^1]); return; }
         if (args.Contains("--dictation-voice")) { DictationTests.Voice(args[^2], args[^1]); return; }
         if (args.Contains("--dictation-faces")) { DictationTests.Faces(args[^1]); return; }
