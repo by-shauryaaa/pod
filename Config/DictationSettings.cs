@@ -36,6 +36,10 @@ public class DictationSettings
     // Names and terms to spell your way, also when they were misheard a little (TextFixes).
     public List<string> Words { get; set; } = new();
     public List<DictationReplacement> Replacements { get; set; } = new();
+    // Words that couldn't be typed go to the clipboard. Off, the card offers to copy them.
+    public bool CopyUnpasted { get; set; } = true;
+    // The drawer lists the last few dictations, only in memory. Off keeps only the last one.
+    public bool KeepRecent { get; set; } = true;
     // Developer mode only: the last few dictations stay on this PC as sound and text (Recordings).
     public bool KeepRecordings { get; set; } = false;
     public DictationLook Look { get; set; } = DictationLook.BigMouth;

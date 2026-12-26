@@ -298,7 +298,7 @@ static partial class DictationTests
             module.Download.Start(); PumpUntil(() => module.Download.Problem != DownloadProblem.None, 3000); Shot("unavailable", "Can\u2019t download it right now", "Can\u2019t download", "Try again");
             web.Error = null; Click(circle, "Try again"); Check(PumpUntil(() => module.Session != null, 3000), "the moment it is there, dictation works, without a restart");
             Check(mini.MiniPresentation is { Visible: true, Text: "Dictate" } && miniChanged == 1, "and the mini appears"); Shot("ready", "Ready", "Say something", "Hold F24", "Talk");
-            live.UpdateDictation(d => d.HandsFreeShortcut = ""); module.LastText = "Can you send me the two files before lunch? I want to check them too."; Shot("lastwords", "Ready", "Last words", "before lunch", "Talk");
+            live.UpdateDictation(d => d.HandsFreeShortcut = ""); module.Remember("Can you send me the two files before lunch? I want to check them too."); Shot("lastwords", "Ready", "Last words", "before lunch", "Talk");
             live.PrivacyMode = true; Pump(50); Shot("hidden", "Ready", "Last words", "Hidden by Privacy mode"); Check(!DrawerText().Contains("lunch"), "Privacy mode hides the last text"); live.PrivacyMode = false;
 
             // Too old a processor: no download, also when another app's copy is here
@@ -312,8 +312,26 @@ static partial class DictationTests
             Check(session is { Phase: DictationPhase.Listening, IsHandsFree: true } && room == 1 && mic.Id == 1, "Talk closes the drawer and listens with nothing held");
             Pump(200); module.OnCardClicked(); Check(session.Phase == DictationPhase.Listening, "the second half of a double click doesn't stop it");
             mini.OnMiniClicked(); Check(session.Phase == DictationPhase.Listening && mic.Id == 1, "nor does another click on the mini");
+            var copies = new List<string>(); module.CopyInstead = text => { copies.Add(text); return Task.FromResult(true); };
             Pump(400); module.OnCardClicked(); Check(session.Phase == DictationPhase.Working, "a later click on the mouth does"); session.Cancel(); session.Stop();
             mini.OnMiniClicked(); Check(session.Phase == DictationPhase.Listening && room == 2, "the mini starts the same way"); session.Stop();
+
+            // What becomes of the text, and the list in the drawer
+            var paste = PasteResult.Pasted; module.PasteInstead = _ => paste;
+            DictationOutcome Say(string text, bool faint = false) { var said = module.Session!.Deliver(new(text, default, default, false, 20, TooFaint: faint)); Check(PumpUntil(() => said.IsCompleted, 3000), "delivered"); return said.Result; }
+            Check(Say("First one.") == DictationOutcome.Pasted && copies.Count == 0, "typed text leaves the clipboard alone"); paste = PasteResult.Nowhere;
+            Check(Say("Nowhere to type.") == DictationOutcome.Copied && copies.Single() == "Nowhere to type.", "text that couldn't be typed is copied");
+            Check(Say("We are idiots.", faint: true) == DictationOutcome.Held && copies.Count == 1, "but not when the words are probably wrong");
+            live.UpdateDictation(d => d.CopyUnpasted = false); Check(Say("Can you book the table for eight people on Friday evening?") == DictationOutcome.Held && copies.Count == 1, "nor with the switch off");
+            Shot("recent", "Copy text that couldn\u2019t be typed", "Last words", "eight people", "Earlier", "We are idiots.", "Nowhere to type.", "First one.", "Clear");
+            foreach (var part in Below<TextBlock>(window.CurrentPage!).Where(t => t.Text == "Copy text that couldn\u2019t be typed").Take(1)) { DependencyObject up = part; while (up is not StackPanel) up = VisualTreeHelper.GetParent(up); up = VisualTreeHelper.GetParent(up); while (up is not StackPanel) up = VisualTreeHelper.GetParent(up); Part((FrameworkElement)up, "obj/dictation-text-settings.png", Brushes.Black); }
+            stage.Height = 640; Pump(100); Save(circle, "obj/dictation-recent.png", 2);
+            Click(circle, "Copy: Nowhere to type."); Check(copies.Count == 2 && copies[1] == "Nowhere to type." && On(circle, "Copied: Nowhere to type.") != null, "each one can be copied again"); Pump(1600); Check(On(circle, "Copied: Nowhere to type.") == null, "the check mark goes away");
+            live.UpdateDictation(d => { d.Look = DictationLook.Lines; d.KeepReady = !d.KeepReady; }); Check(module.LastText!.StartsWith("Can you book"), "changing a setting keeps the list"); live.UpdateDictation(d => { d.Look = DictationLook.BigMouth; d.KeepReady = !d.KeepReady; });
+            for (int i = 1; i <= 12; i++) module.Remember($"Number {i}."); Pump(50); Check(DrawerText().Contains("Number 3.") && !DrawerText().Contains("Number 2."), "it keeps the last 10");
+            live.PrivacyMode = true; Pump(50); Check(!DrawerText().Contains("Number"), "Privacy mode hides them all"); live.PrivacyMode = false;
+            live.UpdateDictation(d => d.KeepRecent = false); Pump(50); Check(module.LastText == "Number 12." && !DrawerText().Contains("Number 11."), "off, only the last one stays"); live.UpdateDictation(d => { d.KeepRecent = true; d.CopyUnpasted = true; });
+            Click(circle, "Clear"); Check(module.LastText == null && DrawerText().Contains("Say something"), "Clear forgets everything");
 
             // The shortcut box, with real key presses that no other app gets.
             const byte caps = 0x14, ctrl = 0x11, winKey = 0x5B, a = 0x41, esc = 0x1B, f9 = 0x78, p = 0x50, alt = 0x12;

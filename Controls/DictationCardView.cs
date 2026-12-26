@@ -1,86 +1,201 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using AgyPet.Config;
 using AgyPet.Modules.Dictation;
 
 namespace AgyPet.Controls;
 
-// The dictation card: one drawn face, and the round button in the states that have one. It asks for the current face on every
-// frame, but only while it can be seen and something moves.
+// What the card says when the face alone can't. The button is optional; Help says what it does.
+public sealed record DictationMessage(string Text, Geometry Icon, Geometry? ButtonIcon = null, string Help = "");
+
+// The dictation card: one drawn face, which gives way to a message with a button, or gets Cancel and Finish beside it while
+// you talk hands-free. It asks for the current face on every frame, but only while it can be seen and something moves.
 public sealed class DictationCardView : Grid
 {
+    // The face lands first, then it makes room for the words.
+    public static readonly TimeSpan MessageDelay = TimeSpan.FromMilliseconds(550);
+    public const double HandsFreeWidth = 148;
+    private const double PaddingLeft = 13, PaddingRight = 15, Gap = 8, IconSize = 20, BadgeSize = 30, BadgeInset = 5, SideWidth = 32;
+
     private sealed class Drawing(DictationCardView card) : FrameworkElement
     {
         protected override void OnRender(DrawingContext c)
         {
             c.PushTransform(new TranslateTransform(ActualWidth / 2, ActualHeight / 2));
-            DictationFaces.Draw(c, card._look, card._face with { Press = card.Button.IsPressed ? 1 : 0 }, !PodMotion.Decorative);
+            DictationFaces.Draw(c, card._look, card._face, !PodMotion.Decorative);
             c.Pop();
         }
     }
 
-    // Invisible: the face draws it. A real button gets the click, the tooltip and screen readers.
-    private static readonly ControlTemplate ButtonShape = (ControlTemplate)XamlReader.Parse(
-        "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'><Ellipse Fill='Transparent'/></ControlTemplate>");
+    private static ControlTemplate Shape(string back, string trigger) => (ControlTemplate)XamlReader.Parse(
+        "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>" +
+        "<Grid x:Name='All' Background='Transparent' RenderTransformOrigin='.5,.5'>" + back + "<ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Grid>" +
+        "<ControlTemplate.Triggers>" + trigger + "<Trigger Property='IsPressed' Value='True'><Setter TargetName='All' Property='RenderTransform'><Setter.Value><ScaleTransform ScaleX='.92' ScaleY='.92'/></Setter.Value></Setter></Trigger>" +
+        "</ControlTemplate.Triggers></ControlTemplate>");
+    private static readonly ControlTemplate Badge = Shape("<Ellipse Fill='Black'/>", "");
+    // Only an icon, so the mouth stays the loudest thing in the pill. The whole height can be clicked.
+    private static readonly ControlTemplate Side = Shape("<Ellipse x:Name='Back' Fill='#29000000' Width='26' Height='26' Opacity='0'/>",
+        "<Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Back' Property='Opacity' Value='1'/></Trigger>");
+    private static readonly Dictionary<string, double> TextWidths = new();
 
     private readonly Func<DictationFace> _read;
     private readonly Drawing _drawing;
+    private readonly StackPanel _words = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center,
+        Margin = new Thickness(-200, 0, -200, 0), Visibility = Visibility.Collapsed }; // wider than the card while it grows
     private DictationFace _face;
     private DictationLook _look;
-    private bool _moving;
+    private DictationMessage? _message;
+    private bool _moving, _handsFree;
 
-    public Button Button { get; } = new()
-    {
-        Template = ButtonShape, Width = DictationFaces.ButtonSize, Height = DictationFaces.ButtonSize, Focusable = false,
-        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-        Margin = new Thickness(DictationFaces.ButtonX * 2, 0, 0, 0), Visibility = Visibility.Collapsed
-    };
+    public Button Button { get; } = new() { Template = Badge, Width = BadgeSize, Height = BadgeSize, Focusable = false, Margin = new Thickness(Gap, 0, 0, 0),
+        VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+    public Button Cancel { get; } = SideButton("Cancel", MaterialSymbols.Close, HorizontalAlignment.Left);
+    public Button Finish { get; } = SideButton("Finish", MaterialSymbols.Check, HorizontalAlignment.Right);
     public bool IsMoving => _moving;
     public DictationFace Face => _face;
+    public DictationMessage? Message => _message;
 
-    public DictationCardView(Func<DictationFace> read, Action pressed)
+    public DictationCardView(Func<DictationFace> read, Action pressed, Action? cancel = null, Action? finish = null)
     {
         _read = read;
-        _drawing = new Drawing(this);
-        Children.Add(_drawing);
-        Children.Add(Button);
+        _drawing = new Drawing(this) { RenderTransformOrigin = new Point(.5, .5), RenderTransform = new ScaleTransform() };
+        _words.RenderTransform = new TranslateTransform();
+        Button.RenderTransformOrigin = new Point(.5, .5);
+        Button.RenderTransform = new ScaleTransform();
+        foreach (UIElement child in new UIElement[] { _drawing, _words, Cancel, Finish }) Children.Add(child);
         Button.Click += (_, _) => pressed();
-        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(System.Windows.Controls.Primitives.ButtonBase.IsPressedProperty, typeof(Button))
-            .AddValueChanged(Button, (_, _) => _drawing.InvalidateVisual());
+        Cancel.Click += (_, _) => cancel?.Invoke();
+        Finish.Click += (_, _) => finish?.Invoke();
         AutomationProperties.SetLiveSetting(Button, AutomationLiveSetting.Assertive);
         IsVisibleChanged += (_, _) => { if (IsVisible) Refresh(); else SetMoving(false); };
     }
 
-    // help says what the button does. Null when there's no button.
-    public void Apply(DictationLook look, string? help)
+    private static Button SideButton(string name, Geometry icon, HorizontalAlignment side)
+    {
+        var button = new Button { Template = Side, Width = SideWidth, Focusable = false, HorizontalAlignment = side, ToolTip = name, Visibility = Visibility.Collapsed,
+            Content = PodHome.Icon(icon, IconSize, Brushes.Black) };
+        AutomationProperties.SetName(button, name);
+        return button;
+    }
+
+    // How wide the card has to be to say it.
+    public static double WidthOf(DictationMessage message)
+    {
+        if (!TextWidths.TryGetValue(message.Text, out double text))
+        {
+            var block = Words(message.Text);
+            block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            TextWidths[message.Text] = text = Math.Ceiling(block.DesiredSize.Width);
+        }
+        return PaddingLeft + IconSize + text + (message.ButtonIcon == null ? PaddingRight : Gap + BadgeSize + BadgeInset);
+    }
+
+    private static TextBlock Words(string text)
+    {
+        var block = PodHome.Text(text, 14, FontWeights.SemiBold);
+        block.TextTrimming = TextTrimming.None;
+        block.Margin = new Thickness(Gap, 0, 0, 1);
+        return block;
+    }
+
+    // message: null shows the face.
+    public void Apply(DictationLook look, DictationMessage? message, bool handsFree)
     {
         _look = look;
-        if (help != null && help != Button.ToolTip as string)
+        // Leaving: whatever is there stays on while the card closes.
+        if (_read().Phase != DictationPhase.Idle)
         {
-            Button.ToolTip = help;
-            AutomationProperties.SetName(Button, help);
-            if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
-                UIElementAutomationPeer.CreatePeerForElement(Button)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            Say(message);
+            ShowSides(handsFree && message == null);
         }
-        else if (help == null) Button.ToolTip = null;
         Refresh();
+    }
+
+    private bool Animates => PodMotion.Decorative && IsVisible && Opacity > 0;
+
+    private void Say(DictationMessage? message)
+    {
+        if (message == _message) return;
+        bool replaces = message != null && _message != null;
+        _message = message;
+        if (message != null)
+        {
+            _words.Children.Clear();
+            _words.Width = WidthOf(message);
+            _words.Children.Add(new Border { Width = IconSize, Margin = new Thickness(PaddingLeft, 0, 0, 0), Child = PodHome.Icon(message.Icon, IconSize, Brushes.Black) });
+            _words.Children.Add(Words(message.Text));
+            if (message.ButtonIcon is { } icon)
+            {
+                Button.Content = PodHome.Icon(icon, 19, new SolidColorBrush(PodPalette.Pink));
+                _words.Children.Add(Button);
+            }
+            Announce(message);
+        }
+        Button.Visibility = message?.ButtonIcon != null ? Visibility.Visible : Visibility.Collapsed;
+        _words.IsHitTestVisible = message != null;
+        _words.Visibility = Visibility.Visible;
+
+        var (shrink, slide, pop) = ((ScaleTransform)_drawing.RenderTransform, (TranslateTransform)_words.RenderTransform, (ScaleTransform)Button.RenderTransform);
+        double said = message != null ? 1 : 0;
+        if (!replaces)
+        {
+            Move(_drawing, OpacityProperty, 1 - said, 0, 160);
+            Move(shrink, ScaleTransform.ScaleXProperty, 1 - .7 * said, 0, 180);
+            Move(shrink, ScaleTransform.ScaleYProperty, 1 - .7 * said, 0, 180);
+        }
+        if (message == null) { Move(_words, OpacityProperty, 0, 0, 120); return; }
+        Move(_words, OpacityProperty, 1, replaces ? 0 : 90, 200, from: replaces ? .35 : 0);
+        Move(slide, TranslateTransform.YProperty, 0, 90, 260, from: replaces ? 0 : 9);
+        Move(pop, ScaleTransform.ScaleXProperty, 1, 260, 260, from: 0, spring: true);
+        Move(pop, ScaleTransform.ScaleYProperty, 1, 260, 260, from: 0, spring: true);
+    }
+
+    private void ShowSides(bool on)
+    {
+        if (_handsFree == on) return;
+        _handsFree = on;
+        foreach (var button in new[] { Cancel, Finish })
+        {
+            button.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            if (on) Move(button, OpacityProperty, 1, 120, 200, from: 0);
+        }
+    }
+
+    private void Move(IAnimatable target, DependencyProperty property, double to, double after, double ms, double? from = null, bool spring = false)
+    {
+        // An animation that is over still decides the value, so without one it has to be taken off.
+        if (!Animates) { target.BeginAnimation(property, null); ((DependencyObject)target).SetValue(property, to); return; }
+        double start = from ?? (double)((DependencyObject)target).GetValue(property);
+        IEasingFunction ease = spring ? new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = .5 } : new CubicEase { EasingMode = EasingMode.EaseOut };
+        target.BeginAnimation(property, new DoubleAnimationUsingKeyFrames { KeyFrames =
+        {
+            new DiscreteDoubleKeyFrame(start, KeyTime.FromTimeSpan(TimeSpan.Zero)),
+            new DiscreteDoubleKeyFrame(start, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(after))),
+            new EasingDoubleKeyFrame(to, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(after + ms)), ease)
+        } });
+    }
+
+    private void Announce(DictationMessage message)
+    {
+        Button.ToolTip = message.Help;
+        AutomationProperties.SetName(Button, $"{message.Text}. {message.Help}");
+        if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(Button)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     private void Refresh()
     {
-        bool still = !PodMotion.Decorative;
         var face = _read();
-        // Leaving: the last face stays on while the card closes.
         if (face.Phase != DictationPhase.Idle) _face = face;
         _drawing.InvalidateVisual();
-        bool offered = face.Phase is DictationPhase.NoSound or DictationPhase.Problem or DictationPhase.NotPasted && (still || face.Since >= DictationFaces.ButtonDelay);
-        Button.Visibility = offered ? Visibility.Visible : Visibility.Collapsed;
-        SetMoving(IsVisible && face.Phase != DictationPhase.Idle && !DictationFaces.IsSettled(face, still));
+        SetMoving(IsVisible && face.Phase != DictationPhase.Idle && !DictationFaces.IsSettled(face, !PodMotion.Decorative));
     }
 
     private void SetMoving(bool moving)

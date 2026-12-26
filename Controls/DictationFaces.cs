@@ -7,36 +7,32 @@ using AgyPet.Modules.Dictation;
 namespace AgyPet.Controls;
 
 // One moment of the dictation card. Since is seconds in this state, Clock seconds on a clock that never restarts,
-// LevelAgo how loud the voice was that many seconds ago (0 to 1), Press how far the round button is pushed in, Faint how far the
-// ear has leaned in because the voice is hard to hear (0 to 1).
-public readonly record struct DictationFace(DictationPhase Phase, double Since, double Clock, Func<double, double> LevelAgo, double Press = 0, double Faint = 0);
+// LevelAgo how loud the voice was that many seconds ago (0 to 1), Faint how far the ear has leaned in because the voice is hard to hear (0 to 1).
+public readonly record struct DictationFace(DictationPhase Phase, double Since, double Clock, Func<double, double> LevelAgo, double Faint = 0);
 
 // Draws the card's face: Big mouth or Lines. The numbers are those of docs/mockups/dictation-big-mouth.html and
 // dictation-faint.html, and the origin is
 // the card's centre. "still" is for reduced motion: it follows the voice but nothing moves by itself.
 public static class DictationFaces
 {
-    // The face lands first, then the button.
-    public const double ButtonDelay = 0.5, ButtonX = 30, ButtonSize = 32;
     private const double StateIcon = 25;
 
     private static readonly Brush Ink = Brushes.Black, Tooth = Brushes.White, Pink = Frozen(new SolidColorBrush(PodPalette.Pink));
     private static readonly Pen Lip = Round(Ink, 7), Tick = Round(Ink, 4), Wobble = Round(Ink, 6.5);
     private static readonly Geometry Frown = Curve(new(-18, 6), new(0, -12), new(18, 6));
 
-    public static bool HasButton(DictationPhase phase) => phase is DictationPhase.NoSound or DictationPhase.Problem or DictationPhase.NotPasted or DictationPhase.Copied;
-
     // Nothing will move any more until the state changes.
     public static bool IsSettled(DictationFace f, bool still) => f.Phase switch
     {
         DictationPhase.Listening => false,
         DictationPhase.Working => still,
-        _ => still || f.Since > 1.05
+        DictationPhase.Done or DictationPhase.Cancelled => still || f.Since > 1.05,
+        _ => true
     };
 
     public static void Draw(DrawingContext c, DictationLook look, DictationFace f, bool still)
     {
-        if (HasButton(f.Phase)) { DrawWithButton(c, look, f, still); return; }
+        if (f.Phase is DictationPhase.NoSound or DictationPhase.Problem or DictationPhase.NotPasted or DictationPhase.Copied) { DrawProblem(c, look, f); return; }
         if (f.Phase == DictationPhase.Listening && f.Faint > 0) { Strain(c, look, still ? f with { Faint = 1 } : f, still); return; }
         if (look == DictationLook.Lines) DrawLines(c, f, still);
         else DrawMouth(c, f, still);
@@ -59,38 +55,13 @@ public static class DictationFaces
         }
     }
 
-    // No sound, Not pasted and Copied: the same face makes room for the button.
-    private static void DrawWithButton(DrawingContext c, DictationLook look, DictationFace f, bool still)
+    // What you see for a moment before the card says what is wrong.
+    private static void DrawProblem(DrawingContext c, DictationLook look, DictationFace f)
     {
-        bool copied = f.Phase == DictationPhase.Copied, faint = f.Phase == DictationPhase.NotPasted && f.Faint > 0, unheard = f.Phase is DictationPhase.NoSound or DictationPhase.Problem;
-        double t = copied || still ? 9 : f.Since - ButtonDelay;
-        if (look == DictationLook.BigMouth)
-        {
-            c.PushTransform(new TranslateTransform(-17 * Ease(t / .25), 0));
-            if (copied) { c.PushTransform(new ScaleTransform(.6, .6)); Grin(c, f.Since, still); c.Pop(); }
-            else if (unheard) c.DrawGeometry(null, Lip, Frown);
-            else if (faint) Squiggle(c, 0, 4.5);
-            else Grit(c);
-            c.Pop();
-        }
-        else if (t < 0) { Bars(c, (_, _) => 3); return; }
-        else
-        {
-            c.PushOpacity(Ease(t / .2));
-            c.PushTransform(new TranslateTransform(-20, 0));
-            Icon(c, unheard ? MaterialSymbols.MicOff : faint ? MaterialSymbols.Hearing : copied ? MaterialSymbols.ContentPaste : MaterialSymbols.ContentPasteOff, StateIcon, Ink);
-            c.Pop();
-            c.Pop();
-        }
-        if (t <= 0) return;
-        double size = (still ? 1 : Math.Min(1.06, Spring(t / .3))) * (1 - f.Press * .08), icon = 18 * (copied && !still ? Spring(f.Since / .25) : 1);
-        if (size <= 0) return;
-        c.PushTransform(new TranslateTransform(ButtonX, 0));
-        c.PushTransform(new ScaleTransform(size, size));
-        c.DrawEllipse(Ink, null, default, ButtonSize / 2, ButtonSize / 2);
-        if (icon > 0) Icon(c, copied ? MaterialSymbols.Check : unheard ? MaterialSymbols.Refresh : MaterialSymbols.ContentCopy, icon, Pink);
-        c.Pop();
-        c.Pop();
+        if (look == DictationLook.Lines) Bars(c, (_, _) => 3);
+        else if (f.Phase is DictationPhase.NoSound or DictationPhase.Problem) c.DrawGeometry(null, Lip, Frown);
+        else if (f.Faint > 0) Squiggle(c, 0, 4.5);
+        else Grit(c);
     }
 
     // Listening, but the voice is hard to hear: a wobbly mouth (or dots) makes room for an ear that leans in.

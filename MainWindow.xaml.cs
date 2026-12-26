@@ -955,7 +955,7 @@ public partial class MainWindow : Window
 
         var (offsets, shellWidth) = ComputeOffsets(c => c == card
 
-            ? PodVisualSpec.GetCardWidth(presentation.Visibility, c.Module.NormalSize)
+            ? PodVisualSpec.GetCardWidth(presentation, c.Module.NormalSize)
 
             : c.Applied.Visibility == CardVisibility.Hidden ? 0.0 : c.TargetWidth);
 

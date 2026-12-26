@@ -33,6 +33,10 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
     private Task<PasteTarget>? _target;
     private TextFixes? _fixes; // made again when the settings change
     private double _faint, _faintAt;
+    private double? _faintSince, _warnedAt; // "Speak up a little" shows once in a dictation
+    private bool _warningOver;
+    private string? _held; // offered on the card, and nowhere else if it was meant for a password box
+    private (DictationMessage? Message, bool Holds) _shown;
     private string _keys = "";
     private readonly VoiceMeter _meter = new();
     private SpeechModel _model = ModelStore.Cohere;
@@ -51,8 +55,6 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? PresentationChanged;
 
-    // The last text, kept only in memory. Never one that went into a password box, as far as the app says it is one.
-    public string? LastText { get; internal set; }
     public event Action<DictationResult>? TextReady;
 
     // Replaced by tests.
@@ -60,6 +62,7 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
     internal Func<IMediaPlayers> CreatePlayers { get; set; } = () => new WindowsMediaPlayers();
     internal Func<ProcessStartInfo>? EngineCommand { get; set; }
     internal Func<string, PasteResult>? PasteInstead { get; set; }
+    internal Func<string, Task<bool>>? CopyInstead { get; set; }
 
     public DictationSession? Session => _session;
 
@@ -102,6 +105,7 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
         bool on = _started && IsEnabled && !_deleting && Download.State == ModelState.Ready;
         bool keep = settings.KeepRecordings && SettingsService.Instance.DeveloperMode;
         Recordings.SetOn(keep);
+        TrimRecent();
         // The engine holds one model, so another one means starting over.
         if (model != _model) { Deactivate(); _model = model; }
         string keys = on ? $"{settings.Shortcut}|{settings.HandsFreeShortcut}" : "";
@@ -127,7 +131,7 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
         var dispatcher = Dispatcher.CurrentDispatcher;
         var model = _model;
         _timer = new DispatcherTimer(DispatcherPriority.Send);
-        _timer.Tick += (_, _) => { _session?.Tick(Monotonic.Elapsed); Schedule(); };
+        _timer.Tick += (_, _) => { _session?.Tick(Monotonic.Elapsed); Schedule(); if (_shown != (Message, HoldsStill)) PresentationChanged?.Invoke(this, EventArgs.Empty); };
         _mic = CreateMic(action => dispatcher.BeginInvoke(DispatcherPriority.Send, action));
         _engine = new EngineClient(() => ModelStore.Find(model), UnloadAfter, EngineCommand);
         _session = new DictationSession(_mic, _engine, () => Monotonic.Elapsed);
@@ -165,29 +169,35 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
         _engine = null;
         _paster?.Dispose();
         _paster = null;
-        LastText = null;
+        _held = null;
+        ForgetRecent();
         PresentationChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private async Task<bool> DeliverAsync(DictationResult result)
+    private async Task<DictationOutcome> DeliverAsync(DictationResult result)
     {
-        LastText = result.Text;
         // If it stopped by itself, you may be somewhere else by now. If the voice was too faint, the words are probably wrong.
         var (outcome, isPassword) = result.StoppedItself || result.TooFaint || _paster == null ? (PasteResult.Nowhere, _target is { } looked && (await looked).IsPassword)
             : PasteInstead != null ? (PasteInstead(result.Text), false)
             : await _paster.PasteAsync(result.Text, _target ?? TextPaster.LookAsync());
-        if (isPassword && outcome == PasteResult.Pasted) LastText = null;
         if (!isPassword)
         {
+            Remember(result.Text, result.TooFaint);
             TextReady?.Invoke(result);
             if (result.Sound != null) _ = Task.Run(() => Recordings.Save(result, _model.Name, outcome == PasteResult.Pasted, DateTime.Now));
         }
-        return outcome == PasteResult.Pasted;
+        if (outcome == PasteResult.Pasted) return DictationOutcome.Pasted;
+        _held = result.Text;
+        // Words that are probably wrong, or a password, only replace what is on the clipboard if you ask.
+        bool copy = SettingsService.Instance.Dictation.CopyUnpasted && !result.TooFaint && !isPassword;
+        return copy && await CopyAsync(result.Text) ? DictationOutcome.Copied : DictationOutcome.Held;
     }
 
-    private async Task CopyLastAsync()
+    private Task<bool> CopyAsync(string text) => CopyInstead != null ? CopyInstead(text) : _paster?.CopyAsync(text) ?? Task.FromResult(false);
+
+    private async Task CopyHeldAsync()
     {
-        if (LastText is { } text && _paster is { } paster && await paster.CopyAsync(text)) _session?.Copied();
+        if (_held is { } text && await CopyAsync(text)) _session?.Copied();
     }
 
     private void WatchKeys(DictationSettings settings)
@@ -214,6 +224,8 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
 
     private void OnSessionChanged()
     {
+        if (_session?.Phase != DictationPhase.Listening) (_faintSince, _warnedAt, _warningOver) = (null, null, false);
+        if (_session?.Phase == DictationPhase.Idle) _held = null;
         if (_hook != null) _hook.TakeEscape = _session?.IsBusy == true;
         Schedule();
         KeepQuiet();
@@ -230,7 +242,14 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
     {
         if (_timer == null) return;
         _timer.Stop();
-        if (_session?.Deadline is not { } at) return;
+        if (_session is not { } session) return;
+        TimeSpan now = Monotonic.Elapsed;
+        TimeSpan? next = session.Deadline;
+        // The face gives way to the message, and once that has settled the pod holds still for its button.
+        if (MessageFor(session) != null)
+            foreach (var step in new[] { MessageAfter(session), MessageAfter(session) + SettlesIn })
+                if (step > session.InPhase && (next == null || now + step - session.InPhase < next)) next = now + step - session.InPhase;
+        if (next is not { } at) return;
         _timer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, (at - Monotonic.Elapsed).TotalMilliseconds));
         _timer.Start();
     }
@@ -251,29 +270,57 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
         ? CardPresentation.Hidden
         // One content key for every state, so the face moves from one to the next instead of fading.
         : new CardPresentation(CardVisibility.Normal, PodPalette.Pink, "dictation", TakesOver: true,
-            HoldsPointerCriticalUi: s.Phase is DictationPhase.NoSound or DictationPhase.Problem or DictationPhase.NotPasted);
+            HoldsPointerCriticalUi: HoldsStill, Width: Message is { } message ? DictationCardView.WidthOf(message) : ShowsSides ? DictationCardView.HandsFreeWidth : null);
 
-    public FrameworkElement CreateContentView() => new DictationCardView(ReadFace, OnButton);
+    // As small as ever while all is well. It only grows to say something, or to offer Cancel and Finish.
+    private bool ShowsSides => _session is { Phase: DictationPhase.Listening, IsHandsFree: true };
 
-    public void ApplyContent(FrameworkElement view) =>
-        (view as DictationCardView)?.Apply(SettingsService.Instance.Dictation.Look, _session?.Phase switch
-        {
-            DictationPhase.NoSound => "Can\u2019t hear you. Try again",
-            DictationPhase.Problem => _session.Problem switch
-            {
-                DictationProblem.MicrophoneBlocked => "Windows is blocking the microphone. Open settings",
-                DictationProblem.NoMicrophone => "No microphone found. Try again",
-                _ => "Something went wrong. Try again"
-            },
-            DictationPhase.NotPasted => _session.IsFaint ? "Could barely hear you. Copy the text anyway" : _session.StoppedItself ? "Stopped by itself. Copy the text" : "Couldn\u2019t paste. Copy the text",
-            _ => null
-        });
+    private static readonly TimeSpan SettlesIn = TimeSpan.FromMilliseconds(PodCardHost.MorphDurationMs + 50);
+    private const double WarnsFor = 2.2;
+
+    // After pressing Copy there is nothing to lead up to.
+    private static TimeSpan MessageAfter(DictationSession s) =>
+        !PodMotion.Decorative || s is { Phase: DictationPhase.Copied, CopiedByItself: false } ? TimeSpan.Zero : DictationCardView.MessageDelay;
+
+    private bool HoldsStill => _session is { } s && MessageFor(s)?.ButtonIcon != null && s.InPhase >= MessageAfter(s) + SettlesIn;
+
+    // What the card says now, or null while it shows the face.
+    public DictationMessage? Message => _session is not { } s ? null
+        : s.Phase == DictationPhase.Listening ? (_warnedAt != null && !_warningOver ? SpeakUp : null)
+        : s.InPhase >= MessageAfter(s) ? MessageFor(s) : null;
+
+    private static readonly DictationMessage
+        SpeakUp = new("Speak up a little", MaterialSymbols.Hearing),
+        SayAgain = new("Say that again?", MaterialSymbols.MicOff, MaterialSymbols.Refresh, "Listen again"),
+        AllowMic = new("Allow your mic", MaterialSymbols.MicOff, MaterialSymbols.Settings, "Open Windows\u2019 microphone settings"),
+        PlugIn = new("Plug in a mic", MaterialSymbols.MicOff, MaterialSymbols.Refresh, "Try again"),
+        TryAgain = new("Let\u2019s try that again", MaterialSymbols.Error, MaterialSymbols.Refresh, "Try again"),
+        NotSure = new("Not sure I got that", MaterialSymbols.Hearing, MaterialSymbols.ContentCopy, "Copy the text anyway"),
+        CopyIt = new("Copy your text", MaterialSymbols.ContentPasteOff, MaterialSymbols.ContentCopy, "Copy the text"),
+        Copied = new("Copied, paste anywhere", MaterialSymbols.Check);
+
+    private static DictationMessage? MessageFor(DictationSession s) => s.Phase switch
+    {
+        DictationPhase.NoSound => SayAgain,
+        DictationPhase.Problem => s.Problem switch { DictationProblem.MicrophoneBlocked => AllowMic, DictationProblem.NoMicrophone => PlugIn, _ => TryAgain },
+        DictationPhase.NotPasted => s.IsFaint ? NotSure : CopyIt,
+        DictationPhase.Copied => Copied,
+        _ => null
+    };
+
+    public FrameworkElement CreateContentView() => new DictationCardView(ReadFace, OnButton, () => OnSide(s => s.Cancel()), () => OnSide(s => s.Click(Monotonic.Elapsed)));
+
+    public void ApplyContent(FrameworkElement view)
+    {
+        _shown = (Message, HoldsStill);
+        (view as DictationCardView)?.Apply(SettingsService.Instance.Dictation.Look, _shown.Message, ShowsSides);
+    }
 
     private DictationFace ReadFace()
     {
         double now = Monotonic.Elapsed.TotalSeconds;
         if (_session is not { } s) return new(DictationPhase.Idle, 0, now, _meter.Ago);
-        if (s.Phase == DictationPhase.Listening) _meter.Update(s.Level, now);
+        if (s.Phase == DictationPhase.Listening) { _meter.Update(s.Level, now); WatchVoice(s, now); }
         // The ear takes a moment to lean in or out.
         double step = (now - _faintAt) / 0.45;
         _faintAt = now;
@@ -281,15 +328,34 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
         return new(s.Phase, s.InPhase.TotalSeconds, now, _meter.Ago, Faint: _faint);
     }
 
+    // The words take the mouth's place only briefly: you are still talking, and it shows that pod listens.
+    private void WatchVoice(DictationSession s, double now)
+    {
+        if (_warningOver) return;
+        bool changed = false;
+        if (_warnedAt is { } at) changed = _warningOver = now - at >= WarnsFor;
+        else if (!s.IsFaint) _faintSince = null;
+        else if (now - (_faintSince ??= now) >= (PodMotion.Decorative ? DictationCardView.MessageDelay.TotalSeconds : 0)) (_warnedAt, changed) = (now, true);
+        // Not in the middle of drawing a frame.
+        if (changed) Dispatcher.CurrentDispatcher.BeginInvoke(() => PresentationChanged?.Invoke(this, EventArgs.Empty));
+    }
+
     public void SetHovered(bool hovered) => _session?.SetHovered(hovered);
 
-    // The rest of the card ends a hands-free dictation. The states with a button only listen to the button.
+    // The rest of the card ends a hands-free dictation too. The states with a button only listen to the button.
     public void OnCardClicked() { if (Monotonic.Elapsed >= _clicksCountFrom) _session?.Click(Monotonic.Elapsed); }
+
+    private void OnSide(Action<DictationSession> act)
+    {
+        if (_session is not { } s || Monotonic.Elapsed < _clicksCountFrom) return;
+        act(s);
+        OnSessionChanged();
+    }
 
     private void OnButton()
     {
         if (_session is not { } s) return;
-        if (s.Phase == DictationPhase.NotPasted) _ = CopyLastAsync();
+        if (s.Phase == DictationPhase.NotPasted) _ = CopyHeldAsync();
         else if (s.Phase == DictationPhase.Problem && s.Problem == DictationProblem.MicrophoneBlocked)
             Process.Start(new ProcessStartInfo("ms-settings:privacy-microphone") { UseShellExecute = true })?.Dispose();
         else if (s.Phase is DictationPhase.NoSound or DictationPhase.Problem) s.Retry(Monotonic.Elapsed);

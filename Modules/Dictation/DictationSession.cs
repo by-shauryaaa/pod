@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 namespace AgyPet.Modules.Dictation;
 
 public enum DictationPhase { Idle, Listening, Working, Done, Cancelled, NoSound, Problem, NotPasted, Copied }
+// What became of the text: typed, put on the clipboard, or only offered.
+public enum DictationOutcome { Pasted, Copied, Held }
 public enum DictationProblem { None, MicrophoneBlocked, NoMicrophone, EngineFailed }
 
 // Everything is raised on the thread that created the session. Each Start gets its own id, so late sound from an old one is ignored.
@@ -76,6 +78,8 @@ public sealed class DictationSession
     public TimeSpan InPhase => _clock() - _entered;
     // It ran out of time or heard nothing for too long, instead of you ending it.
     public bool StoppedItself => _stoppedItself;
+    // The text went to the clipboard without anyone pressing Copy.
+    public bool CopiedByItself { get; private set; }
     public bool IsHandsFree => _trigger.IsHandsFree;
     // Listening or working: Esc belongs to pod.
     public bool IsBusy => _trigger.IsActive || Phase == DictationPhase.Working && !_delivering;
@@ -85,8 +89,8 @@ public sealed class DictationSession
     public bool KeepSound { get; set; }
 
     public event Action? Changed;
-    // Puts the text where it belongs. False means it had nowhere to go, and the card offers to copy it.
-    public Func<DictationResult, Task<bool>> Deliver { get; set; } = _ => Task.FromResult(true);
+    // Puts the text where it belongs, and says how that went.
+    public Func<DictationResult, Task<DictationOutcome>> Deliver { get; set; } = _ => Task.FromResult(DictationOutcome.Pasted);
     // Corrects the finished text. Whatever goes wrong there, the words as heard are still good.
     public Func<string, string> Fix { get; set; } = text => text;
     // The recording has ended and the words are being worked out.
@@ -103,7 +107,9 @@ public sealed class DictationSession
                 _ when _trigger.IsActive => null,
                 DictationPhase.Done => _phaseSince + TimeSpan.FromSeconds(1.4),
                 DictationPhase.Cancelled => _phaseSince + TimeSpan.FromSeconds(0.8),
-                DictationPhase.Copied => _phaseSince + TimeSpan.FromSeconds(1.2),
+                DictationPhase.Copied when !CopiedByItself => _phaseSince + TimeSpan.FromSeconds(1.6),
+                // Nobody may be looking when it stopped by itself.
+                DictationPhase.Copied => _phaseSince + TimeSpan.FromSeconds(_stoppedItself ? 30 : 4.5),
                 _ when _hovered => null,
                 DictationPhase.NoSound or DictationPhase.Problem => _phaseSince + TimeSpan.FromSeconds(6),
                 DictationPhase.NotPasted => _phaseSince + TimeSpan.FromSeconds(30),
@@ -131,7 +137,7 @@ public sealed class DictationSession
         Changed?.Invoke();
     }
 
-    public void Copied() { if (Phase == DictationPhase.NotPasted) Enter(DictationPhase.Copied); }
+    public void Copied() { if (Phase == DictationPhase.NotPasted) { CopiedByItself = false; Enter(DictationPhase.Copied); } }
 
     public void Cancel()
     {
@@ -284,10 +290,12 @@ public sealed class DictationSession
             var result = new DictationResult(text, spoken, _clock() - _finished, _stoppedItself, _clarity, whole, whole == null ? null : texts, _tooFaint);
             _delivering = true; // too late for Esc: the text may already be there
             Changed?.Invoke();
-            bool delivered;
-            try { delivered = await Deliver(result); }
+            DictationOutcome outcome;
+            try { outcome = await Deliver(result); }
             finally { _delivering = false; }
-            if (!ct.IsCancellationRequested) Enter(delivered ? DictationPhase.Done : DictationPhase.NotPasted);
+            if (ct.IsCancellationRequested) return;
+            CopiedByItself = outcome == DictationOutcome.Copied;
+            Enter(outcome switch { DictationOutcome.Pasted => DictationPhase.Done, DictationOutcome.Copied => DictationPhase.Copied, _ => DictationPhase.NotPasted });
         }
         catch (Exception) when (ct.IsCancellationRequested) { }
         catch (Exception)

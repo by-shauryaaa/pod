@@ -115,6 +115,35 @@ public static class PodHome
         return row;
     }
 
+    public static TextBlock Small(string text)
+    {
+        var block = Text(text, 11.5, FontWeights.SemiBold);
+        block.Margin = new Thickness(4, 8, 4, 0);
+        return block;
+    }
+
+    // One line of a list; pressing it copies the whole text, and pointing at it shows it.
+    public static Button CopyRow(string text, string detail, Geometry icon, string name, string full, Action action)
+    {
+        var row = new Grid { Margin = new Thickness(10, 0, 8, 0) };
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var time = Text(detail, 11, FontWeights.Medium);
+        time.Margin = new Thickness(6, 0, 5, 0);
+        foreach (var part in new FrameworkElement[] { Text(text.ReplaceLineEndings(" "), 12.5, FontWeights.Medium), time, Icon(icon, 15, Brushes.Black) })
+        {
+            Grid.SetColumn(part, row.Children.Count);
+            row.Children.Add(part);
+        }
+        var tint = new Border { Background = new SolidColorBrush(PodVisualSpec.TransparentBlackBox), CornerRadius = new CornerRadius(10), Child = row };
+        var button = Pill(tint, name, action, filled: false, outline: null);
+        button.Height = 28;
+        button.Margin = new Thickness(0, 4, 0, 0);
+        button.ToolTip = new TextBlock { Text = full, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 };
+        return button;
+    }
+
     // Previous, play and next in one grey pill, like the Music card's.
     public static FrameworkElement Transport(Action? previous, Action? play, Action? next)
     {
@@ -151,7 +180,7 @@ public static class PodHome
         return block;
     }
 
-    private static System.Windows.Shapes.Path Icon(Geometry data, double size, Brush fill) =>
+    internal static System.Windows.Shapes.Path Icon(Geometry data, double size, Brush fill) =>
         new() { Data = MaterialSymbols.Framed(data), Width = size, Height = size, Stretch = Stretch.Uniform, Fill = fill,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
 

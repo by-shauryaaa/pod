@@ -185,8 +185,8 @@ static partial class DictationTests
     static void SessionTests()
     {
         TimeSpan now = default;
-        FakeMic mic = null!; FakeEngine engine = null!; DictationSession s = null!; List<DictationResult> texts = null!; TaskCompletionSource<bool>? delivery = null;
-        void New() { now = Ms(1000); mic = new(); engine = new(); texts = new(); s = new(mic, engine, () => now); s.Deliver = r => { texts.Add(r); return delivery?.Task ?? Task.FromResult(true); }; delivery = null; }
+        FakeMic mic = null!; FakeEngine engine = null!; DictationSession s = null!; List<DictationResult> texts = null!; TaskCompletionSource<DictationOutcome>? delivery = null;
+        void New() { now = Ms(1000); mic = new(); engine = new(); texts = new(); s = new(mic, engine, () => now); s.Deliver = r => { texts.Add(r); return delivery?.Task ?? Task.FromResult(DictationOutcome.Pasted); }; delivery = null; }
         void At(double ms) { now = Ms(1000 + ms); s.Tick(now); }
         void Hold(double ms, params float[][] sound) { s.Press(now); At(200); foreach (var x in sound) mic.Say(x); At(ms); s.Release(now); now += DictationSession.LongestTail; s.Tick(now); }
 
@@ -247,10 +247,10 @@ static partial class DictationTests
         engine.Asked[0].Answer.SetResult("First."); Check(texts.Single().Text == "First. Second.", "and keeps them in order");
 
         New(); Hold(9000, Quiet(1), Sound(8, .006)); Check(engine.Asked.Count == 1, "a faint voice still goes to the model");
-        bool? told = null; s.Deliver = r => { told = r.TooFaint; return Task.FromResult(!r.TooFaint); };
+        bool? told = null; s.Deliver = r => { told = r.TooFaint; return Task.FromResult(r.TooFaint ? DictationOutcome.Held : DictationOutcome.Pasted); };
         engine.Asked[0].Answer.SetResult("We are idiots."); Check(told == true && s is { Phase: DictationPhase.NotPasted, IsFaint: true }, "but is held back, saying why");
         s.Copied(); Check(s is { Phase: DictationPhase.Copied, IsFaint: false }, "and can be copied");
-        now += Ms(1200); s.Tick(now); s.Press(now); now += Ms(200); s.Tick(now); mic.Say(Quiet(1)); mic.Say(Sound(8, .006)); Check(s is { Phase: DictationPhase.Listening, IsFaint: true }, "you are told while talking");
+        now += Ms(1600); s.Tick(now); s.Press(now); now += Ms(200); s.Tick(now); mic.Say(Quiet(1)); mic.Say(Sound(8, .006)); Check(s is { Phase: DictationPhase.Listening, IsFaint: true }, "you are told while talking");
         mic.Say(Sound(3, .3)); Check(!s.IsFaint, "until you speak up"); now += Ms(12000); s.Release(now); now += DictationSession.LongestTail; s.Tick(now);
         engine.Asked[1].Answer.SetResult("Clear."); Check(told == false && s.Phase == DictationPhase.Done, "and then it is pasted");
 
@@ -264,12 +264,15 @@ static partial class DictationTests
         Hold(1000, Sound(1, .3)); engine.Asked[0].Answer.SetResult("Text.");
         Check(s is { Phase: DictationPhase.Working, IsBusy: false } && working == 1, "while pasting it still looks busy, but Esc belongs to the app again");
         s.Cancel(); Check(s.Phase == DictationPhase.Working, "and it's too late to cancel");
-        delivery.SetResult(false); Check(s.Phase == DictationPhase.NotPasted, "nowhere to paste offers a copy");
+        delivery.SetResult(DictationOutcome.Held); Check(s.Phase == DictationPhase.NotPasted, "nowhere to paste offers a copy");
         now += TimeSpan.FromSeconds(29.9); s.Tick(now); Check(s.Phase == DictationPhase.NotPasted, "for 30 s");
         s.SetHovered(true); now += TimeSpan.FromSeconds(90); s.Tick(now); Check(s.Phase == DictationPhase.NotPasted && s.Deadline == null, "longer while pointing at it");
-        s.SetHovered(false); s.Copied(); Check(s.Phase == DictationPhase.Copied, "copied");
-        now += Ms(1200); s.Tick(now); Check(s.Phase == DictationPhase.Idle, "then it leaves");
+        s.SetHovered(false); s.Copied(); Check(s is { Phase: DictationPhase.Copied, CopiedByItself: false }, "copied");
+        now += Ms(1600); s.Tick(now); Check(s.Phase == DictationPhase.Idle, "then it leaves");
         s.Copied(); Check(s.Phase == DictationPhase.Idle, "a late copy changes nothing");
+        New(); s.Deliver = _ => Task.FromResult(DictationOutcome.Copied); Hold(1000, Sound(1, .3)); engine.Asked[0].Answer.SetResult("Text.");
+        Check(s is { Phase: DictationPhase.Copied, CopiedByItself: true }, "copied without being asked"); now += Ms(4400); s.Tick(now); Check(s.Phase == DictationPhase.Copied, "it says so long enough to read");
+        now += Ms(100); s.Tick(now); Check(s.Phase == DictationPhase.Idle, "and then leaves");
 
         New(); s.Press(now); At(200); mic.Say(Sound(1, .3)); s.Stop(); Check(s.Phase == DictationPhase.Idle && mic.Discards == 1 && s.Deadline == null, "switching the mod off ends everything");
     }
@@ -416,6 +419,7 @@ static partial class DictationTests
         var outcome = AgyPet.Native.PasteResult.Pasted;
         int pastes = 0; RecordedMic said = null!;
         module.PasteInstead = _ => { pastes++; return outcome; }; // the window in front belongs to whoever is using the PC
+        string? copied = null; module.CopyInstead = text => { copied = text; return Task.FromResult(true); }; // nor their clipboard
         var tune = new FakePlayer(); module.CreatePlayers = () => new FakePlayers { All = { tune } }; // never the music of whoever is using the PC
         module.CreateMic = post => said = new RecordedMic(pcm, post);
         module.EngineCommand = () => new System.Diagnostics.ProcessStartInfo(exe, EngineProtocol.Command);
@@ -491,15 +495,16 @@ static partial class DictationTests
             Console.WriteLine($"20 holds and 20 double-taps{(redone > 0 ? $" ({redone} redone, someone was typing)" : "")}, all the same words: \"{results[0].Text}\". {pcm.Length / 16000.0:F1} s of speech ready after {waits[waits.Count / 2]:F2} s (slowest {waits[^1]:F2} s, first with loading {holds[0].Waited.TotalSeconds:F2} s)");
 
             Check(!Directory.Exists(Recordings.Folder), "none of that was kept");
-            live.UpdateDictation(d => d.KeepRecordings = true);
+            live.UpdateDictation(d => { d.KeepRecordings = true; d.CopyUnpasted = false; });
             outcome = AgyPet.Native.PasteResult.Nowhere;
             Down(f24); Pump(300); Up(f24);
             Check(Until(() => session.Phase == DictationPhase.NotPasted, 5000), "nowhere to paste offers a copy");
             var card = Card(window); var view = (AgyPet.Controls.DictationCardView)card.ActiveView;
             Check(view.Button.Visibility != System.Windows.Visibility.Visible, "the face lands before its button");
             Pump(1300); Shot("notpasted");
-            Check(view.Button is { Visibility: System.Windows.Visibility.Visible, ToolTip: "Couldn\u2019t paste. Copy the text" } && !view.IsMoving, "then the button is there and the card is at rest");
-            Check(card.Applied.HoldsPointerCriticalUi && Math.Abs(card.Width - 100) < .01, "and the pod holds still for it");
+            Check(view.Button is { Visibility: System.Windows.Visibility.Visible, ToolTip: "Copy the text" } && !view.IsMoving, "then the button is there and the card is at rest");
+            Check(view.Message?.Text == "Copy your text" && copied == null, "it says what to do, and left the clipboard alone");
+            Check(card.Applied.HoldsPointerCriticalUi && Math.Abs(card.Width - AgyPet.Controls.DictationCardView.WidthOf(view.Message!)) < .01, "and the pod holds still for it, as wide as the words");
             module.OnCardClicked(); Pump(30); Check(session.Phase == DictationPhase.NotPasted, "only the button copies");
             Check(Until(() => Directory.Exists(Recordings.Folder) && Directory.GetFiles(Recordings.Folder, "*.txt").Length == 1, 2000), "with the switch on, it is kept");
             Check(ReadWav(Directory.GetFiles(Recordings.Folder, "*.wav")[0]).SequenceEqual(pcm) && session.Phase == DictationPhase.NotPasted, "sound and all, and switching it didn't disturb the card");
@@ -512,20 +517,22 @@ static partial class DictationTests
             float Times(float[] sound) { var v = new VoiceClarity(); v.Add(sound); return v.Times; }
             double hiss = .001; while (Times(Hiss(hiss)) > 4.2) hiss *= 1.03;
             said.Says = Hiss(hiss); int pasted = pastes;
-            do { Down(f24); Pump(900); } while (session.Phase != DictationPhase.Listening && Spoiled(20));
+            do { Down(f24); Pump(500); } while (session.Phase != DictationPhase.Listening && Spoiled(20));
             card = Card(window); view = (AgyPet.Controls.DictationCardView)card.ActiveView;
-            Check(session.IsFaint && view.Face.Faint == 1, "the ear leans in while a faint voice talks"); Shot("faint"); Up(f24);
+            Check(Until(() => session.IsFaint && (view = (AgyPet.Controls.DictationCardView)card.ActiveView).Face.Faint == 1, 1000), "the ear leans in while a faint voice talks"); Shot("faint");
+            Check(Until(() => view.Message?.Text == "Speak up a little", 2500), "then it asks for more voice"); Pump(500); Shot("faint-asks");
+            Check(Until(() => view.Message == null, 3000), "and the mouth comes back while they talk"); Up(f24);
             Check(Until(() => session.Phase is DictationPhase.NotPasted or DictationPhase.NoSound, 8000), "a faint dictation ends");
             Pump(1300); Shot("faint-held");
             Console.WriteLine($"Faint ({Times(said.Says):F1} times the background): {session.Phase}, \"{(results.Count > 20 ? results[20].Text : "")}\"");
-            Check(pastes == pasted && session.Phase == DictationPhase.NotPasted && (string)view.Button.ToolTip == "Could barely hear you. Copy the text anyway", "its words are held back and offered");
+            Check(pastes == pasted && session.Phase == DictationPhase.NotPasted && (string)view.Button.ToolTip == "Copy the text anyway" && copied == null, "its words are held back and offered");
             said.Says = pcm; results.RemoveAt(20); session.Cancel();
 
             // Only sent while pod is taking Esc, so it can't reach another app.
             do { Down(f24); Pump(300); } while (!session.IsBusy && Spoiled(20));
             Check(session.IsBusy, "listening before Esc"); Check(Until(() => tune.Now == MediaNow.Paused, 1000), "music is paused"); Down(esc); Up(esc); Pump(50);
             Check(session.Phase == DictationPhase.Cancelled, "Esc cancels"); Up(f24); Pump(1200);
-            Check(results.Count == 20 && session.Phase == DictationPhase.Idle, "and nothing arrives later");
+            Check(results.Count == 20 && session.Phase == DictationPhase.Idle && copied == null, "and nothing arrives later");
             Check(tune.Now == MediaNow.Playing && tune.Pauses == tune.Plays, "and the music plays again");
             Console.WriteLine($"Music paused {tune.Pauses} times and came back {tune.Plays} times");
             Check(!view.IsMoving && card.Visibility != System.Windows.Visibility.Visible, "hidden, the card draws nothing");
@@ -763,7 +770,7 @@ static partial class DictationTests
         Check(!Directory.Exists(Recordings.Folder), "and the empty folder");
 
         var mic = new FakeMic(); var engine = new FakeEngine(); TimeSpan now = Ms(1000); var got = new List<DictationResult>();
-        var s = new DictationSession(mic, engine, () => now) { Deliver = r => { got.Add(r); return Task.FromResult(true); } };
+        var s = new DictationSession(mic, engine, () => now) { Deliver = r => { got.Add(r); return Task.FromResult(DictationOutcome.Pasted); } };
         foreach (bool keep in new[] { false, true })
         {
             s.KeepSound = keep;

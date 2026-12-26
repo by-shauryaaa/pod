@@ -24,7 +24,7 @@ public sealed class DictationPage : SettingsPage
     private static DictationModule? Module => ModuleRegistry.Get(DictationModule.ModuleId) as DictationModule;
 
     private readonly StackPanel _mainStack;
-    private readonly CheckBox _enableSwitch, _doubleTap, _pauseMusic, _offInFullScreen, _keepReady, _keepRecordings, _tidyUp;
+    private readonly CheckBox _enableSwitch, _doubleTap, _pauseMusic, _offInFullScreen, _keepReady, _keepRecordings, _tidyUp, _copyUnpasted, _keepRecent;
     private readonly WordLists _lists = new();
     private readonly ShortcutBox _shortcut, _handsFree;
     private readonly TextBlock _shortcutNote, _handsFreeNote, _microphoneNote;
@@ -87,8 +87,14 @@ public sealed class DictationPage : SettingsPage
 
         if (SettingsUi.MiniRow("dictation.talk") is { } mini) Add("MINIS", "mini", SettingsUi.Card(mini));
 
+        _copyUnpasted = Toggle(settings.CopyUnpasted, (d, on) => d.CopyUnpasted = on, "Copy text that couldn\u2019t be typed");
+        _keepRecent = Toggle(settings.KeepRecent, (d, on) => d.KeepRecent = on, "Remember recent dictations");
+        Add("YOUR TEXT", "text", SettingsUi.Card(
+            SettingsUi.Row("Copy text that couldn\u2019t be typed", "It replaces what you copied before. Off, pod waits with a copy button instead.", _copyUnpasted),
+            SettingsUi.Row("Remember recent dictations", $"Your last {DictationModule.MostRecent} are in pod\u2019s drawer until pod closes. Off keeps only the last one.", _keepRecent)));
+
         Add("PRIVACY", "privacy", SettingsUi.Card(SettingsUi.Row("Your voice stays on this PC",
-            "Downloading the model is the only time Dictation uses the internet. pod remembers only your last text, and forgets it when it closes.")));
+            "Downloading the model is the only time Dictation uses the internet. pod never saves what you say: your recent dictations are only in memory, and gone when it closes.")));
 
         // For testing only, so these stay behind Developer mode for good.
         _speechModel = SettingsUi.Segmented(ModelStore.All.Select(m => (m.Id, m.Name)).ToArray(), settings.Model,
@@ -136,7 +142,7 @@ public sealed class DictationPage : SettingsPage
                 double now = PodMotion.Decorative ? clock.Elapsed.TotalSeconds + 1 : 1.31; // mid-word when nothing may move
                 return new DictationFace(DictationPhase.Listening, 9, now, ago => PretendVoice(now - ago));
             }, () => { }) { IsHitTestVisible = false };
-            face.Apply(look, null);
+            face.Apply(look, null, handsFree: false);
             var pod = new Border
             {
                 Width = PodVisualSpec.GetNormalCardWidth(NormalPodSize.Small) + 6, Height = 46, CornerRadius = new CornerRadius(23), BorderThickness = new Thickness(3), BorderBrush = Brushes.Black,
@@ -284,6 +290,8 @@ public sealed class DictationPage : SettingsPage
         _pauseMusic.IsChecked = d.PauseMusic;
         _offInFullScreen.IsChecked = d.OffInFullScreen;
         _keepReady.IsChecked = d.KeepReady;
+        _copyUnpasted.IsChecked = d.CopyUnpasted;
+        _keepRecent.IsChecked = d.KeepRecent;
         _keepRecordings.IsChecked = d.KeepRecordings;
         _tidyUp.IsChecked = d.TidyUp;
         _lists.Refresh();

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -21,7 +22,7 @@ public sealed partial class DictationModule
     private ModelDownload? _download;
     private TimeSpan _clicksCountFrom;
     private string _status = "";
-    private bool _copied;
+    private RecentText? _copied;
 
     // Replaced by tests.
     internal Func<SpeechModel, Action<Action>, ModelDownload> CreateDownload { get; set; } = (model, post) => new ModelDownload(model, post);
@@ -155,26 +156,77 @@ public sealed partial class DictationModule
             }
 
             System.Windows.Controls.Button TalkButton() => PodHome.Button("Talk", Talk, filled: true, PodPalette.Pink);
-            if (LastText is not { } text)
+            if (_recent.Count == 0)
                 return new("Say something", null, "Say something", "ready|" + key, () => new FrameworkElement[]
                     { PodHome.Note($"Hold {key}, or press Talk and don\u2019t hold anything."), PodHome.Row(TalkButton()) });
 
             bool hidden = PodPrivacy.Hides(PodPrivacy.Dictation);
-            return new("Last words", null, "Last words", $"{hidden}|{_copied}|{text}", () => new FrameworkElement[]
-            {
-                PodHome.Quote(hidden ? "Hidden by Privacy mode" : text),
-                PodHome.Row(PodHome.Round(_copied ? MaterialSymbols.Check : MaterialSymbols.ContentCopy, _copied ? "Copied" : "Copy", () => _ = CopyFromDrawerAsync()), TalkButton())
-            });
+            return new("Last words", null, "Last words", $"{hidden}|{(_copied is { } c ? _recent.IndexOf(c) : -1)}|{_recentVersion}", () => RecentParts(hidden, TalkButton()));
         }
     }
 
-    private async Task CopyFromDrawerAsync()
+    private IEnumerable<FrameworkElement> RecentParts(bool hidden, System.Windows.Controls.Button talk)
     {
-        if (LastText is not { } text || _paster is not { } paster || !await paster.CopyAsync(text)) return;
-        _copied = true;
+        var last = _recent[0];
+        yield return PodHome.Quote(hidden ? "Hidden by Privacy mode" : last.Text);
+        if (last.Unsure && !hidden) yield return PodHome.Small("Hard to hear, so check it");
+        yield return PodHome.Row(PodHome.Round(_copied == last ? MaterialSymbols.Check : MaterialSymbols.ContentCopy, _copied == last ? "Copied" : "Copy", () => _ = CopyRecentAsync(last)), talk);
+        if (hidden) yield break;
+        if (_recent.Count > 1) yield return PodHome.Small("Earlier");
+        foreach (var one in _recent.Skip(1))
+            yield return PodHome.CopyRow(one.Text, one.At.ToString("t"), _copied == one ? MaterialSymbols.Check : one.Unsure ? MaterialSymbols.Hearing : MaterialSymbols.ContentCopy,
+                $"{(_copied == one ? "Copied" : "Copy")}: {one.Text}", one.Text + (one.Unsure ? "\n\nHard to hear, so check it" : ""), () => _ = CopyRecentAsync(one));
+        yield return PodHome.Row(PodHome.Button("Clear", ForgetRecent, filled: false, PodPalette.Pink));
+    }
+
+    public const int MostRecent = 10;
+
+    // Newest first, and only in memory. Never what went into a password box, as far as the app says it is one.
+    private sealed class RecentText(string text, DateTime at, bool unsure)
+    {
+        public string Text => text;
+        public DateTime At => at;
+        public bool Unsure => unsure;
+    }
+
+    private readonly List<RecentText> _recent = new();
+    private int _recentVersion;
+
+    public string? LastText => _recent.FirstOrDefault()?.Text;
+
+    internal void Remember(string text, bool unsure = false)
+    {
+        _recent.Insert(0, new(text, DateTime.Now, unsure));
+        _recentVersion++;
+        TrimRecent();
+        PresentationChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void TrimRecent()
+    {
+        int most = SettingsService.Instance.Dictation.KeepRecent ? MostRecent : 1;
+        if (_recent.Count <= most) return;
+        _recent.RemoveRange(most, _recent.Count - most);
+        _recentVersion++;
+        PresentationChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ForgetRecent()
+    {
+        if (_recent.Count == 0) return;
+        _recent.Clear();
+        _recentVersion++;
+        PresentationChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task CopyRecentAsync(RecentText one)
+    {
+        if (!await CopyAsync(one.Text)) return;
+        _copied = one;
         PresentationChanged?.Invoke(this, EventArgs.Empty);
         await Task.Delay(CopiedFor);
-        _copied = false;
+        if (_copied != one) return; // another was copied since
+        _copied = null;
         PresentationChanged?.Invoke(this, EventArgs.Empty);
     }
 

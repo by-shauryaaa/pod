@@ -50,6 +50,7 @@ static partial class Program
         if (args.Contains("--dictation-prose")) { DictationTests.Prose(args[^1]); return; }
         if (args.Contains("--dictation-tail")) { DictationTests.TailLoss(args[^1]); return; }
         if (args.Contains("--dictation-voice")) { DictationTests.Voice(args[^2], args[^1]); return; }
+        if (args.Contains("--ui-dictation-pill")) { CreateTestApp().ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown; DictationTests.PillUi(); return; }
         if (args.Contains("--dictation-faces")) { DictationTests.Faces(args[^1]); return; }
         if (args.Contains("--ui-dictation-setup")) { CreateTestApp(); DictationTests.SetupUi(); return; }
         if (args.Contains("--ui-dictation-first")) { CreateTestApp(); DictationTests.FirstDictation(args[^2], args[^1], CreateQuietPod); return; }
