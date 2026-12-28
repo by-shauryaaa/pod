@@ -73,8 +73,6 @@ Root: HKCU; Subkey: "Software\Classes\AppUserModelId\Google.Antigravity.Pod"; Va
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "AgyPet"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue; Tasks: startupicon
 
 [Run]
-; If the old copy was closed before it could put the music app's volume back, do it now.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "restore-volumes"; Flags: runhidden
 Filename: "{app}\{#MyAppExeName}"; Parameters: "install"; Flags: runhidden
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
@@ -84,47 +82,10 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "purge-all-data"; Flags: runhidde
 Filename: "{app}\{#MyAppExeName}"; Parameters: "uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "UninstallHooks"
 
 [Code]
-// Volume boost keeps the music app at 1 % in the volume mixer while its louder copy plays. Setting this event makes pod's helper put the
-// volume back and exit, which closes the event. See Boost\BoostHelper.cs.
-function OpenEventW(Access: DWORD; Inherit: BOOL; Name: String): THandle; external 'OpenEventW@kernel32.dll stdcall setuponly';
-function SetEvent(Event: THandle): BOOL; external 'SetEvent@kernel32.dll stdcall setuponly';
-function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall setuponly';
-
-procedure StopVolumeBoost();
-var
-  Event: THandle;
-  I: Integer;
-begin
-  for I := 1 to 30 do
-  begin
-    Event := OpenEventW(2 { EVENT_MODIFY_STATE }, False, 'Local\agPod_BoostStop');
-    if Event = 0 then Exit;
-    SetEvent(Event);
-    CloseHandle(Event);
-    Sleep(100);
-  end;
-end;
-
-// Windows remembers an app's volume, and only an open app's can be changed. Name the ones that stay turned down.
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  ResultCode: Integer;
-  Names: AnsiString;
-  NamesFile: String;
-begin
-  if CurUninstallStep <> usUninstall then Exit;
-  NamesFile := ExpandConstant('{tmp}\pod-volumes.txt');
-  Exec(ExpandConstant('{app}\{#MyAppExeName}'), 'restore-volumes "' + NamesFile + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  if (not UninstallSilent) and LoadStringFromFile(NamesFile, Names) then
-    MsgBox('Volume boost turned these apps down, and pod can''t turn them back up because they are closed:' + #13#10#13#10 + UTF8Decode(Names) + #13#10
-      + 'If one is very quiet, open it, then go to Settings > System > Sound > Volume mixer and turn it up.', mbInformation, MB_OK);
-end;
-
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
 begin
-  StopVolumeBoost();
   // Stop running instances before file replacement so Prism's XtaCache releases x64 binaries cleanly.
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM AgyPet.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM agPod-hook.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
