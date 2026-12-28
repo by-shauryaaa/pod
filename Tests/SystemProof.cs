@@ -48,3 +48,44 @@ static partial class Program
         }
     }
 }
+
+static partial class Program
+{
+    // Every pop-up at moments of its animation, then at rest, then full, to put next to the mockup.
+    // dotnet run --project Tests -- --system-cards [scale]
+    static void RunSystemCards(double scale)
+    {
+        CreateTestApp();
+        double[] moments = { 0, 200, 300, 400, 500, 650, 800, 1000, 1200, 1e6 };
+        var kinds = System.Enum.GetValues<AgyPet.Modules.SystemMod.PopKind>();
+        double rowHeight = 46, left = 90, step = 122;
+        double width = left + moments.Length * step + 210;
+        var visual = new DrawingVisual();
+        using (var draw = visual.RenderOpen())
+        {
+            draw.DrawRectangle(new SolidColorBrush(Color.FromRgb(0xEE, 0xF0, 0xF3)), null, new Rect(0, 0, width, kinds.Length * rowHeight + 6));
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                var pop = AgyPet.Modules.SystemMod.SystemModule.Sample(kinds[i]);
+                var (title, detail) = pop.Words(false, false);
+                draw.DrawText(new FormattedText(kinds[i].ToString(), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 11, Brushes.Black, 1), new Point(6, i * rowHeight + 16));
+                for (int m = 0; m <= moments.Length; m++)
+                {
+                    bool full = m == moments.Length;
+                    double w = full ? pop.Spec.Full : PopFace.ShortWidth(kinds[i], title);
+                    draw.PushTransform(new TranslateTransform(left + m * step, i * rowHeight + 6));
+                    draw.PushClip(new RectangleGeometry(new Rect(0, 0, w, 40), 20, 20));
+                    draw.DrawRectangle(new SolidColorBrush(pop.Spec.Card), null, new Rect(0, 0, w, 40));
+                    new PopFace().Draw(draw, new Size(w, 40), w, pop, title, detail, full, full ? 1e6 : moments[m], 1, scale);
+                    draw.Pop();
+                    draw.Pop();
+                }
+            }
+        }
+        var bitmap = new RenderTargetBitmap((int)(width * scale), (int)((kinds.Length * rowHeight + 6) * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        Directory.CreateDirectory("obj");
+        using var file = File.Create("obj/system-cards.png");
+        new PngBitmapEncoder { Frames = { BitmapFrame.Create(bitmap) } }.Save(file);
+    }
+}

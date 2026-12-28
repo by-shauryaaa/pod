@@ -20,7 +20,8 @@ static partial class SystemTests
         Devices();
         Registry();
         CarriesOver();
-        Console.WriteLine("System: queue (replacing, order, keys first, holding, dropping, running out), power, network and device rules, registry watch and carried-over settings tests passed.");
+        Module();
+        Console.WriteLine("System: queue (replacing, order, keys first, holding, dropping, running out), power, network and device rules, registry watch, carried-over settings and module tests passed.");
     }
 
     static void Queue()

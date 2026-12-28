@@ -174,6 +174,20 @@ public class SettingsService : INotifyPropertyChanged
 
     public CaptivePortalSettings CaptivePortal => _currentConfig.CaptivePortal;
 
+    public bool SystemModEnabled
+    {
+        get => _currentConfig.SystemMod.Enabled;
+        set { if (_currentConfig.SystemMod.Enabled != value) { _currentConfig.SystemMod.Enabled = value; SaveAndNotify(); } }
+    }
+    public SystemModSettings SystemMod => _currentConfig.SystemMod;
+
+    public void UpdateSystemMod(Action<SystemModSettings> mutate)
+    {
+        bool wasEnabled = SystemModEnabled;
+        mutate(_currentConfig.SystemMod); Save(); OnPropertyChanged(nameof(SystemMod));
+        if (wasEnabled != SystemModEnabled) OnPropertyChanged(nameof(SystemModEnabled));
+    }
+
     public void UpdateCaptivePortal(Action<CaptivePortalSettings> mutate)
     {
         bool wasEnabled = CaptivePortalEnabled;
@@ -439,6 +453,7 @@ public class SettingsService : INotifyPropertyChanged
         // Calendar accounts and selections are kept: their credentials stay in Credential Manager.
         fresh.Calendar = _currentConfig.Calendar;
         fresh.CaptivePortal = _currentConfig.CaptivePortal;
+        fresh.SystemMod = _currentConfig.SystemMod;
         fresh.Pomodoro = _currentConfig.Pomodoro;
         fresh.Downloads = _currentConfig.Downloads;
         fresh.Screenshots = _currentConfig.Screenshots;
@@ -494,6 +509,8 @@ public class SettingsService : INotifyPropertyChanged
         OnPropertyChanged(nameof(LatestVersion));
         OnPropertyChanged(nameof(CaptivePortalEnabled));
         OnPropertyChanged(nameof(CaptivePortal));
+        OnPropertyChanged(nameof(SystemModEnabled));
+        OnPropertyChanged(nameof(SystemMod));
         OnPropertyChanged(nameof(CalendarEnabled));
         OnPropertyChanged(nameof(CalendarActive));
         OnPropertyChanged(nameof(Calendar));

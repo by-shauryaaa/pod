@@ -210,6 +210,7 @@ public static class ModuleRegistry
         new Screenshots.ScreenshotsModule(),
         new Dictation.DictationModule(),
         new Scrobbler.ScrobblerModule(),
+        new SystemMod.SystemModule(),
         new Welcome.WelcomeModule()
     };
 

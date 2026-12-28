@@ -40,6 +40,7 @@ public sealed class PodCardHost : Border
     public double TargetWidth => _targetW;
     public double TargetHeight => _targetH;
     public FrameworkElement ActiveView => _active;
+    public IEnumerable<FrameworkElement> Layers => new[] { _active, _incoming };
     public MeshGradientSurface? MeshSurface => _mesh;
 
     // Lets the shell hold back a change (for example while another card must stay still).
@@ -139,7 +140,7 @@ public sealed class PodCardHost : Border
         var p = Module.Presentation;
         bool stateChanged = p.Visibility != Applied.Visibility ||
                             p.ContentKey != Applied.ContentKey ||
-                            p.CardColor != Applied.CardColor ||
+                            (p.CardColor != Applied.CardColor && p.ColourFades) ||
                             p.Mesh != Applied.Mesh;
 
         if (stateChanged)
@@ -158,6 +159,11 @@ public sealed class PodCardHost : Border
         if (_mesh != null && p.MeshMotion != Applied.MeshMotion)
         {
             _mesh.MotionEnabled = p.MeshMotion;
+        }
+        if (p.CardColor != Applied.CardColor)
+        {
+            _startColor = _targetColor = p.CardColor;
+            Background = new SolidColorBrush(p.CardColor);
         }
         Module.ApplyContent(_active);
         if (IsMorphing) Module.ApplyContent(_incoming);

@@ -15,11 +15,17 @@ public sealed class SystemServices
     public Func<bool> ReadAirplane { get; init; } = AirplaneMode.IsOn;
     public Func<bool> IsLocked { get; init; } = () => Utils.UserActivity.Instance.IsLocked;
     public Func<bool> IsGame { get; init; } = FullscreenState.IsGame;
+    public Action<string> OpenUri { get; init; } = uri =>
+    {
+        try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); }
+        catch { }
+    };
     public Func<System.Windows.Point> Pointer { get; init; } = ReadPointer;
     // False in tests, which call the On… methods themselves.
     public bool UseSystemEvents { get; init; } = true;
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetCursorPos(out (int X, int Y) at);
+    private struct Spot { public int X, Y; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetCursorPos(out Spot at);
     private static System.Windows.Point ReadPointer() => GetCursorPos(out var at) ? new(at.X, at.Y) : default;
 }
 
