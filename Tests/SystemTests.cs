@@ -212,6 +212,12 @@ static partial class SystemTests
             var c = PetConfig.Load();
             Check(c.SystemMod is { Enabled: true, OpenSignInPage: true, CapsLock: true, UpdateRestart: true }, "Wi-Fi sign-in on becomes System on, with every pop-up");
             Check(File.ReadAllText(file).Contains("\"AutoOpen\": true"), "the old settings stay for an older pod");
+            // Held for a moment by another program, like a virus scan: the save still gets there.
+            var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var letGo = System.Threading.Tasks.Task.Run(() => { System.Threading.Thread.Sleep(40); held.Dispose(); });
+            c.SystemMod.Enabled = false; PetConfig.Save(c); letGo.Wait();
+            Check(!PetConfig.Load().SystemMod.Enabled, "A save waits for a locked file");
+            c.SystemMod.Enabled = true; PetConfig.Save(c);
             c.SystemMod.Enabled = false; PetConfig.Save(c);
             Check(!PetConfig.Load().SystemMod.Enabled, "it's carried over only once");
             File.WriteAllText(file, """{"CaptivePortal":{"Enabled":false}}""");

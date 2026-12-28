@@ -238,11 +238,26 @@ public static class PetConfig
             string tempFile = Path.Combine(dir, $"{Guid.NewGuid():N}.tmp");
             string json = JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(tempFile, json);
-            File.Move(tempFile, path, overwrite: true);
+            Replace(tempFile, path);
         }
         catch
         {
             // fallback
+        }
+    }
+
+    // A virus scan can hold either file for a moment, which used to lose the save.
+    internal static void Replace(string from, string to)
+    {
+        for (int tries = 1; ; tries++)
+        {
+            try { File.Move(from, to, overwrite: true); return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (tries < 6) { System.Threading.Thread.Sleep(10 * tries); continue; }
+                try { File.Delete(from); } catch { }
+                return;
+            }
         }
     }
 
