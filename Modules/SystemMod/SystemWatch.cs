@@ -1,0 +1,194 @@
+using System.Diagnostics;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using AgyPet.Config;
+using AgyPet.Native;
+using Microsoft.Win32;
+
+namespace AgyPet.Modules.SystemMod;
+
+public sealed class SystemServices
+{
+    private static readonly Stopwatch Monotonic = Stopwatch.StartNew();
+    public Func<TimeSpan> Clock { get; init; } = () => Monotonic.Elapsed;
+    public Func<BatteryReading> ReadBattery { get; init; } = BatteryStatus.Read;
+    public Func<bool> ReadAirplane { get; init; } = AirplaneMode.IsOn;
+    public Func<bool> IsLocked { get; init; } = () => Utils.UserActivity.Instance.IsLocked;
+    public Func<bool> IsGame { get; init; } = FullscreenState.IsGame;
+    public Func<System.Windows.Point> Pointer { get; init; } = ReadPointer;
+    // False in tests, which call the On… methods themselves.
+    public bool UseSystemEvents { get; init; } = true;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetCursorPos(out (int X, int Y) at);
+    private static System.Windows.Point ReadPointer() => GetCursorPos(out var at) ? new(at.X, at.Y) : default;
+}
+
+// Listens to Windows and says when something is worth a pop-up. Only what has its switch on is listened to.
+// Its owner keeps the time: call Tick when Next is due.
+internal sealed class SystemWatch
+{
+    // Several power changes at once become one pop-up.
+    public static readonly TimeSpan PowerSettle = TimeSpan.FromMilliseconds(400);
+
+    private readonly SystemServices _services;
+    private readonly PowerRules _power = new();
+    private readonly NetworkRules _network = new();
+    private readonly DeviceUseRules _devices = new();
+    private Dispatcher? _dispatcher;
+    private SystemModSettings? _settings;
+    private SystemSignals? _signals;
+    private RegistryWatch? _airplaneWatch, _updateWatch;
+    private readonly List<RegistryWatch> _deviceWatches = new();
+    private TimeSpan? _powerDue;
+    private bool? _airplane, _update;
+    private bool _mic, _camera;
+    private int _run; // changes when listening stops, so late news from another thread is ignored
+
+    public event Action<SystemPop>? Noticed;
+    // Raised when Next may have moved.
+    public event Action? Changed;
+
+    public SystemWatch(SystemServices services) => _services = services;
+
+    public TimeSpan? Next => new[] { _powerDue, _network.Next, _devices.Next }.Min();
+    public bool IsListening => _settings != null;
+    // For the budget: how many things in Windows are being watched.
+    public int WatchCount => _deviceWatches.Count + (_airplaneWatch == null ? 0 : 1) + (_updateWatch == null ? 0 : 1);
+
+    // settings: null stops everything. Safe to call again after any change.
+    public void Apply(SystemModSettings? settings, HwndSource? window)
+    {
+        bool starts = _settings == null && settings != null;
+        _settings = settings;
+        _dispatcher ??= Dispatcher.CurrentDispatcher;
+        if (settings == null) _run++;
+        if (starts) _power.Reset();
+
+        bool battery = settings is { } p && (p.Plugged || p.BatteryLow || p.BatterySaver || p.FullyCharged);
+        if (battery && _signals == null && _services.ReadBattery() is { HasBattery: false }) battery = false;
+        if (starts && battery) _power.Read(_services.ReadBattery(), _services.Clock(), Wants);
+        if (!_services.UseSystemEvents) return;
+
+        bool keys = settings is { CapsLock: true } or { NumLock: true };
+        if (window != null && (keys || battery || _signals != null))
+        {
+            if (_signals == null)
+            {
+                _signals = new SystemSignals(window);
+                _signals.KeySwitched += OnKey;
+                _signals.PowerChanged += OnPower;
+            }
+            _signals.Listen(keys, battery);
+        }
+
+        Set(ref _airplaneWatch, settings is { AirplaneMode: true } or { NoInternet: true }, AirplaneMode.Key, () => _services.ReadAirplane(), OnAirplane);
+        if (_airplaneWatch == null) _airplane = null;
+        Set(ref _updateWatch, settings is { UpdateRestart: true }, WindowsUpdateRestart.Key, () => _update == null ? WindowsUpdateRestart.IsMarked() : WindowsUpdateRestart.IsNeeded(), OnUpdate);
+        if (_updateWatch == null) _update = null;
+
+        var (mic, camera) = (settings is { Microphone: true }, settings is { Camera: true });
+        if ((mic, camera) == (_mic, _camera)) return;
+        (_mic, _camera) = (mic, camera);
+        foreach (var watch in _deviceWatches) watch.Dispose();
+        _deviceWatches.Clear();
+        _devices.Forget();
+        foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
+            foreach (string key in new[] { mic ? DeviceUse.MicrophoneKey : null, camera ? DeviceUse.CameraKey : null }.OfType<string>())
+                if (Watch(key, hive, () => ReadUsers(mic, camera), OnUsers) is { } watch) _deviceWatches.Add(watch);
+    }
+
+    private void Set<T>(ref RegistryWatch? watch, bool on, string key, Func<T> read, Action<T> tell)
+    {
+        if (on) { watch ??= Watch(key, Registry.LocalMachine, read, tell); return; }
+        watch?.Dispose();
+        watch = null;
+    }
+
+    // Reads on the thread-pool thread the change arrives on, and tells the main thread.
+    private RegistryWatch? Watch<T>(string key, RegistryKey hive, Func<T> read, Action<T> tell)
+    {
+        int run = _run;
+        return RegistryWatch.Start(hive, key, () =>
+        {
+            var value = read();
+            _dispatcher!.BeginInvoke(() => { if (run == _run && _settings != null) tell(value); });
+        });
+    }
+
+    private static List<DeviceUser> ReadUsers(bool mic, bool camera)
+    {
+        var users = new List<DeviceUser>();
+        if (mic) users.AddRange(DeviceUse.Users(camera: false));
+        if (camera) users.AddRange(DeviceUse.Users(camera: true));
+        return users;
+    }
+
+    private bool Wants(PopKind kind) => _settings is { } s && PopSpec.IsWanted(kind, s);
+
+    private void Say(SystemPop pop)
+    {
+        if (Wants(pop.Kind)) Noticed?.Invoke(pop);
+    }
+
+    public void OnKey(int key, bool on) => Say(new SystemPop(key == SystemSignals.CapsLock ? (on ? PopKind.CapsOn : PopKind.CapsOff) : on ? PopKind.NumOn : PopKind.NumOff));
+
+    public void OnPower(bool woke)
+    {
+        var now = _services.Clock();
+        if (woke) _network.Woke(now);
+        _powerDue ??= now + PowerSettle;
+        Changed?.Invoke();
+    }
+
+    public void OnNetwork(bool online, bool signIn, string name, bool isWlan)
+    {
+        _network.Network(online, signIn, name, isWlan, _services.Clock());
+        Changed?.Invoke();
+    }
+
+    public void OnAirplane(bool on)
+    {
+        bool news = _airplane is { } before && before != on;
+        _airplane = on;
+        _network.Airplane(on, _services.Clock());
+        if (news) Say(new SystemPop(on ? PopKind.PlaneOn : PopKind.PlaneOff));
+        Changed?.Invoke();
+    }
+
+    public void OnUpdate(bool needed)
+    {
+        bool news = _update == false && needed;
+        _update = needed;
+        if (news) Say(new SystemPop(PopKind.Update));
+    }
+
+    public void OnUsers(IReadOnlyCollection<DeviceUser> users)
+    {
+        _devices.Read(users, _services.Clock());
+        Changed?.Invoke();
+    }
+
+    // The screen was unlocked: a battery that ran low meanwhile is still worth saying.
+    public void OnUnlocked() => ReadPower(_services.Clock());
+
+    private void ReadPower(TimeSpan now)
+    {
+        _powerDue = null;
+        if (_power.Read(_services.ReadBattery(), now, Wants, _services.IsLocked()) is { } pop) Say(pop);
+    }
+
+    public void Tick()
+    {
+        var now = _services.Clock();
+        if (_powerDue <= now) ReadPower(now);
+        if (_network.Tick(now, _services.ReadAirplane) is { } offline) Say(offline);
+        while (_devices.Next <= now)
+        {
+            if (_devices.Tick(now) is not var (kind, app)) continue;
+            // The name comes from the app's file or the shell, which can be slow.
+            int run = _run;
+            _ = Task.Run(() => DeviceUse.NameOf(app)).ContinueWith(name =>
+                _dispatcher!.BeginInvoke(() => { if (run == _run) Say(new SystemPop(kind, name.Status == TaskStatus.RanToCompletion ? name.Result : "")); }), TaskScheduler.Default);
+        }
+    }
+}
