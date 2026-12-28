@@ -473,7 +473,7 @@ public static class PodSettingsTests
             ModColors.Pomodoro,
             ModColors.Screenshots,
             ModColors.Downloads,
-            ModColors.System,
+            ModColors.SystemMod,
             ModColors.Weather,
             ModColors.Antigravity
         };

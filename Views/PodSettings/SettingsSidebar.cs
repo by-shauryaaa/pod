@@ -226,7 +226,7 @@ public sealed class SettingsSidebar : Border
         navStack.Children.Add(CreateModNavItem("screenshots", "Screenshots", SettingsIcons.Screenshots, ModColors.Screenshots, () => SettingsService.Instance.ScreenshotsEnabled));
         navStack.Children.Add(CreateModNavItem("downloads", "Downloads", SettingsIcons.Downloads, ModColors.Downloads, () => SettingsService.Instance.DownloadsEnabled));
         navStack.Children.Add(CreateModNavItem("dictation", "Dictation", SettingsIcons.Dictation, ModColors.Dictation, () => SettingsService.Instance.DictationActive));
-        navStack.Children.Add(CreateModNavItem("system", "System", SettingsIcons.System, ModColors.System, () => SettingsService.Instance.SystemModEnabled));
+        navStack.Children.Add(CreateModNavItem("system", "System", SettingsIcons.SystemMod, ModColors.SystemMod, () => SettingsService.Instance.SystemModEnabled));
         navStack.Children.Add(CreateModNavItem("weather", "Weather", SettingsIcons.Weather, ModColors.Weather, () => false, () => true));
         navStack.Children.Add(CreateModNavItem("antigravity", "Antigravity", SettingsIcons.Antigravity, ModColors.Antigravity, () => SettingsService.Instance.EnableAntigravity));
 

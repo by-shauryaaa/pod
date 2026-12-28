@@ -211,7 +211,7 @@ public sealed class SetupWindow : Window
                 () => s.ScreenshotsEnabled, on => s.ScreenshotsEnabled = on),
             new("pomodoro", "Pomodoro", "A focus timer with breaks that stays in the pod while it runs.", ModColors.Pomodoro, SettingsIcons.Pomodoro,
                 () => s.PomodoroEnabled, on => s.PomodoroEnabled = on),
-            new("system", "System", "Quick pop-ups for Caps Lock, your battery, Wi-Fi, your mic and camera, and updates.", ModColors.System, SettingsIcons.System,
+            new("system", "System", "Quick pop-ups for Caps Lock, your battery, Wi-Fi, your mic and camera, and updates.", ModColors.SystemMod, SettingsIcons.SystemMod,
                 () => s.SystemModEnabled, on => s.SystemModEnabled = on),
             Utils.AntigravityProbe.IsInstalled()
                 ? new("antigravity", "Antigravity", "Found on this PC: what your Antigravity agent is doing, and its requests.", ModColors.Antigravity, SettingsIcons.Antigravity,

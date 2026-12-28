@@ -474,7 +474,7 @@ public sealed class AodPage : SettingsPage
         if (id.StartsWith("screenshot")) return (ModColors.Screenshots, SettingsIcons.Screenshots);
         if (id.StartsWith("download")) return (ModColors.Downloads, SettingsIcons.Downloads);
         if (id.StartsWith("dictation")) return (ModColors.Dictation, SettingsIcons.Dictation);
-        if (id.StartsWith("wifi") || id.StartsWith("captive")) return (ModColors.System, SettingsIcons.Wifi);
+        if (id.StartsWith("wifi") || id.StartsWith("captive")) return (ModColors.SystemMod, SettingsIcons.Wifi);
         if (id.StartsWith("antigravity")) return (ModColors.Antigravity, SettingsIcons.Antigravity);
         if (id == "datetime") return (Colors.White, provider.MiniIcon);
         if (id == "battery") return (PodPalette.Green, provider.MiniIcon);

@@ -12,7 +12,7 @@ public static class ModColors
     public static Color Screenshots => PodVisualSpec.Turquoise;
     public static Color Downloads => PodVisualSpec.Chartreuse;
     public static Color Dictation => PodPalette.Pink;
-    public static Color System => PodVisualSpec.Canary;
+    public static Color SystemMod => PodVisualSpec.Canary;
     public static Color Weather => PodPalette.Sky;
     public static Color Antigravity => PodPalette.Blue;
 
@@ -24,7 +24,7 @@ public static class ModColors
         "screenshots" => Screenshots,
         "downloads" => Downloads,
         "dictation" => Dictation,
-        "system" or "captiveportal" or "wifi" or "apps" => System,
+        "system" or "captiveportal" or "wifi" or "apps" => SystemMod,
         "weather" => Weather,
         "antigravity" => Antigravity,
         _ => Colors.White

@@ -76,6 +76,7 @@ static partial class Program
         if (args.Contains("--system-listen")) { SystemTests.Listen(int.TryParse(args[^1], out int listenFor) ? listenFor : 60); return; }
         if (args.Contains("--system")) { SystemTests.Run(); return; }
         if (args.Contains("--ui-drawer")) { RunUiDrawerTest(); return; }
+        if (args.Contains("--ui-system-fit")) { RunUiSystemFitTest(); return; }
         if (args.Contains("--ui-system")) { RunUiSystemTest(); return; }
         if (args.Contains("--ui-launcher")) { RunUiLauncherTest(); return; }
         if (args.Contains("--music-probe")) { MusicTests.Probe(args); return; }

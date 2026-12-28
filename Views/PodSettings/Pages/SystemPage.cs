@@ -25,7 +25,7 @@ public sealed class SystemPage : SettingsPage
     {
         _enableSwitch = SettingsUi.Switch(Settings.SystemModEnabled, on => { if (!_loading) Settings.SystemModEnabled = on; }, "Enable System");
         var (root, body) = SettingsUi.ModPage(new ModInfo(SystemModule.ModuleId, "System", "Quick pop-ups for what your PC just did.",
-            ModColors.System, SettingsIcons.System), _enableSwitch);
+            ModColors.SystemMod, SettingsIcons.SystemMod), _enableSwitch);
         _mainStack = body;
         Content = root;
 

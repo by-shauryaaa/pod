@@ -388,7 +388,7 @@ public sealed class OverviewPage : SettingsPage
 
 
 
-            ("system", "System", SettingsIcons.System, ModColors.System,
+            ("system", "System", SettingsIcons.SystemMod, ModColors.SystemMod,
 
                 () => SettingsService.Instance.SystemModEnabled,
 
