@@ -1,11 +1,17 @@
 # THIRD-PARTY SOFTWARE LICENSES
 
-This software bundles and embeds the following third-party fonts, icons and software. The SIL Open Font License below applies to Geist and Geist Mono.
+This software bundles and embeds the following third-party fonts, icons and software. The SIL Open Font License below applies to Geist, Geist Mono and Allo.
 
 --------------------------------------------------------------------------------
 1. Geist & Geist Mono
    Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
    License: SIL Open Font License, Version 1.1 (https://openfontlicense.org)
+
+   Allo 1.205: the outlines of ABCabc0123456789%, used for the big letters on the
+   System mod's cards
+   Copyright 2026 Josh Puckett (https://joshpuckett.me)
+   Portions Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
+   License: SIL Open Font License, Version 1.1
 
 --------------------------------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
@@ -50,7 +56,8 @@ This software also embeds the following third-party icons:
 
 --------------------------------------------------------------------------------
 2. Material Symbols Rounded (weight 400, grade 0, fill on): every icon in pod's
-   interface except the Antigravity logo, drawn from its path data
+   interface except the Antigravity logo, drawn from its path data. The icons on
+   the System mod's cards are also stored at other weights and fills
    Copyright Google LLC (https://github.com/google/material-design-icons)
    License: Apache License, Version 2.0
 

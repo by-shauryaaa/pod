@@ -70,6 +70,8 @@ static partial class Program
         if (args.Contains("--music-resource")) { RunMusicResourceCheck(args); return; }
         if (args.Contains("--music-cost")) { RunMusicCostProbe(); return; }
         if (args.Contains("--mesh-cost")) { RunMeshCostProbe(); return; }
+        if (args.Contains("--system-cost")) { RunSystemCostProbe(args); return; }
+        if (args.Contains("--system-shapes")) { RunSystemShapes(); return; }
         if (args.Contains("--ui-drawer")) { RunUiDrawerTest(); return; }
         if (args.Contains("--ui-launcher")) { RunUiLauncherTest(); return; }
         if (args.Contains("--music-probe")) { MusicTests.Probe(args); return; }
