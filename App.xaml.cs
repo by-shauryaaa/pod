@@ -127,6 +127,7 @@ public partial class App : Application
                 Console.WriteLine("  AgyPet.exe hook <kind>      Run an Antigravity hook (pre-invocation|post-status|done)");
                 Console.WriteLine("  AgyPet.exe purge-calendar-data  Remove Google Calendar sign-ins and cached events");
                 Console.WriteLine("  AgyPet.exe purge-scrobbler-data Remove the stored Last.fm key, secret and session");
+                Console.WriteLine("  AgyPet.exe restore-volumes      Turn volume boost off and give apps their own volume back");
                 Console.WriteLine("  AgyPet.exe purge-all-data       Remove all stored credentials, settings, caches and logs");
                 Environment.Exit(0);
                 return;

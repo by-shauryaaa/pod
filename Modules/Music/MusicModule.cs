@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using AgyPet.Boost;
 using AgyPet.Config;
 using AgyPet.Controls;
 using AgyPet.Modules.Minis;
@@ -31,6 +32,7 @@ public sealed class MusicServices
     public Func<string, bool> LaunchApp { get; init; } = AppLauncher.LaunchApp;
     public Func<TimeSpan, Task> Delay { get; init; } = Task.Delay;
     public bool UseSystemEvents { get; init; } = true;
+    internal Func<VolumeBoost> CreateBoost { get; init; } = () => new VolumeBoost();
 }
 
 public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IModuleLifecycle, IMiniSource
@@ -99,6 +101,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         _dispatcher = Dispatcher.CurrentDispatcher;
         SettingsService.Instance.PropertyChanged += SettingsChanged;
         if (Services.UseSystemEvents) SystemEvents.PowerModeChanged += PowerChanged;
+        StartBoost();
         ApplySettings();
         if (IsEnabled) Activate();
     }
@@ -106,7 +109,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
     public void Stop()
     {
         if (!_started) return;
-        Deactivate(); StopDemo(); _started = false;
+        Deactivate(); StopDemo(); StopBoost(); _started = false;
         SettingsService.Instance.PropertyChanged -= SettingsChanged;
         if (Services.UseSystemEvents) SystemEvents.PowerModeChanged -= PowerChanged;
     }
@@ -262,13 +265,20 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         string key = s.AppId + "\u001f" + s.Track.Title;
         try
         {
-            if (key != _audioAppKey) { _audioAppKey = key; _audioApp = Services.ResolveAudioApp(s.AppId, s.Track.Title); }
+            FindAudioApp(key, s);
             var audio = Services.ReadAudio(_audioApp);
             _volume = audio.Volume;
             _device = audio.Device;
             _deviceId = audio.DeviceId;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _volume = null; _device = null; _deviceId = null; }
+    }
+
+    // Matching can fail until the song shows up in a window's title, so a miss is tried again.
+    private void FindAudioApp(string key, NowPlayingState s)
+    {
+        if (key == _audioAppKey && _audioApp != null) return;
+        _audioAppKey = key; _audioApp = Services.ResolveAudioApp(s.AppId, s.Track.Title);
     }
 
     private void SetStatus(string status)
@@ -280,6 +290,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
 
     private void Publish(bool force = false)
     {
+        WantBoost();
         var s = State;
         // Before notifying: the host applies the incoming view while handling PresentationChanged.
         if (_lastForm == NowPlayingForm.Next && s.Form == NowPlayingForm.Playing && s.TrackKey == _lastNextKey)
@@ -291,7 +302,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         // (expanded), so a long song doesn't refresh the card every second for nothing.
         bool expanded = _drawerOpen || Presentation.Visibility == CardVisibility.Expanded;
         int step = s.Progress is { } p ? (int)Math.Round(p * (expanded ? MusicCardView.SeekTravel : 360)) : -1;
-        string signature = $"{IsPrivate}|{Presentation.ContentKey}|{Presentation.Visibility}|{Presentation.CardColor}|{art.Image?.GetHashCode()}|{s.Track}|{s.NextTrack}|{step}|{s.Controls}|{s.SessionCount}|{s.SessionIndex}|{CurrentVolume}|{CurrentDevice}";
+        string signature = $"{IsPrivate}|{Presentation.ContentKey}|{Presentation.Visibility}|{Presentation.CardColor}|{art.Image?.GetHashCode()}|{s.Track}|{s.NextTrack}|{step}|{s.Controls}|{s.SessionCount}|{s.SessionIndex}|{CurrentVolume}|{CurrentDevice}|{CurrentBoost}";
         _musicMini.NotifyChanged();
         if (!force && signature == _lastSignature) return;
         _lastSignature = signature;
@@ -334,6 +345,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         view.ArtPressed += OnCardClicked;
         view.SeekCommitted += Seek;
         view.VolumeChangeRequested += ChangeVolume;
+        view.BoostPressed += ToggleBoost;
         view.PreviousSourcePressed += () => CycleSession(-1);
         view.NextSourcePressed += () => CycleSession(1);
         return view;
@@ -348,7 +360,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         string? next = s.NextTrackKey;
         Color surface = SurfaceFor(s.TrackKey);
         card.Apply(s, AppTitle(s.AppId), expanded, ArtFor(s.TrackKey).Image, CurrentVolume, CurrentDevice,
-            next == null ? null : ArtFor(next).Image, next == null ? null : SurfaceFor(next), _slidePending ? _slideToken : 0, surface);
+            next == null ? null : ArtFor(next).Image, next == null ? null : SurfaceFor(next), _slidePending ? _slideToken : 0, surface, CurrentBoost);
         _slidePending = false;
     }
 
