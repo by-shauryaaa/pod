@@ -3,12 +3,14 @@ using System.Collections.Generic;
 
 namespace AgyPet.Modules.Dictation;
 
-// How far the voice stands out from the background, over a whole dictation. Too faint a voice doesn't come out as nothing: the
-// model makes up sentences. Measured on a real reading: at 8 times the background most words were right, at 4 times it was
-// inventing them, at 3 times nothing was left.
+// How far the voice stands out from the background, over a whole dictation. Too faint a voice doesn't always come out as nothing:
+// the model can make up sentences. A normal voice at a laptop's own microphone is only 3 to 6 times the background here, because
+// a sentence without pauses has little background in it to compare with, and comes out right. With noise added to those and to
+// clean clips, mistakes got common below 2 times. A long reading under heavy hiss already went wrong at 3 to 4 times, but those
+// can't be told from a normal voice by loudness, and holding back what was right is worse.
 public sealed class VoiceClarity
 {
-    public const double Needed = 5;
+    public const double Needed = 2;
     // Shorter ones can't be judged: there is no background in them to compare with.
     public const double ShortestSeconds = 3, WarnAfterSeconds = 1;
     private const double FrameSeconds = SpeechGate.FrameSamples / (double)SpeechGate.SampleRate;

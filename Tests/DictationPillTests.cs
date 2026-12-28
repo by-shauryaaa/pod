@@ -71,7 +71,7 @@ static partial class DictationTests
                 Pump(400); Check(At() == 100 && !View().Cancel.IsVisible, "and the card is small again"); Leave();
                 module.Talk(); Pump(600); View().Finish.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Check(session.Phase == DictationPhase.Working, "Finish works it out"); Leave();
 
-                Film($"{look}: faint", () => { module.Talk(); mic.Say(Quiet(1)); mic.Say(Sound(8, .006)); }, 300, 540, 700, 850, 1500, 3300);
+                Film($"{look}: faint", () => { module.Talk(); mic.Say(Quiet(1)); mic.Say(Sound(8, .0018)); }, 300, 540, 700, 850, 1500, 3300);
                 Check(View() is { Message: null, Cancel.IsVisible: true } && At() == DictationCardView.HandsFreeWidth && session.Phase == DictationPhase.Listening, "the mouth and its buttons come back"); Pump(1500); Check(View().Message == null, "it is said once"); Leave();
 
                 foreach (var (name, begin, text, button) in new (string, Action, string, bool)[]

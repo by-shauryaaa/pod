@@ -136,11 +136,12 @@ static partial class DictationTests
         VoiceClarity Voice(params float[][] sound) { var v = new VoiceClarity(); foreach (var x in sound) v.Add(x); return v; }
         Check(Voice().Times == 0 && !Voice().WasTooFaint, "nothing heard isn't faint");
         Check(Voice(Quiet(1), Sound(8, .3)) is { Times: > 20, WasTooFaint: false, IsFaint: false }, "a clear voice");
-        Check(Voice(Quiet(1), Sound(8, .006)) is { WasTooFaint: true, IsFaint: true }, "a faint voice is noticed");
-        Check(Voice(Quiet(.3), Sound(2.5, .006)) is { WasTooFaint: false, IsFaint: false }, "a short one isn't judged");
-        Check(Voice(Quiet(1), Sound(8, .006), Sound(3, .3)) is { WasTooFaint: false, IsFaint: false }, "speaking up helps");
+        Check(Voice(Quiet(1), Sound(8, .0018)) is { WasTooFaint: true, IsFaint: true }, "a faint voice is noticed");
+        Check(Voice(Quiet(1), Sound(8, .006)) is { Times: > 3 and < 5, WasTooFaint: false, IsFaint: false }, "a normal voice at a laptop's own microphone isn't faint");
+        Check(Voice(Quiet(.3), Sound(2.5, .0018)) is { WasTooFaint: false, IsFaint: false }, "a short one isn't judged");
+        Check(Voice(Quiet(1), Sound(8, .0018), Sound(3, .3)) is { WasTooFaint: false, IsFaint: false }, "speaking up helps");
         Check(Voice(Quiet(1), Sound(5, .3), Quiet(120)) is { WasTooFaint: false, IsFaint: false }, "a long silence doesn't make a clear voice faint");
-        Check(Voice(Quiet(2), Sound(.2, .9), Quiet(1), Sound(12, .006)) is { WasTooFaint: true, IsFaint: true }, "a thump doesn't make a faint voice clear");
+        Check(Voice(Quiet(2), Sound(.2, .9), Quiet(1), Sound(12, .0018)) is { WasTooFaint: true, IsFaint: true }, "a thump doesn't make a faint voice clear");
         Check(!Voice(Quiet(20)).IsFaint, "a silent room isn't a faint voice");
 
         Check(Of(Sound(10, .3), Quiet(2), Sound(2, .3)).FindSplit() == 0, "nothing under 15 s is cut");
@@ -246,11 +247,11 @@ static partial class DictationTests
         engine.Asked[1].Answer.SetResult("Second."); Check(texts.Count == 0, "waits for every piece");
         engine.Asked[0].Answer.SetResult("First."); Check(texts.Single().Text == "First. Second.", "and keeps them in order");
 
-        New(); Hold(9000, Quiet(1), Sound(8, .006)); Check(engine.Asked.Count == 1, "a faint voice still goes to the model");
+        New(); Hold(9000, Quiet(1), Sound(8, .0018)); Check(engine.Asked.Count == 1, "a faint voice still goes to the model");
         bool? told = null; s.Deliver = r => { told = r.TooFaint; return Task.FromResult(r.TooFaint ? DictationOutcome.Held : DictationOutcome.Pasted); };
         engine.Asked[0].Answer.SetResult("We are idiots."); Check(told == true && s is { Phase: DictationPhase.NotPasted, IsFaint: true }, "but is held back, saying why");
         s.Copied(); Check(s is { Phase: DictationPhase.Copied, IsFaint: false }, "and can be copied");
-        now += Ms(1600); s.Tick(now); s.Press(now); now += Ms(200); s.Tick(now); mic.Say(Quiet(1)); mic.Say(Sound(8, .006)); Check(s is { Phase: DictationPhase.Listening, IsFaint: true }, "you are told while talking");
+        now += Ms(1600); s.Tick(now); s.Press(now); now += Ms(200); s.Tick(now); mic.Say(Quiet(1)); mic.Say(Sound(8, .0018)); Check(s is { Phase: DictationPhase.Listening, IsFaint: true }, "you are told while talking");
         mic.Say(Sound(3, .3)); Check(!s.IsFaint, "until you speak up"); now += Ms(12000); s.Release(now); now += DictationSession.LongestTail; s.Tick(now);
         engine.Asked[1].Answer.SetResult("Clear."); Check(told == false && s.Phase == DictationPhase.Done, "and then it is pasted");
 
@@ -512,10 +513,10 @@ static partial class DictationTests
             live.DeveloperMode = true; live.UpdateDictation(d => d.KeepRecordings = false); session = module.Session!; Pump(500);
             results.RemoveAt(20); outcome = AgyPet.Native.PasteResult.Pasted;
 
-            // The same sentence under so much hiss that it is about 4 times the background.
+            // The same sentence under so much hiss that it is under twice the background.
             float[] Hiss(double volume) { var rng = new Random(1); return pcm.Select(s => (float)(s + (rng.NextDouble() * 2 - 1) * volume)).ToArray(); }
             float Times(float[] sound) { var v = new VoiceClarity(); v.Add(sound); return v.Times; }
-            double hiss = .001; while (Times(Hiss(hiss)) > 4.2) hiss *= 1.03;
+            double hiss = .001; while (Times(Hiss(hiss)) > 1.8) hiss *= 1.03;
             said.Says = Hiss(hiss); int pasted = pastes;
             do { Down(f24); Pump(500); } while (session.Phase != DictationPhase.Listening && Spoiled(20));
             card = Card(window); view = (AgyPet.Controls.DictationCardView)card.ActiveView;
