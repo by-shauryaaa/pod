@@ -263,8 +263,8 @@ public static class PodSettingsTests
         Check(PodSettingsWindow.NormalizePageId("pomodoro") == ("pomodoro", null), "pomodoro -> pomodoro");
         Check(PodSettingsWindow.NormalizePageId("screenshots") == ("screenshots", null), "screenshots -> screenshots");
         Check(PodSettingsWindow.NormalizePageId("downloads") == ("downloads", null), "downloads -> downloads");
-        Check(PodSettingsWindow.NormalizePageId("captiveportal") == ("captiveportal", null), "captiveportal -> captiveportal");
-        Check(PodSettingsWindow.NormalizePageId("wifi") == ("captiveportal", null), "wifi -> captiveportal");
+        Check(PodSettingsWindow.NormalizePageId("captiveportal") == ("system", "wifi"), "captiveportal -> system, at Wi-Fi");
+        Check(PodSettingsWindow.NormalizePageId("wifi") == ("system", "wifi") && PodSettingsWindow.NormalizePageId("system") == ("system", null), "wifi -> system");
         Check(PodSettingsWindow.NormalizePageId("weather") == ("weather", null), "weather -> weather");
         Check(PodSettingsWindow.NormalizePageId("antigravity") == ("antigravity", null), "antigravity -> antigravity");
         Check(PodSettingsWindow.NormalizePageId("privacy") == ("privacy", null), "privacy -> privacy");
@@ -473,7 +473,7 @@ public static class PodSettingsTests
             ModColors.Pomodoro,
             ModColors.Screenshots,
             ModColors.Downloads,
-            ModColors.CaptivePortal,
+            ModColors.System,
             ModColors.Weather,
             ModColors.Antigravity
         };
@@ -503,7 +503,7 @@ public static class PodSettingsTests
         var validPageIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "overview", "aod", "pod", "edgelight", "festive", "calendar", "music", "pomodoro",
-            "screenshots", "downloads", "dictation", "captiveportal", "weather",
+            "screenshots", "downloads", "dictation", "system", "weather",
             "antigravity", "privacy", "about"
         };
 
@@ -528,7 +528,7 @@ public static class PodSettingsTests
             ["screenshots"] = new AgyPet.Views.PodSettings.Pages.ScreenshotsPage(_ => { }),
             ["downloads"] = new AgyPet.Views.PodSettings.Pages.DownloadsPage(_ => { }),
             ["dictation"] = new AgyPet.Views.PodSettings.Pages.DictationPage(),
-            ["captiveportal"] = new AgyPet.Views.PodSettings.Pages.WifiPage(_ => { }),
+            ["system"] = new AgyPet.Views.PodSettings.Pages.SystemPage(),
             ["weather"] = new AgyPet.Views.PodSettings.Pages.WeatherPage(_ => { }),
             ["antigravity"] = new AgyPet.Views.PodSettings.Pages.AntigravityPage(_ => { }),
             ["privacy"] = new AgyPet.Views.PodSettings.Pages.PrivacyPage(_ => { }),

@@ -30,7 +30,7 @@ internal sealed class SystemCardView : Grid
     }
 
     // Past the end of every animation.
-    private const double Over = 1e6;
+    public const double Over = 1e6;
     private const double OpenAfter = 60, OpenFor = 200;
 
     private readonly Func<SystemPop?> _current;
@@ -94,7 +94,7 @@ internal sealed class SystemCardView : Grid
     private void LetGo()
     {
         SetMoving(false);
-        _look = null;
+        if (!IsCurrent) _look = null;
         _face.Drop();
         using (_picture.Visual.RenderOpen()) { }
         if (_signIn != null) Children.Remove(_signIn);
@@ -105,6 +105,8 @@ internal sealed class SystemCardView : Grid
 
     private void Refresh()
     {
+        // Back after pod itself was hidden, with the same pop-up still up.
+        if (IsVisible && _look is { Open: true } open && _signIn == null) ShowButtons(open);
         Draw();
         SetMoving(IsVisible && PodMotion.Decorative && IsCurrent && _look is { } look
             && (_elapsed() < PopFace.Duration(look.Pop.Kind) || _elapsed() < _openedAt + OpenAfter + OpenFor));

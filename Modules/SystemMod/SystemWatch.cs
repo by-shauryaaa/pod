@@ -146,6 +146,12 @@ internal sealed class SystemWatch
         Changed?.Invoke();
     }
 
+    public void OnWoke()
+    {
+        _network.Woke(_services.Clock());
+        Changed?.Invoke();
+    }
+
     public void OnNetwork(bool online, bool signIn, string name, bool isWlan)
     {
         _network.Network(online, signIn, name, isWlan, _services.Clock());

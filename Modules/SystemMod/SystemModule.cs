@@ -5,13 +5,15 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using AgyPet.Config;
 using AgyPet.Controls;
+using AgyPet.Modules.CaptivePortal;
+using AgyPet.Modules.Minis;
 using AgyPet.Utils;
 
 namespace AgyPet.Modules.SystemMod;
 
 // Short pop-ups for what the PC just did: keys, power, Wi-Fi, mic and camera, updates.
 // docs/system-module-plan.md. SystemWatch notices, PopQueue decides what's up, SystemCardView draws it.
-public sealed class SystemModule : IPodCardModule, IModuleLifecycle
+public sealed partial class SystemModule : IPodCardModule, IPodModuleAccess, IModuleLifecycle, IMiniSource
 {
     public const string ModuleId = "system";
     // Every pop-up shares one key, so one turns into the next without a fade. Only the open sign-in card has its own.
@@ -29,17 +31,19 @@ public sealed class SystemModule : IPodCardModule, IModuleLifecycle
 
     public SystemServices Services { get; private set; }
 
-    public SystemModule(SystemServices? services = null)
+    public SystemModule(SystemServices? services = null, CaptivePortalServices? network = null)
     {
         Services = services ?? new SystemServices();
         _watch = MakeWatch();
+        Wifi = MakeWifi(network);
     }
 
-    public void UseServices(SystemServices services)
+    public void UseServices(SystemServices? services = null, CaptivePortalServices? network = null)
     {
         if (_started) throw new InvalidOperationException("Set services before Start.");
-        Services = services;
-        _watch = MakeWatch();
+        if (services != null) (Services, _watch) = (services, null!);
+        _watch ??= MakeWatch();
+        if (network != null) Wifi = MakeWifi(network);
     }
 
     private SystemWatch MakeWatch()
@@ -91,7 +95,7 @@ public sealed class SystemModule : IPodCardModule, IModuleLifecycle
     public void Stop()
     {
         if (!_started) return;
-        _started = false;
+        _started = _askLater = false;
         SettingsService.Instance.PropertyChanged -= SettingsChanged;
         if (Services.UseSystemEvents) UserActivity.Instance.SessionChanged -= SessionChanged;
         Listen();
@@ -101,7 +105,9 @@ public sealed class SystemModule : IPodCardModule, IModuleLifecycle
 
     private void Listen()
     {
-        _watch.Apply(_started && IsEnabled ? Settings : null, _window);
+        bool on = _started && IsEnabled;
+        _watch.Apply(on ? Settings : null, _window);
+        if (on) Wifi.Start(); else Wifi.Stop();
         Schedule();
     }
 
@@ -110,12 +116,17 @@ public sealed class SystemModule : IPodCardModule, IModuleLifecycle
         if (e.PropertyName is nameof(SettingsService.SystemMod) or nameof(SettingsService.SystemModEnabled))
         {
             Listen();
+            Wifi.Refresh();
             // Whatever was just switched off leaves at once.
             _queue.Remove(pop => !ReferenceEquals(pop, _sample) && (!IsEnabled || !PopSpec.IsWanted(pop.Kind, Settings)), Services.Clock());
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEnabled)));
             Publish();
         }
-        else if (e.PropertyName is nameof(SettingsService.PrivacyMode) or nameof(SettingsService.PrivacyHides) or nameof(SettingsService.AnimationMode)) Publish();
+        else if (e.PropertyName is nameof(SettingsService.PrivacyMode) or nameof(SettingsService.PrivacyHides) or nameof(SettingsService.AnimationMode))
+        {
+            Wifi.Refresh();
+            Publish();
+        }
     }
 
     private void SessionChanged(object? sender, EventArgs e) => _dispatcher?.BeginInvoke(OnSessionChanged);
@@ -123,8 +134,16 @@ public sealed class SystemModule : IPodCardModule, IModuleLifecycle
     public void OnSessionChanged()
     {
         if (!_started || !IsEnabled) return;
-        if (Services.IsLocked()) { _queue.Clear(); Publish(); }
-        else _watch.OnUnlocked();
+        if (Services.IsLocked())
+        {
+            if (_sample == null && _queue.Has(PopKind.SignIn)) _askLater = true;
+            _queue.Clear();
+            Publish();
+            return;
+        }
+        _watch.OnUnlocked();
+        // A laptop opened somewhere new joins the network while it's still locked.
+        if (_askLater) AskToSignIn();
     }
 
     // Nothing shows, or waits, while nobody could see it.
@@ -186,11 +205,10 @@ public sealed class SystemModule : IPodCardModule, IModuleLifecycle
             var (title, detail) = pop.Words(HidesNetwork, HidesApp);
             bool full = _queue.IsHeld, open = IsSignInOpen;
             if (open) detail = "Needs a sign-in";
-            return new PopLook(pop, title, detail, full ? pop.Spec.Full : ShortWidth(pop, title), full, open, HidesNetwork ? "" : _sampleHost, pop.IsWlan);
+            string host = HidesNetwork ? "" : ReferenceEquals(pop, _sample) ? "login.kiet.edu" : Wifi.DisplayHost;
+            return new PopLook(pop, title, detail, full ? pop.Spec.Full : ShortWidth(pop, title), full, open, host, pop.IsWlan);
         }
     }
-
-    private string _sampleHost = "";
 
     private double ShortWidth(SystemPop pop, string title)
     {
@@ -256,16 +274,18 @@ public sealed class SystemModule : IPodCardModule, IModuleLifecycle
 
     public void OnCardClicked()
     {
+        if (_inDrawer) { ChooseInDrawer(SignInChoice.SignIn); return; }
         if (_queue.Current is not { } pop) return;
         if (pop.Kind == PopKind.SignIn) { Choose(SignInChoice.SignIn); return; }
         Close();
         if (pop.Spec.Link.Length > 0) Open(pop, pop.Spec.Link);
     }
 
-    private void Choose(SignInChoice choice)
+    public void Choose(SignInChoice choice)
     {
-        if (_queue.Current is not { Kind: PopKind.SignIn }) return;
+        if (_queue.Current is not { Kind: PopKind.SignIn } pop) return;
         Close();
+        if (!ReferenceEquals(pop, _sample)) Do(choice);
     }
 
     private void Open(SystemPop pop, string link)
@@ -285,7 +305,6 @@ public sealed class SystemModule : IPodCardModule, IModuleLifecycle
     {
         _dispatcher ??= Dispatcher.CurrentDispatcher;
         _sample = Sample(kind);
-        _sampleHost = "login.kiet.edu";
         _queue.Clear();
         _queue.Add(_sample, Services.Clock());
         if (open) _queue.Hold(true, Services.Clock());
@@ -296,7 +315,7 @@ public sealed class SystemModule : IPodCardModule, IModuleLifecycle
     {
         if (_sample == null) return;
         _queue.Remove(pop => ReferenceEquals(pop, _sample), Services.Clock());
-        (_sample, _sampleHost) = (null, "");
+        _sample = null;
         Publish();
     }
 

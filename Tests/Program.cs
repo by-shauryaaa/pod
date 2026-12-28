@@ -81,7 +81,6 @@ static partial class Program
         if (args.Contains("--music-probe")) { MusicTests.Probe(args); return; }
         if (args.Contains("--scrobble-probe")) { ScrobblerTests.Probe(args); return; }
         if (args.Contains("--ui-scrobbler")) { RunUiScrobblerTest(); return; }
-        if (args.Contains("--ui-captiveportal")) { RunUiCaptivePortalTest(); return; }
         if (args.Contains("--ui-pause")) { PausedMonitorAsksNothing().GetAwaiter().GetResult(); RunUiPauseTest(); return; }
         if (args.Contains("--ui-aod")) { RunUiAodTest(); return; }
         if (args.Contains("--ui-snow")) { RunUiSnowTest(args); return; }
@@ -938,7 +937,7 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
         s.EnableAntigravity = false;
         s.DeveloperMode = true; // unlocks Calendar
         s.CalendarEnabled = true;
-        s.CaptivePortalEnabled = false;
+        s.SystemModEnabled = false;
         s.PomodoroEnabled = false;
         s.ScreenshotsEnabled = false;
         s.DownloadsEnabled = false;

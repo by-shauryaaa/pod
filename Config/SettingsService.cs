@@ -166,14 +166,6 @@ public class SettingsService : INotifyPropertyChanged
         set { if (_currentConfig.AntigravityAnimatedGradient != value) { _currentConfig.AntigravityAnimatedGradient = value; SaveAndNotify(); } }
     }
 
-    public bool CaptivePortalEnabled
-    {
-        get => _currentConfig.CaptivePortal.Enabled;
-        set { if (_currentConfig.CaptivePortal.Enabled != value) { _currentConfig.CaptivePortal.Enabled = value; SaveAndNotify(); } }
-    }
-
-    public CaptivePortalSettings CaptivePortal => _currentConfig.CaptivePortal;
-
     public bool SystemModEnabled
     {
         get => _currentConfig.SystemMod.Enabled;
@@ -186,13 +178,6 @@ public class SettingsService : INotifyPropertyChanged
         bool wasEnabled = SystemModEnabled;
         mutate(_currentConfig.SystemMod); Save(); OnPropertyChanged(nameof(SystemMod));
         if (wasEnabled != SystemModEnabled) OnPropertyChanged(nameof(SystemModEnabled));
-    }
-
-    public void UpdateCaptivePortal(Action<CaptivePortalSettings> mutate)
-    {
-        bool wasEnabled = CaptivePortalEnabled;
-        mutate(_currentConfig.CaptivePortal); Save(); OnPropertyChanged(nameof(CaptivePortal));
-        if (wasEnabled != CaptivePortalEnabled) OnPropertyChanged(nameof(CaptivePortalEnabled));
     }
 
     public bool CalendarEnabled
@@ -507,8 +492,6 @@ public class SettingsService : INotifyPropertyChanged
         OnPropertyChanged(nameof(PrivacyHotkey));
         OnPropertyChanged(nameof(PrivacyHides));
         OnPropertyChanged(nameof(LatestVersion));
-        OnPropertyChanged(nameof(CaptivePortalEnabled));
-        OnPropertyChanged(nameof(CaptivePortal));
         OnPropertyChanged(nameof(SystemModEnabled));
         OnPropertyChanged(nameof(SystemMod));
         OnPropertyChanged(nameof(CalendarEnabled));

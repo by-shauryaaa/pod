@@ -68,6 +68,8 @@ public sealed class PopQueue
         if (Current is { } showing && gone(showing)) Close(now);
     }
 
+    public bool Has(PopKind kind) => Current?.Kind == kind || _waiting.Exists(w => w.Pop.Kind == kind);
+
     public void Clear()
     {
         _waiting.Clear();

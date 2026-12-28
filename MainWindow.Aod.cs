@@ -71,7 +71,7 @@ public partial class MainWindow
     {
         if (e.PropertyName is not (nameof(SettingsService.Aod) or nameof(SettingsService.AodEnabled)
             or nameof(SettingsService.ScreenshotsEnabled) or nameof(SettingsService.DownloadsEnabled) or nameof(SettingsService.DictationActive)
-            or nameof(SettingsService.EnableAntigravity) or null or "")) return;
+            or nameof(SettingsService.EnableAntigravity) or nameof(SettingsService.SystemModEnabled) or null or "")) return;
         Dispatcher.BeginInvoke(() =>
         {
             if (_aodDisposed) return;

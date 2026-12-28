@@ -21,6 +21,7 @@ public sealed class NetworkWatch : IDisposable
     private readonly Func<NetworkSnapshot> _readNetwork;
     private readonly bool _useSystemEvents;
     private readonly bool _useNetworkEvents;
+    private readonly Action? _woke;
     private DispatcherTimer? _coalesceTimer;
     private bool _started;
 
@@ -29,13 +30,15 @@ public sealed class NetworkWatch : IDisposable
         Action<NetworkSnapshot> onSnapshot,
         Func<NetworkSnapshot>? readNetwork = null,
         bool useSystemEvents = true,
-        bool useNetworkEvents = true)
+        bool useNetworkEvents = true,
+        Action? woke = null)
     {
         _dispatcher = dispatcher;
         _onSnapshot = onSnapshot;
         _readNetwork = readNetwork ?? ReadCurrent;
         _useSystemEvents = useSystemEvents;
         _useNetworkEvents = useNetworkEvents;
+        _woke = woke;
     }
 
     public static NetworkSnapshot ReadCurrent()
@@ -128,6 +131,7 @@ public sealed class NetworkWatch : IDisposable
         _dispatcher.InvokeAsync(() =>
         {
             _coalesceTimer?.Stop();
+            if (!_started) return;
             var snapshot = _readNetwork();
             _onSnapshot(snapshot);
         });
@@ -162,6 +166,7 @@ public sealed class NetworkWatch : IDisposable
     {
         if (e.Mode == PowerModes.Resume)
         {
+            _dispatcher.InvokeAsync(() => { if (_started) _woke?.Invoke(); });
             TriggerImmediate();
         }
     }

@@ -147,7 +147,7 @@ public sealed class DrawerCircle : Border
         if (_pill == null || ShowsCard != (card != null)) Build(card != null);
         if (card != null)
         {
-            _fullWidth = PodVisualSpec.GetNormalCardWidth(Module.NormalSize);
+            _fullWidth = PodVisualSpec.GetCardWidth(card, Module.NormalSize);
             ApplySurface(card);
             _access.ApplyDrawerCard(_pill!, expanded: false);
             if (IsOpen) _access.ApplyDrawerCard(_body!, expanded: true);

@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Media;
+using AgyPet.Config;
 using AgyPet.Controls;
 using AgyPet.Modules.Minis;
 
@@ -10,10 +11,10 @@ public sealed class WifiMini : IMiniProvider
 {
     public const string Id = "captiveportal.wifi";
 
-    private readonly CaptivePortalModule _module;
+    private readonly WifiSignIn _module;
     private string _lastSignature = "";
 
-    public WifiMini(CaptivePortalModule module)
+    public WifiMini(WifiSignIn module)
     {
         _module = module;
     }
@@ -21,7 +22,7 @@ public sealed class WifiMini : IMiniProvider
     public string MiniId => Id;
     public string MiniName => "Wi-Fi";
     public string MiniDescription => "Whether you're online, and the network's name";
-    public Geometry MiniIcon => _module.IsInternetConnected ? MaterialSymbols.Wifi : MaterialSymbols.WifiOff;
+    public Geometry MiniIcon => _module.IsInternetConnected ? MaterialSymbols.Wifi : _module.IsWaiting ? MaterialSymbols.CaptivePortal : MaterialSymbols.WifiOff;
     public bool DefaultEnabled => false;
     public bool IsExpandable => false;
 
@@ -31,14 +32,13 @@ public sealed class WifiMini : IMiniProvider
     {
         get
         {
-            if (!_module.IsEnabled) return MiniPresentation.Hidden;
+            if (!SettingsService.Instance.SystemModEnabled) return MiniPresentation.Hidden;
             bool connected = _module.IsInternetConnected;
             Color surface = connected ? PodVisualSpec.Malachite : PodVisualSpec.Canary;
-            Geometry icon = connected ? MaterialSymbols.Wifi : MaterialSymbols.WifiOff;
             string text = connected
                 ? (_module.IsPrivacy ? "Connected" : _module.NetworkName)
-                : "Not connected";
-            return new MiniPresentation(true, icon, text, surface);
+                : _module.IsWaiting ? "Sign in" : "Not connected";
+            return new MiniPresentation(true, MiniIcon, text, surface);
         }
     }
 
@@ -61,8 +61,7 @@ public sealed class WifiMini : IMiniProvider
         }
         else
         {
-            try { _module.Services.OpenUri("ms-availablenetworks:"); }
-            catch { }
+            _module.OpenNetworks();
         }
     }
 
