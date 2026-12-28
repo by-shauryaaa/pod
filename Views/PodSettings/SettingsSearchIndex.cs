@@ -100,8 +100,6 @@ public static class SettingsSearchIndex
         ("music", "media", "Media"),
         ("music", "media", "Apps"),
         ("music", "media", "Album art ring"),
-        ("music", "boost", "Volume boost"),
-        ("music", "boost", "Boost level"),
         ("music", "lastfm", "Last.fm scrobbling"),
         ("music", "lastfm", "Scrobbler API account"),
         ("music", "lastfm", "Show Scrobbled in the pod"),

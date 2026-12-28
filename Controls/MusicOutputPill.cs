@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -11,13 +10,9 @@ using AgyPet.Native;
 
 namespace AgyPet.Controls;
 
-// Volume boost on the card: on or off for this output, and why it can't work right now, if it can't.
-public sealed record MusicBoost(bool On, string? Problem);
-
 // The expanded Music card's output pill (§8.3): 184 × 17, black 16 %, radius 12, padding 2/4, gap 4. A volume_up glyph
 // (12), the system volume ("56%", SemiBold 10) and the device name (Medium 10, centred in the rest). Scrolling over it
-// changes the device's volume, 2 points per notch; scrolling up unmutes. At the right end, a bolt (22 × 13)
-// turns volume boost on: filled black while it's on, and outlined with the reason in place of the device name while it can't work.
+// changes the device's volume, 2 points per notch; scrolling up unmutes.
 public sealed class MusicOutputPill : Border
 {
     public const double PillWidth = 184, PillHeight = 17;
@@ -37,13 +32,6 @@ public sealed class MusicOutputPill : Border
     public bool IsMuted => Volume?.Muted == true;
     public string PercentText => _percent.Text;
     public event Action<int>? VolumeChangeRequested;
-    private readonly ToggleButton _boost;
-    private readonly Path _bolt = new() { Width = 11, Height = 11, Stretch = Stretch.Uniform, Data = MaterialSymbols.Framed(MaterialSymbols.Bolt), IsHitTestVisible = false };
-    private readonly Border _boostFill = new() { CornerRadius = new CornerRadius(6.5), BorderBrush = Brushes.Black };
-    public ToggleButton BoostButton => _boost;
-    public MusicBoost? Boost { get; private set; }
-    public string DeviceText => _device.Text;
-    public event Action? BoostPressed;
 
     public MusicOutputPill()
     {
@@ -58,16 +46,7 @@ public sealed class MusicOutputPill : Border
             grid.ColumnDefinitions.Add(column);
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         Grid.SetColumn(_percent, 2); Grid.SetColumn(_device, 4);
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.Children.Add(_glyph); grid.Children.Add(_percent); grid.Children.Add(_device);
-        _boostFill.Child = _bolt;
-        var template = new ControlTemplate(typeof(ToggleButton)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) };
-        _boost = new ToggleButton { Width = 22, Height = 13, Margin = new Thickness(4, 0, 0, 0), Content = _boostFill, Template = template, Cursor = Cursors.Hand,
-            Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
-        _boost.Click += (_, e) => { e.Handled = true; BoostPressed?.Invoke(); };
-        _boost.IsKeyboardFocusedChanged += (_, _) => ShowBoost();
-        _boost.MouseEnter += (_, _) => ShowBoost(); _boost.MouseLeave += (_, _) => ShowBoost();
-        Grid.SetColumn(_boost, 5); grid.Children.Add(_boost);
         Child = grid;
         ToolTip = "Scroll to change the volume";
     }
@@ -83,10 +62,9 @@ public sealed class MusicOutputPill : Border
     }
 
     // Shown when either the volume or the device is known; without a volume only the device name is shown.
-    public void Apply(OutputVolume? volume, string? device, MusicBoost? boost = null, Brush? surface = null)
+    public void Apply(OutputVolume? volume, string? device)
     {
-        Volume = volume; Device = device; Boost = boost; _surface = surface ?? Brushes.White;
-        ShowBoost();
+        Volume = volume; Device = device;
         Visibility = volume == null && string.IsNullOrEmpty(device) ? Visibility.Collapsed : Visibility.Visible;
         bool hasVolume = volume != null;
         _glyph.Data = MaterialSymbols.Framed(volume?.Muted == true ? MaterialSymbols.VolumeOff : MaterialSymbols.VolumeUp);
@@ -94,27 +72,11 @@ public sealed class MusicOutputPill : Border
         foreach (var column in new[] { _volumeColumn, _percentGap })
             column.Width = new GridLength(hasVolume ? (column == _volumeColumn ? 12 : 4) : 0);
         _glyph.Visibility = _percent.Visibility = hasVolume ? Visibility.Visible : Visibility.Collapsed;
-        _device.Text = boost?.Problem ?? device ?? "";
+        _device.Text = device ?? "";
         _deviceGap.Width = new GridLength(hasVolume && !string.IsNullOrEmpty(device) ? 4 : 0);
         Cursor = hasVolume ? Cursors.SizeNS : null;
         AutomationProperties.SetName(this, (volume == null ? "" : volume.Muted ? "Volume muted. " : $"Volume {volume.Percent} percent. ")
             + (string.IsNullOrEmpty(device) ? "" : "Playing on " + device + ". ") + (hasVolume ? "Scroll to change." : ""));
-    }
-
-    private Brush _surface = Brushes.White;
-
-    private void ShowBoost()
-    {
-        _boost.Visibility = Boost == null ? Visibility.Collapsed : Visibility.Visible;
-        if (Boost is not { } boost) return;
-        bool working = boost.On && boost.Problem == null, pointed = _boost.IsMouseOver || _boost.IsKeyboardFocused;
-        _boost.IsChecked = boost.On;
-        _boostFill.Background = working ? Brushes.Black : Brushes.Transparent;
-        _boostFill.BorderThickness = new Thickness(working ? 0 : boost.On || pointed ? 1 : 0);
-        _bolt.Fill = working ? _surface : Brushes.Black;
-        _bolt.Opacity = working || pointed ? 1 : 0.6;
-        _boost.ToolTip = boost.Problem ?? (boost.On ? "Volume boost is on" : "Boost the volume");
-        AutomationProperties.SetName(_boost, "Volume boost" + (boost.Problem == null ? "" : ". " + boost.Problem));
     }
 
     protected override void OnMouseEnter(MouseEventArgs e) { base.OnMouseEnter(e); if (Volume != null) Background = HoverFill; }
