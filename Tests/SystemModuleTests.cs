@@ -74,6 +74,13 @@ static partial class SystemTests
         Check(rig.Kind == null && rig.Opened.SequenceEqual(new[] { "ms-settings:powersleep" }), "a click closes it and opens power settings");
         m.SetHovered(false);
 
+        // Windows 11 24H2: energy saver can be on while plugged in, where the battery reading says it isn't.
+        m.Watch.OnSaver(true, first: true); rig.After(1); Check(rig.Kind == null, "energy saver that was on already says nothing");
+        m.Watch.OnSaver(false, first: false); rig.After(.5); Check(rig.Kind == null, "nor does turning it off");
+        m.Watch.OnSaver(true, first: false); rig.After(.5); Check(rig.Kind == PopKind.Saver, "turning it on does, plugged in too"); rig.After(5);
+        m.Watch.OnPower(false); rig.After(.5); Check(rig.Kind == null, "once");
+        m.Watch.OnSaver(false, first: false); rig.After(.5);
+
         rig.Locked = true; m.Watch.OnKey(SystemSignals.CapsLock, true); Check(rig.Kind == null, "nothing while locked");
         rig.Battery = new(true, 28, false, false, null, null); m.Watch.OnPower(false); rig.After(.5); Check(rig.Kind == null, "not even a low battery");
         rig.Locked = false; m.OnSessionChanged(); Check(rig.Kind == PopKind.BatteryLow, "which shows after unlocking");

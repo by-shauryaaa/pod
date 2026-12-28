@@ -28,15 +28,20 @@ internal sealed class SystemSignals : IDisposable
         new("E00958C0-C213-4ACE-AC77-FECCED2EEEA5"), new("550E8400-E29B-41D4-A716-446655440000")
     };
 
+    private static readonly Guid EnergySaver = PowerSettings[3];
+
     private readonly HwndSource _window;
     private readonly List<IntPtr> _power = new();
     private readonly bool[] _held = new bool[2], _on = new bool[2];
     private bool _keys, _hooked;
+    private bool? _saver;
 
     // Which key, and whether it's on now.
     public event Action<int, bool>? KeySwitched;
     // Something about the power changed: read it again. True when the PC has just woken up.
     public event Action<bool>? PowerChanged;
+    // Whether energy saver is on, and whether that's only how it already was. Never raised before Windows 11 24H2.
+    public event Action<bool, bool>? SaverChanged;
 
     public SystemSignals(HwndSource window) => _window = window;
 
@@ -58,6 +63,7 @@ internal sealed class SystemSignals : IDisposable
         {
             foreach (var made in _power) UnregisterPowerSettingNotification(made);
             _power.Clear();
+            _saver = null;
         }
         bool hook = keys || power;
         if (hook == _hooked) return;
@@ -76,7 +82,13 @@ internal sealed class SystemSignals : IDisposable
         else if (message == WM_POWERBROADCAST)
         {
             int what = (int)wParam;
-            if (what is SettingChange or ResumeSuspend or ResumeAutomatic) PowerChanged?.Invoke(what != SettingChange);
+            // The setting's id, the size of its value, and the value: 0 is off.
+            if (what == SettingChange && Marshal.PtrToStructure<Guid>(lParam) == EnergySaver)
+            {
+                bool on = Marshal.ReadInt32(lParam, 20) != 0, first = _saver == null;
+                if (_saver != on) { _saver = on; SaverChanged?.Invoke(on, first); }
+            }
+            else if (what is SettingChange or ResumeSuspend or ResumeAutomatic) PowerChanged?.Invoke(what != SettingChange);
         }
         return IntPtr.Zero;
     }

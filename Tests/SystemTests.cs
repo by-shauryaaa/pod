@@ -170,11 +170,17 @@ static partial class SystemTests
         d.Read(new[] { stuck, Mic("Restarts", 20) }, S(500)); d.Tick(S(501));
         d.Read(new[] { stuck, Mic("Restarts", 21) }, S(530));
         Check(d.Tick(S(531)) == null, "starting again straight away is quiet too");
-        d.Read(new[] { Mic(@"C:#Windows#System32#svchost.exe", 30), Mic(Environment.ProcessPath!.Replace('\\', '#'), 31) }, S(600));
+        d.Read(new[] { Mic(@"C:\Windows\System32\svchost.exe", 30), Mic(DeviceUse.AppOf((uint)Environment.ProcessId), 31) }, S(600));
         Check(d.Next == null, "Windows' services and pod itself don't count");
-        Check(DeviceUse.NameOf(@"C:#No#Such App.exe") == "Such App", "a missing exe still has a name");
+        Check(DeviceUse.NameOf(@"C:\No\Such App.exe") == "Such App", "a missing exe still has a name");
         Check(DeviceUse.NameOf("Contoso.VideoCalls_123") == "Video Calls", "so does an unknown Store app");
-        _ = DeviceUse.Users(true).Concat(DeviceUse.Users(false)).ToList();
+        Check(DeviceUse.AppOf(0) == "" && DeviceUse.AppOf(uint.MaxValue - 3) == "", "a process that's gone has no app");
+        // The real listener, twice: it says how things are once it has settled in, and lets go when it's told to.
+        for (int i = 0; i < 2; i++)
+        {
+            using var told = new System.Threading.ManualResetEventSlim();
+            using (new DeviceWatch(mic: true, camera: true, _ => told.Set())) Check(told.Wait(5000), "the live listener reports");
+        }
     }
 
     static void Registry()
@@ -238,7 +244,7 @@ static partial class SystemTests
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         timer.Tick += (_, _) => { watch.Tick(); if (clock.Elapsed.TotalSeconds > seconds) frame.Continue = false; };
         timer.Start();
-        Console.WriteLine($"Listening to {watch.WatchCount} registry keys, keys and power for {seconds} s");
+        Console.WriteLine($"Listening to {watch.WatchCount} watches, keys and power for {seconds} s");
         System.Windows.Threading.Dispatcher.PushFrame(frame);
         watch.Apply(null, window);
         Check(watch.WatchCount == 0, "everything is let go");

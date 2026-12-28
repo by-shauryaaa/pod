@@ -22,6 +22,8 @@ static partial class Program
         SettingsService.Instance.EnableAntigravity = true;
         if (args.Contains("reduced")) SettingsService.Instance.CurrentConfig.AnimationMode = AnimationMode.Reduced;
         if (args.Contains("off")) SettingsService.Instance.CurrentConfig.AnimationMode = AnimationMode.Off;
+        // In December snow falls while the PC is plugged in, and brings about 60 MB of its own.
+        SettingsService.Instance.UpdateSnow(s => s.Schedule = SnowSchedule.Off);
         PetStateManager.Instance.ResetToReady();
         var window = CreateQuietPod();
         var process = Process.GetCurrentProcess();

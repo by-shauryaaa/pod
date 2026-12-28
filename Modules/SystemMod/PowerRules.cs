@@ -16,6 +16,9 @@ public sealed class PowerRules
 
     public void Reset() => _last = null;
 
+    // How battery saver already was, when that's only known later.
+    public void Assume(bool saver) { if (_last is { } last) _last = last with { EnergySaver = saver }; }
+
     // locked: nothing can be shown, but a low battery is still to be said afterwards.
     public SystemPop? Read(BatteryReading now, TimeSpan time, Func<PopKind, bool> wants, bool locked = false)
     {

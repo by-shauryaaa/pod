@@ -44,9 +44,9 @@ internal sealed class SystemWatch
     private SystemModSettings? _settings;
     private SystemSignals? _signals;
     private RegistryWatch? _airplaneWatch, _updateWatch;
-    private readonly List<RegistryWatch> _deviceWatches = new();
+    private DeviceWatch? _deviceWatch;
     private TimeSpan? _powerDue;
-    private bool? _airplane, _update;
+    private bool? _airplane, _update, _saver;
     private bool _mic, _camera;
     private int _run; // changes when listening stops, so late news from another thread is ignored
 
@@ -59,7 +59,7 @@ internal sealed class SystemWatch
     public TimeSpan? Next => new[] { _powerDue, _network.Next, _devices.Next }.Min();
     public bool IsListening => _settings != null;
     // For the budget: how many things in Windows are being watched.
-    public int WatchCount => _deviceWatches.Count + (_airplaneWatch == null ? 0 : 1) + (_updateWatch == null ? 0 : 1);
+    public int WatchCount => (_deviceWatch == null ? 0 : 1) + (_airplaneWatch == null ? 0 : 1) + (_updateWatch == null ? 0 : 1);
 
     // settings: null stops everything. Safe to call again after any change.
     public void Apply(SystemModSettings? settings, HwndSource? window)
@@ -72,7 +72,7 @@ internal sealed class SystemWatch
 
         bool battery = settings is { } p && (p.Plugged || p.BatteryLow || p.BatterySaver || p.FullyCharged);
         if (battery && _signals == null && _services.ReadBattery() is { HasBattery: false }) battery = false;
-        if (starts && battery) _power.Read(_services.ReadBattery(), _services.Clock(), Wants);
+        if (starts && battery) _power.Read(ReadBattery(), _services.Clock(), Wants);
         if (!_services.UseSystemEvents) return;
 
         bool keys = settings is { CapsLock: true } or { NumLock: true };
@@ -83,8 +83,10 @@ internal sealed class SystemWatch
                 _signals = new SystemSignals(window);
                 _signals.KeySwitched += OnKey;
                 _signals.PowerChanged += OnPower;
+                _signals.SaverChanged += OnSaver;
             }
             _signals.Listen(keys, battery);
+            if (!battery) _saver = null;
         }
 
         Set(ref _airplaneWatch, settings is { AirplaneMode: true } or { NoInternet: true }, AirplaneMode.Key, () => _services.ReadAirplane(), OnAirplane);
@@ -95,12 +97,12 @@ internal sealed class SystemWatch
         var (mic, camera) = (settings is { Microphone: true }, settings is { Camera: true });
         if ((mic, camera) == (_mic, _camera)) return;
         (_mic, _camera) = (mic, camera);
-        foreach (var watch in _deviceWatches) watch.Dispose();
-        _deviceWatches.Clear();
+        _deviceWatch?.Dispose();
+        _deviceWatch = null;
         _devices.Forget();
-        foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
-            foreach (string key in new[] { mic ? DeviceUse.MicrophoneKey : null, camera ? DeviceUse.CameraKey : null }.OfType<string>())
-                if (Watch(key, hive, () => ReadUsers(mic, camera), OnUsers) is { } watch) _deviceWatches.Add(watch);
+        if (!mic && !camera) return;
+        DeviceWatch? watch = null;
+        watch = _deviceWatch = new DeviceWatch(mic, camera, users => _dispatcher.BeginInvoke(() => { if (ReferenceEquals(watch, _deviceWatch)) OnUsers(users); }));
     }
 
     private void Set<T>(ref RegistryWatch? watch, bool on, string key, Func<T> read, Action<T> tell)
@@ -121,14 +123,6 @@ internal sealed class SystemWatch
         });
     }
 
-    private static List<DeviceUser> ReadUsers(bool mic, bool camera)
-    {
-        var users = new List<DeviceUser>();
-        if (mic) users.AddRange(DeviceUse.Users(camera: false));
-        if (camera) users.AddRange(DeviceUse.Users(camera: true));
-        return users;
-    }
-
     private bool Wants(PopKind kind) => _settings is { } s && PopSpec.IsWanted(kind, s);
 
     private void Say(SystemPop pop)
@@ -144,6 +138,20 @@ internal sealed class SystemWatch
         if (woke) _network.Woke(now);
         _powerDue ??= now + PowerSettle;
         Changed?.Invoke();
+    }
+
+    // Energy saver, as Windows 11 calls it since 24H2. Plugged in, it can be on while the battery reading says it isn't.
+    // first: how it already was.
+    public void OnSaver(bool on, bool first)
+    {
+        _saver = on;
+        if (first) _power.Assume(on); else OnPower(false);
+    }
+
+    private BatteryReading ReadBattery()
+    {
+        var reading = _services.ReadBattery();
+        return _saver is { } saver ? reading with { EnergySaver = saver } : reading;
     }
 
     public void OnWoke()
@@ -186,7 +194,7 @@ internal sealed class SystemWatch
     private void ReadPower(TimeSpan now)
     {
         _powerDue = null;
-        if (_power.Read(_services.ReadBattery(), now, Wants, _services.IsLocked()) is { } pop) Say(pop);
+        if (_power.Read(ReadBattery(), now, Wants, _services.IsLocked()) is { } pop) Say(pop);
     }
 
     public void Tick()
