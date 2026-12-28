@@ -15,6 +15,7 @@ public sealed partial class MusicModule
     private NowPlayingState? _demo;
     private bool _demoExpanded;
     private OutputVolume? _demoVolume;
+    private AgyPet.Controls.MusicBoost? _demoBoost;
     private readonly Dictionary<string, AlbumArt> _demoArt = new();
     private DispatcherTimer? _demoTimer;
     public bool IsDemo => _demo != null;
@@ -41,6 +42,12 @@ public sealed partial class MusicModule
             MusicDemoKind.ExpandedLowVolume => new OutputVolume(36, false),
             MusicDemoKind.ExpandedMuted => new OutputVolume(64, true),
             _ => _demoExpanded ? new OutputVolume(64, false) : null
+        };
+        _demoBoost = kind switch
+        {
+            MusicDemoKind.ExpandedLowVolume => new(true, null),
+            MusicDemoKind.ExpandedMuted => new(true, "Can't boost this app"),
+            _ => new(false, null)
         };
         _demo = kind switch
         {

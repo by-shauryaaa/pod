@@ -48,6 +48,7 @@ static partial class Program
         if (args.Contains("--ui-pomodoro")) { RunUiPomodoroTest(); return; }
         if (args.Contains("--ui-downloads")) { RunUiDownloadsTest(); return; }
         if (args.Contains("--ui-music")) { RunUiMusicTest(); return; }
+        if (args.Contains("--boost-live")) { RunVolumeBoostLive(args); return; }
         if (args.Contains("--ui-screenshots")) { RunUiScreenshotsTest(); return; }
         if (args.Contains("--music-resource")) { RunMusicResourceCheck(args); return; }
         if (args.Contains("--music-cost")) { RunMusicCostProbe(); return; }
@@ -78,6 +79,7 @@ static partial class Program
         DownloadsTests.Run();
         ScreenshotsTests.Run();
         MusicTests.Run();
+        VolumeBoostTests.Run();
         ScrobblerTests.Run();
         AodTests.Run();
         SnowTests.Run();
