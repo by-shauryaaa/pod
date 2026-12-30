@@ -25,9 +25,10 @@ static partial class DictationTests
         SetupTests();
         WordsTests();
         Meter();
+        Motion();
         RecordingsTests();
         Music().GetAwaiter().GetResult();
-        Console.WriteLine("Dictation shortcuts, key matching, hold and hands-free timing, silence and splitting, session states, engine messages and settings tests passed.");
+        Console.WriteLine("Dictation shortcuts, key matching, hold and hands-free timing, silence and splitting, session states, moving icons, engine messages and settings tests passed.");
     }
 
     static void ShortcutTests()

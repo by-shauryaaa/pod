@@ -265,8 +265,8 @@ static partial class DictationTests
         module.PresentationChanged += (_, _) => { circle.Refresh(); circle.Tick(default); };
         var pictures = new WrapPanel { Width = 900, Background = Brushes.LightGray };
         string PageText() => string.Join("|", Below<TextBlock>(window.CurrentPage!).Where(t => t.IsVisible).Select(t => t.Text));
-        string DrawerText() => string.Join("|", Below<TextBlock>(circle).Where(t => t.IsVisible).Select(t => t.Text));
-        Button? On(DependencyObject root, string label) => Below<Button>(root).FirstOrDefault(b => b.IsVisible && (b.Content as string == label || b.Content is TextBlock t && t.Text == label || AutomationProperties.GetName(b) == label));
+        string DrawerText() => string.Join("|", Below<FrameworkElement>(circle).Where(t => t.IsVisible).Select(t => t is TextBlock b ? b.Text : (t as MovingText)?.Text).OfType<string>());
+        Button? On(DependencyObject root, string label) => Below<Button>(root).FirstOrDefault(b => b.IsVisible && (b.Content as string == label || b.Content is TextBlock t && t.Text == label || b.Content is MovingText m && m.Text == label || AutomationProperties.GetName(b) == label));
         void Click(DependencyObject root, string label) { var b = On(root, label); Check(b != null, $"there is a {label} button"); b!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(30); }
         void Shot(string name, params string[] says)
         {

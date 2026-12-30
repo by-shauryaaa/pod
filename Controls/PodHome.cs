@@ -77,17 +77,25 @@ public static class PodHome
     // Something you said or wrote, on a darker tint.
     public static FrameworkElement Quote(string text)
     {
-        var block = Note(text);
+        var block = Note(text, "Allo");
         block.MaxHeight = 17.5 * 5;
         block.Margin = new Thickness(0);
         return new Border { Background = new SolidColorBrush(PodVisualSpec.TransparentBlackBox), CornerRadius = new CornerRadius(12),
             Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 4, 0, 0), Child = block };
     }
 
-    public static Button Button(string label, Action action, bool filled, Color surface, string font = "Geist")
+    // moves: the label can make an entrance when it changes; always in Allo.
+    public static Button Button(string label, Action action, bool filled, Color surface, string font = "Geist", bool moves = false)
     {
+        var ink = filled ? new SolidColorBrush(surface) : Brushes.Black;
+        if (moves)
+        {
+            var words = new MovingText(14, 18, ink, spare: 8) { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(8, 0, 8, 1) };
+            words.Set(label);
+            return Pill(words, label, action, filled);
+        }
         var text = Text(label, 14, FontWeights.SemiBold, font);
-        text.Foreground = filled ? new SolidColorBrush(surface) : Brushes.Black;
+        text.Foreground = ink;
         text.HorizontalAlignment = HorizontalAlignment.Center;
         text.Margin = new Thickness(8, 0, 8, 1);
         return Pill(text, label, action, filled);
@@ -97,6 +105,16 @@ public static class PodHome
     {
         var button = Pill(Icon(icon, 18, Brushes.Black), name, action, filled: false);
         button.Width = ButtonHeight;
+        return button;
+    }
+
+    // The same with an icon that moves, one of SystemShapes.
+    public static Button Round(int icon, string name, Action action)
+    {
+        var moving = new MovingIcon(icon, 18);
+        var button = Pill(moving, name, action, filled: false);
+        button.Width = ButtonHeight;
+        moving.Follow(button);
         return button;
     }
 
@@ -117,27 +135,29 @@ public static class PodHome
 
     public static TextBlock Small(string text)
     {
-        var block = Text(text, 11.5, FontWeights.SemiBold);
+        var block = Text(text, 11.5, FontWeights.SemiBold, "Allo");
         block.Margin = new Thickness(4, 8, 4, 0);
         return block;
     }
 
     // One line of a list; pressing it copies the whole text, and pointing at it shows it.
-    public static Button CopyRow(string text, string detail, Geometry icon, string name, string full, Action action)
+    public static Button CopyRow(string text, string detail, int icon, string name, string full, Action action)
     {
         var row = new Grid { Margin = new Thickness(10, 0, 8, 0) };
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var time = Text(detail, 11, FontWeights.Medium);
+        var time = Text(detail, 11, FontWeights.Medium, "Allo");
         time.Margin = new Thickness(6, 0, 5, 0);
-        foreach (var part in new FrameworkElement[] { Text(text.ReplaceLineEndings(" "), 12.5, FontWeights.Medium), time, Icon(icon, 15, Brushes.Black) })
+        var moving = new MovingIcon(icon, 15);
+        foreach (var part in new FrameworkElement[] { Text(text.ReplaceLineEndings(" "), 12.5, FontWeights.Medium, "Allo"), time, moving })
         {
             Grid.SetColumn(part, row.Children.Count);
             row.Children.Add(part);
         }
         var tint = new Border { Background = new SolidColorBrush(PodVisualSpec.TransparentBlackBox), CornerRadius = new CornerRadius(10), Child = row };
         var button = Pill(tint, name, action, filled: false, outline: null);
+        moving.Follow(button);
         button.Height = 28;
         button.Margin = new Thickness(0, 4, 0, 0);
         button.ToolTip = new TextBlock { Text = full, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 };

@@ -63,7 +63,7 @@ public abstract class MotionElement : FrameworkElement
         _listening = false;
     }
 
-    private protected static void Icon(DrawingContext draw, int icon, double weight, double fill, double size, Point centre, Brush brush, double scale = 1)
+    internal static void Icon(DrawingContext draw, int icon, double weight, double fill, double size, Point centre, Brush brush, double scale = 1)
     {
         if (scale <= 0) return;
         var shape = new StreamGeometry();

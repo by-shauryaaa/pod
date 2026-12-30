@@ -25,6 +25,8 @@ public interface IMiniProvider
     string MiniDescription { get; }
     Geometry MiniIcon { get; }
     bool DefaultEnabled { get; }
+    // Whether its words are in Allo and move, like MovingTitle in the drawer. It has one text, no SecondaryText.
+    bool MovingMini => false;
 
     IReadOnlyList<MiniOption> MiniOptions => Array.Empty<MiniOption>();
     string? ValidateMiniOptions(IReadOnlyDictionary<string, string> values) => null;

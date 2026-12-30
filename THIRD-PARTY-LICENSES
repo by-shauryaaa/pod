@@ -57,8 +57,8 @@ This software also embeds the following third-party icons:
 
 --------------------------------------------------------------------------------
 2. Material Symbols Rounded (weight 400, grade 0, fill on): every icon in pod's
-   interface except the Antigravity logo, drawn from its path data. The icons that
-   change weight are also stored at other weights and fills
+   interface except the Antigravity logo and Dictation's own (WaveLips.cs), drawn from
+   its path data. The icons that change weight are also stored at other weights and fills
    Copyright Google LLC (https://github.com/google/material-design-icons)
    License: Apache License, Version 2.0
 

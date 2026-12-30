@@ -85,22 +85,25 @@ static partial class DictationTests
                     ("not sure", () => Enter(DictationPhase.NotPasted, faint: true), "Not sure I got that", true),
                 })
                 {
-                    Film($"{look}: {name}", begin, 300, 540, 640, 720, 850, 1300);
+                    // The face, the words halfway through their wave, and everything at rest.
+                    Film($"{look}: {name}", begin, 300, 640, 760, 900, 1050, 1250, 1850);
                     Check(View().Message?.Text == text && Math.Abs(At() - DictationCardView.WidthOf(View().Message!)) < .01 && View().Button.IsVisible == button, $"{name}: \"{View().Message?.Text}\", {At():F0} wide");
                     Check(host.Applied.HoldsPointerCriticalUi == button && !View().IsMoving, $"{name}: the pod holds still for a button, and nothing is drawn any more");
-                    var words = Below<TextBlock>(View()).First(t => t.Text == text); var box = words.TransformToAncestor(host).TransformBounds(new Rect(words.RenderSize));
+                    Check(!Below<MotionElement>(View()).Any(m => m.IsDrawing), $"{name}: the words and icons are at rest too");
+                    Check(Below<MovingIcon>(View()).Count(i => i.IsVisible) == (button ? 2 : 1), $"{name}: its icon, and the button's");
+                    var words = Below<MovingText>(View()).First(t => t.Text == text); var box = words.TransformToAncestor(host).TransformBounds(new Rect(words.RenderSize));
                     Check(box.Left >= 30 && box.Right <= host.Width - (button ? 36 : 12), $"{name}: the words fit ({box.Left:F0} to {box.Right:F0} of {host.Width:F0})");
                     if (name == "held")
                     {
                         typeof(DictationModule).GetField("_held", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(module, "words"); int before = copies;
-                        View().Button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(30); Check(copies == before + 1 && View().Message?.Text == "Copied, paste anywhere", "Copy says so at once"); Snap(); Pump(450); Check(!View().Button.IsVisible, "without a button"); Snap();
+                        View().Button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(30); Check(copies == before + 1 && View().Message?.Text == "Copied, paste anywhere", "Copy says so at once"); Snap(); Check(Below<MotionElement>(View()).Any(m => m.IsDrawing), "and its new words move"); Pump(450); Check(!View().Button.IsVisible, "without a button"); Snap();
                     }
                     Leave();
                 }
             }
 
             live.CurrentConfig.AnimationMode = AnimationMode.Off; Enter(DictationPhase.NoSound); Pump(60);
-            Check(View().Message?.Text == "Say that again?" && View().Opacity == 1 && Math.Abs(At() - DictationCardView.WidthOf(View().Message!)) < .01, "with animations off, the words are there at once"); session.Stop(); Pump(100);
+            Check(View().Message?.Text == "Say that again?" && View().Opacity == 1 && Math.Abs(At() - DictationCardView.WidthOf(View().Message!)) < .01, "with animations off, the words are there at once"); Check(!Below<MotionElement>(View()).Any(m => m.IsDrawing), "without moving"); session.Stop(); Pump(100);
             Console.WriteLine("Dictation pill: every state, both looks, widths, buttons and copying passed; the picture is obj/dictation-pill.png.");
         }
         finally

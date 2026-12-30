@@ -130,7 +130,8 @@ public sealed partial class DictationModule
     public static string DownloadLabel(ModelDownload d) => d.Problem is DownloadProblem.None or DownloadProblem.Damaged
         ? d.Saved > 0 ? "Carry on" : $"Download {d.Model.Size}" : "Try again";
 
-    public Geometry LauncherIcon => MaterialSymbols.Mic;
+    public Geometry LauncherIcon => WaveLips.Still;
+    public bool MovingTitle => true;
     public Color LauncherColor => PodPalette.Pink;
     // The automatic card is a face that follows your voice, which says nothing in a drawer.
     public CardPresentation? DrawerCard => null;
@@ -142,7 +143,7 @@ public sealed partial class DictationModule
             var d = Download;
             if (d.State is ModelState.Downloading or ModelState.Checking)
                 return new("Getting ready", d.State == ModelState.Checking ? null : $"{d.Percent}%", "Getting ready", "downloading", () => new FrameworkElement[]
-                    { new DownloadProgressView(d), PodHome.Row(PodHome.Button("Cancel", d.Stop, filled: false, PodPalette.Pink)) });
+                    { new DownloadProgressView(d), PodHome.Row(Button("Cancel", d.Stop, filled: false)) });
 
             string key = DictationShortcut.TryParse(SettingsService.Instance.Dictation.Shortcut, out var shortcut, out _) ? shortcut.Display : "your shortcut";
             if (d.State != ModelState.Ready)
@@ -150,33 +151,35 @@ public sealed partial class DictationModule
                 var (title, detail) = d.Problem != DownloadProblem.None || d.Saved > 0 ? Describe(d)
                     : ("Talk to type", $"Hold {key} and talk. Your words land where you\u2019re typing.");
                 string open = d.Problem switch { DownloadProblem.Damaged => "Damaged file", DownloadProblem.Unavailable => "Can\u2019t download", DownloadProblem.OldProcessor => "Can\u2019t run here", _ => title };
-                if (d.Problem == DownloadProblem.OldProcessor) return new(open, null, open, open, () => new FrameworkElement[] { PodHome.Note(detail) });
+                if (d.Problem == DownloadProblem.OldProcessor) return new(open, null, open, open, () => new FrameworkElement[] { PodHome.Note(detail, "Allo") });
                 return new(open, null, open, $"{open}|{detail}", () => new FrameworkElement[]
-                    { PodHome.Note(detail), PodHome.Row(PodHome.Button(DownloadLabel(d), d.Start, filled: true, PodPalette.Pink)) });
+                    { PodHome.Note(detail, "Allo"), PodHome.Row(Button(DownloadLabel(d), d.Start, filled: true)) });
             }
 
-            System.Windows.Controls.Button TalkButton() => PodHome.Button("Talk", Talk, filled: true, PodPalette.Pink);
+            System.Windows.Controls.Button TalkButton() => Button("Talk", Talk, filled: true);
             if (_recent.Count == 0)
                 return new("Say something", null, "Say something", "ready|" + key, () => new FrameworkElement[]
-                    { PodHome.Note($"Hold {key}, or press Talk and don\u2019t hold anything."), PodHome.Row(TalkButton()) });
+                    { PodHome.Note($"Hold {key}, or press Talk and don\u2019t hold anything.", "Allo"), PodHome.Row(TalkButton()) });
 
             bool hidden = PodPrivacy.Hides(PodPrivacy.Dictation);
             return new("Last words", null, "Last words", $"{hidden}|{(_copied is { } c ? _recent.IndexOf(c) : -1)}|{_recentVersion}", () => RecentParts(hidden, TalkButton()));
         }
     }
 
+    private static System.Windows.Controls.Button Button(string label, Action action, bool filled) => PodHome.Button(label, action, filled, PodPalette.Pink, "Allo", moves: true);
+
     private IEnumerable<FrameworkElement> RecentParts(bool hidden, System.Windows.Controls.Button talk)
     {
         var last = _recent[0];
         yield return PodHome.Quote(hidden ? "Hidden by Privacy mode" : last.Text);
         if (last.Unsure && !hidden) yield return PodHome.Small("Hard to hear, so check it");
-        yield return PodHome.Row(PodHome.Round(_copied == last ? MaterialSymbols.Check : MaterialSymbols.ContentCopy, _copied == last ? "Copied" : "Copy", () => _ = CopyRecentAsync(last)), talk);
+        yield return PodHome.Row(PodHome.Round(_copied == last ? SystemShapes.Check : SystemShapes.Copy, _copied == last ? "Copied" : "Copy", () => _ = CopyRecentAsync(last)), talk);
         if (hidden) yield break;
         if (_recent.Count > 1) yield return PodHome.Small("Earlier");
         foreach (var one in _recent.Skip(1))
-            yield return PodHome.CopyRow(one.Text, one.At.ToString("t"), _copied == one ? MaterialSymbols.Check : one.Unsure ? MaterialSymbols.Hearing : MaterialSymbols.ContentCopy,
+            yield return PodHome.CopyRow(one.Text, one.At.ToString("t"), _copied == one ? SystemShapes.Check : one.Unsure ? SystemShapes.Hearing : SystemShapes.Copy,
                 $"{(_copied == one ? "Copied" : "Copy")}: {one.Text}", one.Text + (one.Unsure ? "\n\nHard to hear, so check it" : ""), () => _ = CopyRecentAsync(one));
-        yield return PodHome.Row(PodHome.Button("Clear", ForgetRecent, filled: false, PodPalette.Pink));
+        yield return PodHome.Row(Button("Clear", ForgetRecent, filled: false));
     }
 
     public const int MostRecent = 10;
@@ -254,10 +257,11 @@ public sealed partial class DictationModule
         public string MiniId => "dictation.talk";
         public string MiniName => "Dictate";
         public string MiniDescription => "Start talking from the always-on display";
-        public Geometry MiniIcon => MaterialSymbols.Mic;
+        public Geometry MiniIcon => WaveLips.Still;
+        public bool MovingMini => true;
         public bool DefaultEnabled => false;
         public MiniPresentation MiniPresentation => _module.IsEnabled && _module.Download.State == ModelState.Ready
-            ? new(true, MaterialSymbols.Mic, "Dictate", PodPalette.Pink) : MiniPresentation.Hidden;
+            ? new(true, WaveLips.Still, "Dictate", PodPalette.Pink) : MiniPresentation.Hidden;
         public event EventHandler? MiniPresentationChanged;
         public void OnMiniClicked() => _module.Talk();
     }

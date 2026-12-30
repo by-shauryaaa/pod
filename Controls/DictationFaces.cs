@@ -74,13 +74,13 @@ public static class DictationFaces
         else if (f.Faint < .3) c.DrawRoundedRectangle(Ink, null, Centred(Mix(80, 44, f.Faint / .3), 6.5), 3.25, 3.25);
         else Squiggle(c, still ? 0 : f.Clock * 5, 4.5 * Ease((f.Faint - .3) / .7) * (.6 + .4 * level));
         c.Pop();
-        double size = still ? 1 : Spring((f.Faint - .35) / .65);
+        double leaned = still ? 1 : (f.Faint - .35) / .65, size = still ? 1 : Spring(leaned);
         if (size <= 0) return;
         c.PushTransform(new TranslateTransform(29, 0));
-        c.PushTransform(new ScaleTransform(size, size));
         c.PushTransform(new RotateTransform(still ? 0 : Math.Sin(f.Clock * 3.2) * .16 * 180 / Math.PI));
-        Icon(c, MaterialSymbols.Hearing, StateIcon, Ink);
-        c.Pop(); c.Pop(); c.Pop();
+        // It fills in and swells on its way, like every icon that arrives.
+        MotionElement.Icon(c, SystemShapes.Hearing, MovingLine.WeightAt(leaned * MovingLine.Swell, 400, 700), Math.Clamp(leaned * 2, 0, 1), StateIcon, default, Ink, size);
+        c.Pop(); c.Pop();
     }
 
     private static void Squiggle(DrawingContext c, double phase, double height)
@@ -186,15 +186,6 @@ public static class DictationFaces
             c.DrawRoundedRectangle(Ink, null, new Rect(i * 6 - 1.5, -h / 2, 3, h), 1.5, 1.5);
             if (opacity != null) c.Pop();
         }
-    }
-
-    // A Material Symbol keeps its own margins, so it is scaled by its 960 grid and not by its shape.
-    private static void Icon(DrawingContext c, Geometry symbol, double size, Brush brush)
-    {
-        double s = size / 960;
-        c.PushTransform(new MatrixTransform(s, 0, 0, s, -size / 2, size / 2));
-        c.DrawGeometry(brush, null, symbol);
-        c.Pop();
     }
 
     private static Geometry Smile(Rect r, double top, double bottom)
