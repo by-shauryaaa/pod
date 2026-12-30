@@ -247,6 +247,20 @@ static partial class DictationTests
         engine.Asked[1].Answer.SetResult("Second."); Check(texts.Count == 0, "waits for every piece");
         engine.Asked[0].Answer.SetResult("First."); Check(texts.Single().Text == "First. Second.", "and keeps them in order");
 
+        void Long(float[] end) { New(); s.ToggleHandsFree(now); mic.Say(Sound(16, .3)); mic.Say(Quiet(1.5)); mic.Say(end); At(20000); s.Click(now); At(20600); }
+        Long(Sound(3, .3)); engine.Asked[0].Answer.SetResult("First."); engine.Asked[1].Answer.SetException(new IOException("gone")); s.Retry(now);
+        Check(engine.Asked.Count == 3 && engine.Asked[2].Pcm.SequenceEqual(engine.Asked[1].Pcm) && s.Phase == DictationPhase.Working && mic.Id == 1, "Retry on a long recording only redoes the part that failed");
+        engine.Asked[2].Answer.SetResult("Second."); Check(texts.Single() is { Text: "First. Second." } l && l.Spoken == Ms(20500), "and still delivers all of it");
+        Long(Sound(3, .3)); engine.Asked[0].Answer.SetException(new IOException("gone")); engine.Asked[1].Answer.SetException(new IOException("gone")); s.Retry(now);
+        engine.Asked[3].Answer.SetResult("Second."); engine.Asked[2].Answer.SetResult("First."); Check(texts.Single().Text == "First. Second.", "in order when every part failed");
+        Long(Quiet(3)); engine.Asked[0].Answer.SetException(new IOException("gone")); s.Retry(now);
+        Check(engine.Asked.Count == 2 && engine.Asked[1].Pcm.SequenceEqual(engine.Asked[0].Pcm), "Retry redoes the words, not the quiet after them");
+        New(); s.Deliver = _ => throw new IOException("typing"); Hold(1000, Sound(1, .3)); engine.Asked[0].Answer.SetResult("Hi."); s.Retry(now);
+        Check(engine.Asked.Count == 1 && s.Phase == DictationPhase.Listening, "if typing failed, Retry listens again");
+        Long(Sound(3, .3)); engine.Asked[0].Answer.SetResult("Old."); engine.Asked[1].Answer.SetException(new IOException("gone"));
+        now += Ms(6000); s.Tick(now); Check(s.Phase == DictationPhase.Idle, "an unused Retry goes away");
+        s.Press(now); now += Ms(200); s.Tick(now); mic.Say(Sound(1, .3)); now += Ms(800); s.Release(now); now += DictationSession.LongestTail; s.Tick(now); engine.Asked[2].Answer.SetResult("New."); Check(texts.Single().Text == "New.", "and its recording never reaches the next one");
+
         New(); Hold(9000, Quiet(1), Sound(8, .0018)); Check(engine.Asked.Count == 1, "a faint voice still goes to the model");
         bool? told = null; s.Deliver = r => { told = r.TooFaint; return Task.FromResult(r.TooFaint ? DictationOutcome.Held : DictationOutcome.Pasted); };
         engine.Asked[0].Answer.SetResult("We are idiots."); Check(told == true && s is { Phase: DictationPhase.NotPasted, IsFaint: true }, "but is held back, saying why");
@@ -890,8 +904,7 @@ static partial class DictationTests
         var live = SettingsService.Instance;
         bool dev = live.DeveloperMode;
         live.DictationEnabled = true;
-        live.DeveloperMode = false; Check(!live.DictationActive, "locked without Developer mode");
-        live.DeveloperMode = true; Check(live.DictationActive, "unlocked with it");
+        live.DeveloperMode = false; Check(new DictationModule().IsEnabled, "on without Developer mode");
         live.DictationEnabled = false; live.DeveloperMode = dev;
     }
 }

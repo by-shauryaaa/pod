@@ -3,7 +3,7 @@ name: Installer
 # Builds both installers and tries them on a clean PC: install, dictate, uninstall. It publishes nothing and keeps no files.
 on:
   push:
-    branches: [dictation]
+    branches: [main, dictation]
     paths: ['installer.iss', 'scripts/*-Installer.ps1', '.github/workflows/installer.yml']
   workflow_dispatch:
 

@@ -486,6 +486,7 @@ public static class PodMenus
         if (SettingsService.Instance.PomodoroEnabled) count++;
         if (SettingsService.Instance.ScreenshotsEnabled) count++;
         if (SettingsService.Instance.DownloadsEnabled) count++;
+        if (SettingsService.Instance.DictationEnabled) count++;
         if (SettingsService.Instance.SystemModEnabled) count++;
         if (SettingsService.Instance.EnableAntigravity) count++;
         return count;

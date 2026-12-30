@@ -211,6 +211,11 @@ public sealed class SetupWindow : Window
                 () => s.ScreenshotsEnabled, on => s.ScreenshotsEnabled = on),
             new("pomodoro", "Pomodoro", "A focus timer with breaks that stays in the pod while it runs.", ModColors.Pomodoro, SettingsIcons.Pomodoro,
                 () => s.PomodoroEnabled, on => s.PomodoroEnabled = on),
+            Modules.Dictation.Engine.SpeechNative.CanRun
+                ? new("dictation", "Dictation", $"Hold Caps Lock, talk, and your words are typed. English only. Needs a {Modules.Dictation.ModelStore.Cohere.Size} download, which you start in Settings.",
+                    ModColors.Dictation, SettingsIcons.Dictation, () => s.DictationEnabled, on => s.DictationEnabled = on)
+                : new("dictation", "Dictation", "Types what you say, but this PC's processor is too old for it.", ModColors.Dictation, SettingsIcons.Dictation,
+                    () => false, _ => { }, Available: false),
             new("system", "System", "Quick pop-ups for Caps Lock, your battery, Wi-Fi, your mic and camera, and updates.", ModColors.SystemMod, SettingsIcons.SystemMod,
                 () => s.SystemModEnabled, on => s.SystemModEnabled = on),
             Utils.AntigravityProbe.IsInstalled()

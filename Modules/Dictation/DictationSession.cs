@@ -52,7 +52,7 @@ public sealed class DictationSession
     private readonly DictationTrigger _trigger;
     private readonly SpeechGate _gate = new();
     private readonly List<float> _sound = new();
-    private readonly List<Task<string>> _pieces = new();
+    private readonly List<(float[] Sound, Task<string> Text)> _pieces = new(); // kept until the text arrives, for Try again
     private readonly List<float> _whole = new(); // with KeepSound
     private CancellationTokenSource? _work;
     private int _micId;
@@ -63,7 +63,7 @@ public sealed class DictationSession
     private long _samplesHeard;
     private float _clarity;
     private bool _delivering, _hovered;
-    private float[]? _failedSound; // kept only while "Something went wrong" is offered
+    private bool _canRetry; // the engine failed, and the recording is still here
 
     public DictationSession(IDictationMic mic, ISpeechEngine engine, Func<TimeSpan> clock)
     {
@@ -145,16 +145,19 @@ public sealed class DictationSession
         else if (Phase == DictationPhase.Working && !_delivering) Act(TriggerAction.Cancel);
     }
 
-    // Again: the same recording if the engine failed, a new one otherwise.
+    // Again: the parts of the recording the engine failed on, or a new recording if there is none.
     public void Retry(TimeSpan at)
     {
-        if (Phase == DictationPhase.Problem && _failedSound is { } sound)
+        if (Phase == DictationPhase.Problem && _canRetry)
         {
-            Begin(sound: sound);
+            _canRetry = _stoppedItself = false;
+            _work?.Cancel();
+            _work = new CancellationTokenSource();
             Enter(DictationPhase.Working);
             _finished = _clock();
             Working?.Invoke();
-            _pieces.Add(_engine.TranscribeAsync(sound, _work!.Token));
+            for (int i = 0; i < _pieces.Count; i++)
+                if (!_pieces[i].Text.IsCompletedSuccessfully) _pieces[i] = Send(_pieces[i].Sound);
             _ = CompleteAsync(_work.Token);
         }
         else ToggleHandsFree(at);
@@ -174,7 +177,7 @@ public sealed class DictationSession
         }
         else if (Phase is DictationPhase.Done or DictationPhase.Cancelled or DictationPhase.NoSound or DictationPhase.Problem or DictationPhase.NotPasted or DictationPhase.Copied && Deadline is { } at && now >= at && !_trigger.IsActive)
         {
-            _failedSound = null;
+            if (_canRetry) Clear();
             Enter(DictationPhase.Idle);
         }
     }
@@ -185,7 +188,6 @@ public sealed class DictationSession
         _trigger.Reset();
         CloseMic();
         _work?.Cancel();
-        _failedSound = null;
         Clear();
         Enter(DictationPhase.Idle);
     }
@@ -210,18 +212,15 @@ public sealed class DictationSession
         }
     }
 
-    private void Begin(float[]? sound = null)
+    private void Begin()
     {
         _work?.Cancel();
         _work = new CancellationTokenSource();
         Clear();
-        _failedSound = null;
-        _stoppedItself = false;
-        if (sound == null) { _tooFaint = false; return; }
-        _sound.AddRange(sound);
-        if (KeepSound) _whole.AddRange(sound);
-        _samplesHeard = sound.Length;
+        _stoppedItself = _tooFaint = false;
     }
+
+    private (float[], Task<string>) Send(float[] sound) => (sound, _engine.TranscribeAsync(sound, _work!.Token));
 
     private void FinishListening(TimeSpan now)
     {
@@ -245,7 +244,7 @@ public sealed class DictationSession
         {
             float[] piece = _sound.GetRange(0, cut).ToArray();
             _sound.RemoveRange(0, cut);
-            if (_gate.CutAt(cut)) { _heardSpeech = true; _pieces.Add(_engine.TranscribeAsync(piece, _work!.Token)); }
+            if (_gate.CutAt(cut)) { _heardSpeech = true; _pieces.Add(Send(piece)); }
         }
         TimeSpan now = _clock();
         if (_gate.QuietSeconds() is { } quiet) _lastSpeech = now - TimeSpan.FromSeconds(quiet);
@@ -269,7 +268,7 @@ public sealed class DictationSession
             Enter(brief ? DictationPhase.Idle : DictationPhase.NoSound);
             return;
         }
-        if (speech) _pieces.Add(_engine.TranscribeAsync(_sound.ToArray(), _work!.Token));
+        if (speech) _pieces.Add(Send(_sound.ToArray()));
         _ = CompleteAsync(_work!.Token);
     }
 
@@ -277,7 +276,7 @@ public sealed class DictationSession
     {
         try
         {
-            string[] texts = await Task.WhenAll(_pieces);
+            string[] texts = await Task.WhenAll(_pieces.Select(p => p.Text));
             if (ct.IsCancellationRequested) return;
             string text = string.Join(" ", texts.Select(t => t.Trim()).Where(t => t.Length > 0));
             var spoken = TimeSpan.FromSeconds(_samplesHeard / (double)SpeechGate.SampleRate);
@@ -300,9 +299,7 @@ public sealed class DictationSession
         catch (Exception) when (ct.IsCancellationRequested) { }
         catch (Exception)
         {
-            // Only a recording that was still in one piece can be run again.
-            _failedSound = _pieces.Count == 1 && _sound.Count > 0 ? _sound.ToArray() : null;
-            Clear();
+            _canRetry = _pieces.Count > 0; // none left if it was the typing that failed
             Fail(DictationProblem.EngineFailed);
         }
     }
@@ -327,7 +324,7 @@ public sealed class DictationSession
         _mic.Discard(_micId);
     }
 
-    private void Clear() { _sound.Clear(); _whole.Clear(); _gate.Reset(); _voice.Reset(); _pieces.Clear(); _samplesHeard = 0; _heardSpeech = false; }
+    private void Clear() { _sound.Clear(); _whole.Clear(); _gate.Reset(); _voice.Reset(); _pieces.Clear(); _samplesHeard = 0; _heardSpeech = _canRetry = false; }
 
     private void Enter(DictationPhase phase)
     {

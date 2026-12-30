@@ -179,6 +179,7 @@ public partial class PodSettingsWindow : Window
                 Sidebar.UpdateModStates();
 
                 // Developer mode unlocks Calendar, so its page and Overview tile swap between the full and the "Soon" version.
+                // On Dictation's page it adds the testing section.
                 if (e.PropertyName == nameof(SettingsService.DeveloperMode) && _currentPage?.Id is "calendar" or "overview" or "dictation") { NavigateTo(_currentPage.Id); return; }
                 _currentPage?.OnSettingsChanged(e.PropertyName);
 
@@ -329,7 +330,7 @@ public partial class PodSettingsWindow : Window
         "pomodoro" => new PomodoroPage(id => NavigateTo(id)),
         "screenshots" => new ScreenshotsPage(id => NavigateTo(id)),
         "downloads" => new DownloadsPage(id => NavigateTo(id)),
-        "dictation" when SettingsService.Instance.DictationAvailable => new DictationPage(),
+        "dictation" => new DictationPage(),
         "system" => new SystemPage(),
         "weather" => new WeatherPage(id => NavigateTo(id)),
         "antigravity" => new AntigravityPage(id => NavigateTo(id)),

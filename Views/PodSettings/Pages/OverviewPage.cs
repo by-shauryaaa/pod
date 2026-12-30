@@ -382,7 +382,7 @@ public sealed class OverviewPage : SettingsPage
                 GetDownloadsStatus),
 
             ("dictation", "Dictation", SettingsIcons.Dictation, ModColors.Dictation,
-                () => SettingsService.Instance.DictationActive,
+                () => SettingsService.Instance.DictationEnabled,
                 on => SettingsService.Instance.DictationEnabled = on,
                 () => (ModuleRegistry.Get(AgyPet.Modules.Dictation.DictationModule.ModuleId) as AgyPet.Modules.Dictation.DictationModule)?.Status ?? "Off"),
 
@@ -420,7 +420,6 @@ public sealed class OverviewPage : SettingsPage
 
 
 
-        if (!SettingsService.Instance.DictationAvailable) modDefs = modDefs.Where(d => d.ModId != "dictation").ToArray();
         while (grid.RowDefinitions.Count * 4 < modDefs.Length) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (int i = 0; i < modDefs.Length; i++)
 
