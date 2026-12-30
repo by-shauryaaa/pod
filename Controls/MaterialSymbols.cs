@@ -108,6 +108,9 @@ public static class MaterialSymbols
 
     public static Geometry ExpandContent { get; } = Create("F1 M280-280h120q17 0 28.5 11.5T440-240q0 17-11.5 28.5T400-200H240q-17 0-28.5-11.5T200-240v-160q0-17 11.5-28.5T240-440q17 0 28.5 11.5T280-400v120Zm400-400H560q-17 0-28.5-11.5T520-720q0-17 11.5-28.5T560-760h160q17 0 28.5 11.5T760-720v160q0 17-11.5 28.5T720-520q-17 0-28.5-11.5T680-560v-120Z");
 
+    // bolt, for Music's volume boost.
+    public static Geometry Bolt { get; } = Create("F1 M360-360H236q-24 0-35.5-21.5T203-423l299-430q10-14 26-19.5t33 .5q17 6 25 21t6 32l-32 259h155q26 0 36.5 23t-6.5 43L416-100q-11 13-27 17t-31-3q-15-7-23.5-21.5T328-139l32-221Z");
+
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Geometry, Geometry> FramedCache = new();
 
     // The symbol inside its full 0…960 viewbox (an unfilled diagonal fixes the bounds), so a Path with

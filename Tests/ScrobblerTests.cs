@@ -587,6 +587,8 @@ static class ScrobblerTests
         public void At(double now) { Now = now; Module.Evaluate(); }
         public int Sent(string title) => LastFm.Calls.Count(c => c["method"] == "track.scrobble" && c["track[0]"] == title);
 
+        public ScrobbleNow? Mark(string title) => Module.NowFor("Spotify.exe", Snap("s1", title).Track);
+
         // Plays a 200 s song from `start`; it is due at start + 100.
         public void Play(string title, double start)
         {
@@ -610,7 +612,7 @@ static class ScrobblerTests
         using (var rig = new Rig(connected: false))
         {
             Check(rig.Module.State == ScrobblerState.NotConnected && rig.SourcesCreated == 0, "not connected: no media source");
-            Check(rig.Module.Presentation.Visibility == CardVisibility.Hidden && rig.Module.NormalSize == AgyPet.Controls.NormalPodSize.Medium, "hidden M card");
+            Check(rig.Module.Summary == "Connect Last.fm" && rig.Mark("A") == null, "nothing on the artwork, an offer in the drawer");
 
             // Connect: the browser opens, both entries are stored, the module starts listening.
             rig.LastFm.Reply = SessionReplies(NotYet, Approved);
@@ -632,78 +634,75 @@ static class ScrobblerTests
 
         using (var rig = new Rig(connected: true))
         {
-            // Accepted: the flash shows for 2 s, then hides.
-            rig.Play("A", 0);
-            WaitFor(() => rig.Module.FlashTitle == "A", "flash after the scrobble");
-            Check(rig.Sent("A") == 1, "sent once");
-            var p = rig.Module.Presentation;
-            Check(p.Visibility == CardVisibility.Normal && p.CardColor == ScrobblerModule.Surface && p.ContentKey.StartsWith("flash|"), "Normal, neutral surface");
-            var view = (AgyPet.Controls.ScrobbleFlashView)rig.Module.CreateContentView();
-            rig.Module.ApplyContent(view);
-            Check(view.Title == "A" && System.Windows.Automation.AutomationProperties.GetName(view) == "Scrobbled A by Artist", "title and automation name");
-            Check(rig.Module.Status.StartsWith("Last scrobble: A"), "status names the last scrobble");
+            // The mark counts the time listened, then the song is sent.
+            var sent = new List<string>(); rig.Module.Scrobbled += (app, song) => sent.Add(app + " " + song.Title);
+            rig.Now = 0; rig.Source.Set(Snap("s1", "A", position: 0, reported: 0)); rig.At(1.5); rig.At(25);
+            Check(rig.Mark("A") is { Stage: ScrobbleStage.Counting, Part: > .2 and < .3 } counting && Math.Abs(counting.Left.TotalSeconds - 75) < 2, $"counting: {rig.Mark("A")}");
+            Check(rig.Mark("Another") == null && rig.Module.Summary == "Last.fm is on", "only for that song");
+            rig.At(100);
+            WaitFor(() => rig.Mark("A") is { Stage: ScrobbleStage.Sent }, "the mark turns into a tick");
+            Check(rig.Sent("A") == 1 && sent is ["Spotify.exe A"], "sent once");
+            Check(rig.Module.Status.StartsWith("Last scrobble: A") && rig.Module.Summary == "Last sent: A", "status names the last scrobble");
             Check(rig.Module.SeenApps.Contains("Spotify.exe"), "seen apps listed for Settings");
-            rig.At(101.9);
-            Check(rig.Module.Presentation.Visibility == CardVisibility.Normal, "still flashing before 2 s");
-            rig.At(102);
-            Check(rig.Module.Presentation.Visibility == CardVisibility.Hidden, "hidden after 2 s");
-
-            // A second song: a new content key.
+            rig.At(103.9); Check(rig.Mark("A") is { Settled: false }, "the word stays for four seconds");
+            rig.At(104.1); Check(rig.Mark("A") is { Settled: true }, "then only the tick");
             rig.Play("B", 200);
-            WaitFor(() => rig.Module.FlashTitle == "B", "second flash");
-            Check(rig.Module.Presentation.ContentKey != p.ContentKey, "a new scrobble cross-fades");
+            WaitFor(() => sent.Count == 2, "a second song");
+            Check(rig.Mark("B") is { Stage: ScrobbleStage.Sent, Settled: false } && rig.Mark("A") == null, "starts over");
 
-            // Hover holds; leaving keeps it at least another second; a click ends it.
-            rig.At(301);
-            rig.Module.SetHovered(true);
-            rig.At(310);
-            Check(rig.Module.FlashTitle == "B", "hover holds the flash");
-            rig.Module.SetHovered(false);
-            rig.At(310.9);
-            Check(rig.Module.FlashTitle == "B", "a second after leaving");
-            rig.At(311);
-            Check(rig.Module.FlashTitle == null, "then hides");
-            rig.Module.ShowDemo("Demo", "Artist");
-            Check(rig.Module.FlashTitle == "Demo", "demo flash");
-            rig.Module.OnCardClicked();
-            Check(rig.Module.FlashTitle == null, "a click ends the flash");
+            // The Music card: a Sweep when it's closed and shows that song, and nothing twice.
+            {
+                AgyPet.Config.SettingsService.Instance.UpdateMusic(m => { m.Enabled = true; m.IgnoredApps = new(); });
+                var media = new FakeMediaSource { CurrentSessionId = "s1" };
+                var music = new MusicModule(new MusicServices { UseSystemEvents = false, Clock = () => TimeSpan.FromSeconds(rig.Now), CreateSource = _ => Task.FromResult<IMediaSource?>(media),
+                    ResolveAudioApp = (_, _) => null, ReadAudio = _ => AgyPet.Native.AppAudio.None, ListOutputs = () => [], SwitchOutput = _ => false, Scrobbler = () => rig.Module });
+                music.Start();
+                void Shows(string title, double at) { media.Sessions = new[] { Snap("s1", title, position: 0, reported: at) }; media.Raise(); }
+                Shows("M1", 1000); rig.Play("M1", 1000); WaitFor(() => sent.Count == 3, "M1"); Check(music.Sweeps == 1, "the card with that song lights up");
+                Shows("Something else", 1200); rig.Play("M2", 1200); WaitFor(() => sent.Count == 4, "M2"); Check(music.Sweeps == 1, "another song on the card: nothing");
+                Shows("M3", 1400); music.SetHovered(true); rig.Play("M3", 1400); WaitFor(() => sent.Count == 5, "M3"); Check(music.Sweeps == 1, "the open card has the mark");
+                music.SetHovered(false); AgyPet.Config.SettingsService.Instance.UpdateScrobbler(x => x.ShowFlash = false);
+                Shows("M4", 1600); rig.Play("M4", 1600); WaitFor(() => sent.Count == 6, "M4"); Check(music.Sweeps == 1, "switched off in Settings");
+                AgyPet.Config.SettingsService.Instance.UpdateScrobbler(x => x.ShowFlash = true);
+                music.Stop(); AgyPet.Config.SettingsService.Instance.MusicEnabled = false; sent.RemoveRange(2, 4);
+            }
 
-            // Ignored: no flash, status says why.
+            // Ignored: status and mark say so.
             rig.LastFm.Reply = _ => (HttpStatusCode.OK, """{"scrobbles":{"@attr":{"accepted":0,"ignored":1},"scrobble":{"ignoredMessage":{"code":"2"}}}}""");
-            rig.Play("C", 400);
+            rig.Play("C", 2000);
             WaitFor(() => rig.Sent("C") == 1, "ignored scrobble sent");
             WaitFor(() => rig.Module.Status.Contains("ignored"), "ignored status");
-            Check(rig.Module.FlashTitle == null && rig.Module.Status == "Last.fm ignored C: Last.fm ignores this track", "no flash when ignored");
+            Check(rig.Mark("C") is { Stage: ScrobbleStage.Skipped } && sent.Count == 2 && rig.Module.Status == "Last.fm ignored C: Last.fm ignores this track", "skipped");
 
             // Offline: retried after 1 and 5 minutes, then lost.
             rig.LastFm.Reply = _ => (HttpStatusCode.ServiceUnavailable, "<html>down</html>");
-            rig.Play("D", 600);
+            rig.Play("D", 2200);
             WaitFor(() => rig.Sent("D") == 1, "first try");
-            rig.At(759);
-            Check(rig.Sent("D") == 1, "no retry before a minute");
-            rig.At(760);
+            rig.At(2359);
+            Check(rig.Sent("D") == 1 && rig.Mark("D") is { Stage: ScrobbleStage.Offline }, "no retry before a minute");
+            rig.At(2360);
             WaitFor(() => rig.Sent("D") == 2, "retry after a minute");
-            rig.At(1060);
+            rig.At(2660);
             WaitFor(() => rig.Sent("D") == 3, "retry after five more minutes");
             WaitFor(() => rig.Module.LostPlays == 1, "then lost");
             Check(rig.Module.Status == "Couldn't reach Last.fm · 1 play lost this session", "lost status");
             rig.At(5000);
             Check(rig.Sent("D") == 3, "no fourth try");
 
-            // A retry that succeeds still flashes.
+            // A retry that succeeds counts like any other.
             rig.LastFm.Reply = _ => (HttpStatusCode.ServiceUnavailable, "<html>down</html>");
             rig.Play("E", 6000);
             WaitFor(() => rig.Sent("E") == 1, "E first try");
             rig.LastFm.Reply = _ => (HttpStatusCode.OK, AcceptedJson);
             rig.At(6160);
-            WaitFor(() => rig.Module.FlashTitle == "E", "a successful retry flashes");
+            WaitFor(() => sent.Count == 3, "a successful retry says so");
             Check(rig.Module.Status.StartsWith("Last scrobble: E"), "a success replaces the lost-play status");
 
             // Invalid session: stop and ask to reconnect.
             rig.LastFm.Reply = _ => (HttpStatusCode.Forbidden, """{"error":9,"message":"Invalid session key"}""");
             rig.Play("F", 7000);
             WaitFor(() => rig.Module.State == ScrobblerState.ReconnectNeeded, "reconnect needed");
-            Check(rig.Module.Status == "Reconnect needed" && rig.Source.Disposed, "sending stops");
+            Check(rig.Module.Status == "Reconnect needed" && rig.Source.Disposed && rig.Mark("F") is { Stage: ScrobbleStage.SignIn } && rig.Module.Summary == "Sign in to Last.fm again", "sending stops, and the mark asks to sign in");
         }
 
         using (var rig = new Rig(connected: true))
@@ -735,7 +734,7 @@ static class ScrobblerTests
             AgyPet.Config.SettingsService.Instance.UpdateScrobbler(s => s.IgnoredApps.Add("spotify.exe"));
             rig.Play("A", 0);
             rig.At(400);
-            Check(rig.Sent("A") == 0 && rig.Module.Presentation.Visibility == CardVisibility.Hidden, "ignored app: nothing sent");
+            Check(rig.Sent("A") == 0 && rig.Mark("A") == null, "ignored app: nothing sent");
             AgyPet.Config.SettingsService.Instance.UpdateScrobbler(s => s.IgnoredApps.Clear());
             rig.Play("B", 500);
             WaitFor(() => rig.Sent("B") == 1, "an app taken off the list scrobbles again");
@@ -754,10 +753,7 @@ static class ScrobblerTests
         {
             var controller = new AgyPet.State.PodLauncherController();
             controller.Refresh(AgyPet.Modules.ModuleRegistry.Modules);
-            Check(controller.EnabledModules.Any(m => m.Id == ScrobblerModule.ModuleId), "switched on, the Scrobbler has a circle in the drawer");
-            AgyPet.Config.SettingsService.Instance.ScrobblerEnabled = false;
-            controller.Refresh(AgyPet.Modules.ModuleRegistry.Modules);
-            Check(!controller.EnabledModules.Any(m => m.Id == ScrobblerModule.ModuleId), "switched off, it has none");
+            Check(!controller.EnabledModules.Any(m => m.Id == ScrobblerModule.ModuleId), "even switched on, scrobbling has no circle in the drawer: it's part of Music");
             Check(AgyPet.Modules.ModuleRegistry.Get(ScrobblerModule.ModuleId) is ScrobblerModule, "registered");
             var mods = AgyPet.Modules.ModuleRegistry.Modules.Select(m => m.Id).ToList();
             Check(mods.IndexOf(ScrobblerModule.ModuleId) > mods.IndexOf(AgyPet.Modules.Music.MusicModule.ModuleId), "registered after Music");

@@ -17,9 +17,9 @@ public static class PodHome
     public const double Padding = 8.0;
     private const double ButtonHeight = 28.0;
 
-    public static TextBlock Giant(string text, double size, int maxLines = 1)
+    public static TextBlock Giant(string text, double size, int maxLines = 1, string font = "Geist")
     {
-        var block = Text(text, size, FontWeights.Bold);
+        var block = Text(text, size, FontWeights.Bold, font);
         block.LineHeight = Math.Round(size * 1.02);
         block.TextWrapping = maxLines > 1 ? TextWrapping.Wrap : TextWrapping.NoWrap;
         block.MaxHeight = block.LineHeight * maxLines;
@@ -28,10 +28,10 @@ public static class PodHome
     }
 
     // One huge line that runs edge to edge; it scrolls only when it doesn't fit and decorative motion is on.
-    public static FrameworkElement Marquee(string text)
+    public static FrameworkElement Marquee(string text, string font = "Geist")
     {
         const double size = 40, gap = 28, dipsPerSecond = 42;
-        var first = Text(text, size, FontWeights.Bold);
+        var first = Text(text, size, FontWeights.Bold, font);
         first.TextTrimming = TextTrimming.None;
         first.LineHeight = 44;
         first.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -48,7 +48,7 @@ public static class PodHome
             return clip;
         }
 
-        var second = Text(text, size, FontWeights.Bold);
+        var second = Text(text, size, FontWeights.Bold, font);
         second.TextTrimming = TextTrimming.None;
         second.LineHeight = 44;
         Canvas.SetLeft(second, Padding - 2 + width + gap);
@@ -64,9 +64,9 @@ public static class PodHome
         return clip;
     }
 
-    public static TextBlock Note(string text)
+    public static TextBlock Note(string text, string font = "Geist")
     {
-        var block = Text(text, 13, FontWeights.Medium);
+        var block = Text(text, 13, FontWeights.Medium, font);
         block.TextWrapping = TextWrapping.Wrap;
         block.LineHeight = 17.5;
         block.MaxHeight = 17.5 * 4;
@@ -84,9 +84,9 @@ public static class PodHome
             Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 4, 0, 0), Child = block };
     }
 
-    public static Button Button(string label, Action action, bool filled, Color surface)
+    public static Button Button(string label, Action action, bool filled, Color surface, string font = "Geist")
     {
-        var text = Text(label, 14, FontWeights.SemiBold);
+        var text = Text(label, 14, FontWeights.SemiBold, font);
         text.Foreground = filled ? new SolidColorBrush(surface) : Brushes.Black;
         text.HorizontalAlignment = HorizontalAlignment.Center;
         text.Margin = new Thickness(8, 0, 8, 1);
@@ -144,6 +144,23 @@ public static class PodHome
         return button;
     }
 
+    // A thin bar at the bottom that says how something is doing, and opens it. Full: all is well.
+    public static Button Status(string text, Geometry icon, bool full, Action action, Color surface)
+    {
+        var words = Text(text, PodPill.TextSize, FontWeights.SemiBold, "Allo");
+        words.TextAlignment = TextAlignment.Center;
+        var row = new DockPanel { Margin = new Thickness(6, 0, 22, 0) };
+        var mark = Icon(icon, PodPill.IconSize, Brushes.Black);
+        DockPanel.SetDock(mark, Dock.Left);
+        row.Children.Add(mark); row.Children.Add(words);
+        words.Margin = new Thickness(4, 0, 0, 0);
+        var button = Pill(new Border { Background = full ? PodPill.Soft(surface) : PodPill.Track, CornerRadius = new CornerRadius(PodPill.Radius), Child = row }, text, action, filled: false, outline: null);
+        button.Height = PodPill.Height;
+        button.Margin = new Thickness(0, 6, 0, 0);
+        button.ToolTip = text;
+        return button;
+    }
+
     // Previous, play and next in one grey pill, like the Music card's.
     public static FrameworkElement Transport(Action? previous, Action? play, Action? next)
     {
@@ -171,12 +188,12 @@ public static class PodHome
         : age.TotalHours < 1 ? $"{(int)age.TotalMinutes} min"
         : age.TotalDays < 1 ? $"{(int)age.TotalHours} h" : $"{(int)age.TotalDays} d";
 
-    internal static TextBlock Text(string text, double size, FontWeight weight)
+    internal static TextBlock Text(string text, double size, FontWeight weight, string font = "Geist")
     {
         var block = new TextBlock { Text = text, FontSize = size, FontWeight = weight, Foreground = Brushes.Black,
             TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
-        block.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
+        block.SetResourceReference(TextBlock.FontFamilyProperty, font);
         return block;
     }
 

@@ -3,9 +3,11 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using AgyPet.Boost;
 using AgyPet.Config;
 using AgyPet.Controls;
 using AgyPet.Modules.Minis;
+using AgyPet.Modules.Scrobbler;
 using AgyPet.Native;
 using AgyPet.Utils;
 using Microsoft.Win32;
@@ -28,9 +30,14 @@ public sealed class MusicServices
     // The app's name as the Start menu shows it, else the AUMID heuristic.
     public Func<string, string> ResolveAppName { get; init; } = appId => AppDisplayNames.Lookup(appId) ?? MusicModule.AppName(appId);
     public Func<string, int, bool, bool> SetDeviceVolume { get; init; } = AppAudioVolume.SetDeviceVolume;
+    public Func<IReadOnlyList<AudioOutput>> ListOutputs { get; init; } = AppAudioVolume.Outputs;
+    // Makes an output the PC's default. Runs off the UI thread.
+    public Func<string, bool> SwitchOutput { get; init; } = AppAudioVolume.SwitchTo;
+    public Func<ScrobblerModule?> Scrobbler { get; init; } = () => ModuleRegistry.Get(ScrobblerModule.ModuleId) as ScrobblerModule;
     public Func<string, bool> LaunchApp { get; init; } = AppLauncher.LaunchApp;
     public Func<TimeSpan, Task> Delay { get; init; } = Task.Delay;
     public bool UseSystemEvents { get; init; } = true;
+    internal Func<VolumeBoost> CreateBoost { get; init; } = () => new VolumeBoost();
 }
 
 public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IModuleLifecycle, IMiniSource
@@ -99,6 +106,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         _dispatcher = Dispatcher.CurrentDispatcher;
         SettingsService.Instance.PropertyChanged += SettingsChanged;
         if (Services.UseSystemEvents) SystemEvents.PowerModeChanged += PowerChanged;
+        StartBoost(); StartScrobbles();
         ApplySettings();
         if (IsEnabled) Activate();
     }
@@ -106,7 +114,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
     public void Stop()
     {
         if (!_started) return;
-        Deactivate(); StopDemo(); _started = false;
+        Deactivate(); StopDemo(); StopBoost(); StopScrobbles(); _started = false;
         SettingsService.Instance.PropertyChanged -= SettingsChanged;
         if (Services.UseSystemEvents) SystemEvents.PowerModeChanged -= PowerChanged;
     }
@@ -166,6 +174,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         _tracker.Clear();
         _art.Clear();
         _volume = null; _device = null; _deviceId = null; _audioAppKey = null; _audioApp = null;
+        _outputs = []; _news = null; _followDefault = false; _songAt = null; _sweepPending = false;
         _slidePending = false; _lastForm = NowPlayingForm.Hidden; _lastNextKey = null;
         SetStatus("Disabled");
         Publish(true);
@@ -249,6 +258,7 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
     public void Evaluate()
     {
         if (_active) _tracker.Tick(Services.Clock());
+        ExpireNews();
         if (Watched) RefreshAudio();
         Publish(); Schedule();
     }
@@ -262,13 +272,25 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         string key = s.AppId + "\u001f" + s.Track.Title;
         try
         {
-            if (key != _audioAppKey) { _audioAppKey = key; _audioApp = Services.ResolveAudioApp(s.AppId, s.Track.Title); }
+            FindAudioApp(key, s);
             var audio = Services.ReadAudio(_audioApp);
+            // A silent app still says the output it played on last. After a switch, it's the new one that counts.
+            if (audio.Active) _followDefault = false;
+            else if (_followDefault) audio = Services.ReadAudio(null);
+            string? before = _deviceId;
             _volume = audio.Volume;
             _device = audio.Device;
             _deviceId = audio.DeviceId;
+            RefreshOutputs(before);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _volume = null; _device = null; _deviceId = null; }
+    }
+
+    // Matching can fail until the song shows up in a window's title, so a miss is tried again.
+    private void FindAudioApp(string key, NowPlayingState s)
+    {
+        if (key == _audioAppKey && _audioApp != null) return;
+        _audioAppKey = key; _audioApp = Services.ResolveAudioApp(s.AppId, s.Track.Title);
     }
 
     private void SetStatus(string status)
@@ -280,18 +302,19 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
 
     private void Publish(bool force = false)
     {
+        WantBoost();
         var s = State;
         // Before notifying: the host applies the incoming view while handling PresentationChanged.
         if (_lastForm == NowPlayingForm.Next && s.Form == NowPlayingForm.Playing && s.TrackKey == _lastNextKey)
         { _slideToken++; _slidePending = true; }
         else if (s.Form != _lastForm) _slidePending = false;
+        NoticeSong(s);
         _lastForm = s.Form; _lastNextKey = s.NextTrackKey;
         var art = ArtFor(s.TrackKey);
-        // Only what is visible: the arc moves in whole degrees (collapsed) and the seek thumb in whole DIPs
-        // (expanded), so a long song doesn't refresh the card every second for nothing.
+        // Only what is visible: the arc moves in whole degrees (collapsed), and the times in whole seconds (expanded).
         bool expanded = _drawerOpen || Presentation.Visibility == CardVisibility.Expanded;
-        int step = s.Progress is { } p ? (int)Math.Round(p * (expanded ? MusicCardView.SeekTravel : 360)) : -1;
-        string signature = $"{IsPrivate}|{Presentation.ContentKey}|{Presentation.Visibility}|{Presentation.CardColor}|{art.Image?.GetHashCode()}|{s.Track}|{s.NextTrack}|{step}|{s.Controls}|{s.SessionCount}|{s.SessionIndex}|{CurrentVolume}|{CurrentDevice}";
+        int step = s.Progress is { } p ? expanded ? (int)s.Position.TotalSeconds : (int)Math.Round(p * 360) : -1;
+        string signature = $"{IsPrivate}|{Presentation.ContentKey}|{Presentation.Visibility}|{Presentation.CardColor}|{art.Image?.GetHashCode()}|{s.Track}|{s.NextTrack}|{step}|{s.Controls}|{s.SessionCount}|{s.SessionIndex}|{CurrentVolume}|{CurrentDevice}|{CurrentBoost}|{News}|{OutputInUse}|{string.Join(',', Outputs)}|{(expanded ? Scrobble : null)}|{_sweepToken}|{(s.Form == NowPlayingForm.Hidden ? ScrobbleSummary : "")}";
         _musicMini.NotifyChanged();
         if (!force && signature == _lastSignature) return;
         _lastSignature = signature;
@@ -334,6 +357,13 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         view.ArtPressed += OnCardClicked;
         view.SeekCommitted += Seek;
         view.VolumeChangeRequested += ChangeVolume;
+        view.VolumeDragged += SetVolume;
+        view.BoostLevelRequested += ChangeBoost;
+        view.OutputPicked += SwitchOutput;
+        view.AppPicked += SelectSession;
+        view.ProfilePressed += () => Services.Scrobbler()?.OpenProfile();
+        view.SignInPressed += ScrobblerModule.OpenSettings;
+        view.BoostPressed += ToggleBoost;
         view.PreviousSourcePressed += () => CycleSession(-1);
         view.NextSourcePressed += () => CycleSession(1);
         return view;
@@ -346,10 +376,14 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         var s = State;
         if (IsPrivate) s = s with { Track = new MediaTrack("Music", "", ""), NextTrack = null, NextTrackKey = null };
         string? next = s.NextTrackKey;
-        Color surface = SurfaceFor(s.TrackKey);
-        card.Apply(s, AppTitle(s.AppId), expanded, ArtFor(s.TrackKey).Image, CurrentVolume, CurrentDevice,
-            next == null ? null : ArtFor(next).Image, next == null ? null : SurfaceFor(next), _slidePending ? _slideToken : 0, surface);
-        _slidePending = false;
+        card.Apply(new(s, AppTitle(s.AppId), ArtFor(s.TrackKey).Image, SurfaceFor(s.TrackKey))
+        {
+            Volume = CurrentVolume, Boost = CurrentBoost, News = News, Outputs = Outputs, OutputInUse = OutputInUse,
+            Apps = expanded ? AppChoices : [], Scrobble = expanded ? Scrobble : null,
+            NextArt = next == null ? null : ArtFor(next).Image, NextSurface = next == null ? null : SurfaceFor(next),
+            SlideToken = _slidePending ? _slideToken : 0, SweepToken = _sweepPending && !expanded ? _sweepToken : 0, Fresh = SongIsFresh
+        }, expanded);
+        _slidePending = _sweepPending = false;
     }
 
     public void SetHovered(bool hovered)
@@ -387,29 +421,17 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
         var start = _source?.Sessions.FirstOrDefault(x => x.SessionId == State.SessionId)?.Timeline.Start ?? TimeSpan.Zero;
         Command(s => _source!.SeekAsync(s, start + State.Duration * Math.Clamp(fraction, 0, 1)), State.CanSeek);
     }
+    private IReadOnlyList<PillChoice> AppChoices => IsDemo ? _demoApps
+        : _tracker.Apps(Services.Clock()).Select(a => new PillChoice(a.SessionId, AppTitle(a.AppId))).ToList();
+    public void SelectSession(string sessionId)
+    {
+        if (IsDemo) { _demo = _demo! with { SessionId = sessionId }; Publish(); return; }
+        _tracker.SelectSession(sessionId, Services.Clock());
+        if (Watched) RefreshAudio();
+        Publish(); Schedule();
+    }
     // step: 1 for the next app (by first seen), -1 for the previous one.
     public void CycleSession(int step = 1) { if (IsDemo) return; _tracker.CycleSession(Services.Clock(), step); Publish(); Schedule(); }
-
-    public void ChangeVolume(int deltaPoints)
-    {
-        if (IsDemo)
-        {
-            if (_demoVolume == null) return;
-            int next = Math.Clamp(_demoVolume.Percent + deltaPoints, 0, 100);
-            bool unmute = deltaPoints > 0 && _demoVolume.Muted;
-            bool muted = _demoVolume.Muted ? !unmute : false;
-            _demoVolume = new OutputVolume(next, muted);
-            Publish();
-            return;
-        }
-        if (_volume == null || string.IsNullOrEmpty(_deviceId)) return;
-        int newPercent = Math.Clamp(_volume.Percent + deltaPoints, 0, 100);
-        bool shouldUnmute = deltaPoints > 0 && _volume.Muted;
-        Services.SetDeviceVolume(_deviceId, newPercent, shouldUnmute);
-        bool newMuted = _volume.Muted ? !shouldUnmute : false;
-        _volume = new OutputVolume(newPercent, newMuted);
-        Publish();
-    }
 
     public void Resume(string sessionId)
     {
@@ -479,20 +501,23 @@ public sealed partial class MusicModule : IPodCardModule, IPodModuleAccess, IMod
                 string title = IsPrivate || last.Track.Title.Length == 0 ? "Resume music" : last.Track.Title;
                 string artist = IsPrivate ? "" : last.Track.Artist;
                 var can = last.Controls;
-                return new DrawerHome(title, null, AppTitle(last.AppId), $"{last.SessionId}|{last.TrackKey}|{title}|{artist}|{can}", () =>
+                return new DrawerHome(title, null, AppTitle(last.AppId), $"{last.SessionId}|{last.TrackKey}|{title}|{artist}|{can}|{ScrobbleSummary}", () =>
                 {
-                    var parts = new List<FrameworkElement> { PodHome.Marquee(title) };
-                    if (artist.Length > 0) parts.Add(PodHome.Note(artist));
+                    var parts = new List<FrameworkElement> { PodHome.Marquee(title, "Allo") };
+                    if (artist.Length > 0) parts.Add(PodHome.Note(artist, "Allo"));
                     parts.Add(PodHome.Transport(can.Previous ? () => Skip(last.SessionId, forward: false) : null,
                         can.PlayPause ? () => Resume(last.SessionId) : null, can.Next ? () => Skip(last.SessionId, forward: true) : null));
+                    AddScrobbleStatus(parts, SurfaceFor(last.TrackKey));
                     return parts;
                 });
             }
             string? app = ReopenableApp;
-            return new DrawerHome("Play something", null, "Play something", $"none|{app}", () =>
+            return new DrawerHome("Play something", null, "Play something", $"none|{app}|{ScrobbleSummary}", () =>
             {
-                var parts = new List<FrameworkElement> { PodHome.Note("Songs from Spotify, your browser and other apps show up here.") };
-                if (app != null) parts.Add(PodHome.Row(PodHome.Button("Open " + AppTitle(app), () => OpenApp(app), filled: true, DefaultSurface)));
+                var parts = new List<FrameworkElement> { PodHome.Giant("Play it", 34, font: "Allo"),
+                    PodHome.Note("Songs from Spotify, your browser and other apps show up here.", "Allo") };
+                if (app != null) parts.Add(PodHome.Row(PodHome.Button("Open " + AppTitle(app), () => OpenApp(app), filled: true, DefaultSurface, "Allo")));
+                AddScrobbleStatus(parts, DefaultSurface);
                 return parts;
             });
         }

@@ -7,8 +7,9 @@ This software bundles and embeds the following third-party fonts, icons and soft
    Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
    License: SIL Open Font License, Version 1.1 (https://openfontlicense.org)
 
-   Allo 1.205: the outlines of ABCabc0123456789%, used for the big letters on the
-   System mod's cards
+   Allo 1.205: nine weights of the font, fixed at full roundness and cut down to
+   Latin, Cyrillic and common signs (renamed "Allo Thin" to "Allo Black"), and the
+   outlines of ABCabc0123456789% for the big letters on the System mod's cards
    Copyright 2026 Josh Puckett (https://joshpuckett.me)
    Portions Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
    License: SIL Open Font License, Version 1.1
@@ -56,8 +57,8 @@ This software also embeds the following third-party icons:
 
 --------------------------------------------------------------------------------
 2. Material Symbols Rounded (weight 400, grade 0, fill on): every icon in pod's
-   interface except the Antigravity logo, drawn from its path data. The icons on
-   the System mod's cards are also stored at other weights and fills
+   interface except the Antigravity logo, drawn from its path data. The icons that
+   change weight are also stored at other weights and fills
    Copyright Google LLC (https://github.com/google/material-design-icons)
    License: Apache License, Version 2.0
 

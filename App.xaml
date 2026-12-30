@@ -7,6 +7,9 @@
         <!-- Geist font family as primary application font -->
         <FontFamily x:Key="Geist">pack://application:,,,/Assets/Fonts/Geist/static/#Geist, Segoe UI, sans-serif</FontFamily>
 
+        <!-- Allo, fully round: the new look, one mod at a time (Music so far) -->
+        <FontFamily x:Key="Allo">pack://application:,,,/Assets/Fonts/Allo/#Allo, pack://application:,,,/Assets/Fonts/Geist/static/#Geist, Segoe UI</FontFamily>
+
         <!-- Geist Mono font family strictly for code/commands -->
         <FontFamily x:Key="GeistMono">pack://application:,,,/Assets/Fonts/Geist_Mono/static/#Geist Mono, Consolas, Courier New</FontFamily>
 

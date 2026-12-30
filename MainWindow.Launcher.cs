@@ -86,7 +86,6 @@ public partial class MainWindow
             module.PropertyChanged += LauncherModuleChanged;
             if (module is IPodCardModule card) card.PresentationChanged += LauncherPresentationChanged;
             if (module is Modules.Calendar.CalendarModule calendar) calendar.StatusChanged += LauncherPresentationChanged;
-            if (module is Modules.Scrobbler.ScrobblerModule scrobbler) scrobbler.StatusChanged += LauncherPresentationChanged;
             _launcherSubscriptions.Add(module);
         }
         _launcher.Refresh(ModuleRegistry.Modules);
@@ -99,7 +98,6 @@ public partial class MainWindow
             module.PropertyChanged -= LauncherModuleChanged;
             if (module is IPodCardModule card) card.PresentationChanged -= LauncherPresentationChanged;
             if (module is Modules.Calendar.CalendarModule calendar) calendar.StatusChanged -= LauncherPresentationChanged;
-            if (module is Modules.Scrobbler.ScrobblerModule scrobbler) scrobbler.StatusChanged -= LauncherPresentationChanged;
         }
         _launcherSubscriptions.Clear();
     }

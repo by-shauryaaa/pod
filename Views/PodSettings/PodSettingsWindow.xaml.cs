@@ -67,8 +67,6 @@ public static class DemoControl
 
         (ModuleRegistry.Get(SystemModule.ModuleId) as SystemModule)?.StopDemo();
 
-        (ModuleRegistry.Get(ScrobblerModule.ModuleId) as ScrobblerModule)?.StopDemo();
-
     }
 
 }

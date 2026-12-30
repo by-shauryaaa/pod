@@ -27,7 +27,8 @@ static partial class Program
         const string device = "Headphones (Qualcomm(R) Aqstic(TM) Audio)";
         module.UseServices(new MusicServices { UseSystemEvents = false, CreateSource = _ => Task.FromResult<IMediaSource?>(fake),
             Activate = (_, _) => { }, ResolveAudioApp = (_, _) => (_, _) => true,
-            ReadAudio = _ => new AgyPet.Native.AppAudio(volume, volume == null ? null : device), ResolveAppName = MusicModule.AppName });
+            ReadAudio = _ => new AgyPet.Native.AppAudio(volume, volume == null ? null : device, volume == null ? null : "buds", Active: true), ResolveAppName = MusicModule.AppName,
+            ListOutputs = () => [new("speakers", "Speakers", OutputKind.Speaker), new("buds", "Galaxy Buds", OutputKind.Headphones)], SwitchOutput = _ => false, SetDeviceVolume = (_, _, _) => false });
         SettingsService.Instance.UpdateMusic(m => { m.Enabled = true; m.UseArtColours = true; m.ShowTransition = false; m.IgnoredApps = new(); });
         SettingsService.Instance.EnableAntigravity = true;
         PetStateManager.Instance.ResetToReady();
@@ -94,16 +95,17 @@ static partial class Program
             new("expanded-64", new[] { Session("Motorcycle Boy", "Fontaines D.C.", "Romance", art: heart) }, true, new(64, false), () =>
             {
                 var view = (MusicCardView)card.ActiveView;
-                Check(card.Width == 200 && Math.Abs(card.Height - 343) <= 1, $"expanded L with one app measures 200 × 343 ({card.Width}×{card.Height})");
-                Check(view.ShowsDevice && view.DeviceName == device && view.Output.PercentText == "64%", "output pill: 64% and the device");
+                Check(card.Width == 200 && Math.Abs(card.Height - 376) <= 1, $"expanded L with one app measures 200 × 376 ({card.Width}×{card.Height})");
+                Check(view.Volume.PercentText == "64%" && view.Volume.Kind == OutputKind.Headphones, "volume pill: 64%, on headphones");
+                Check(view.ShowsOutputs && view.Outputs.Selected == 1, "output row: the headphones");
                 Check(Math.Abs(view.Transport.ActualWidth - 184) <= 1 && Math.Abs(view.Transport.ActualHeight - 36) <= 1, "transport row 184 × 36");
                 Check(Math.Abs(view.PlayPauseButton.ActualWidth - 96) <= 1 && Math.Abs(view.PlayPauseButton.ActualHeight - 36) <= 1, $"play pill 96 × 36 ({view.PlayPauseButton.ActualWidth})");
                 Check(Math.Abs(view.PreviousButton.ActualWidth - 20) <= 1 && Math.Abs(view.NextButton.ActualWidth - 20) <= 1, "previous/next 20 wide");
                 var transportAt = view.Transport.TranslatePoint(new Point(0, 0), card);
                 Check(Math.Abs(transportAt.X - 8) < .5 && Math.Abs(transportAt.Y - 8) < .5, $"transport first, at (8, 8) ({transportAt})");
-                Check(Math.Abs(view.Seek.ActualWidth - 184) <= 1 && Math.Abs(view.Seek.ActualHeight - 12) <= 1, "seek bar 184 × 12");
+                Check(Math.Abs(view.Seek.ActualWidth - 184) <= 1 && Math.Abs(view.Seek.ActualHeight - 16) <= 1 && view.Seek.Left.StartsWith("-2:"), "player bar 184 × 16 with the time left");
                 Check(Math.Abs(view.ArtistRow.ActualHeight - 13) <= 1 && Math.Abs(view.AlbumRow.ActualHeight - 13) <= 1, "rows 13 high");
-                Check(Math.Abs(view.Output.ActualWidth - 184) <= 1 && Math.Abs(view.Output.ActualHeight - 17) <= 1, "output pill 184 × 17");
+                Check(new FrameworkElement[] { view.Volume, view.Outputs }.All(p => p.ActualWidth == 184 && p.ActualHeight == 20), "pills 184 × 20");
                 var artAt = view.ArtButton.TranslatePoint(new Point(0, 0), card);
                 Check(Math.Abs(view.ArtButton.ActualWidth - 184) <= 1 && Math.Abs(view.ArtButton.ActualHeight - 184) <= 1 && Math.Abs(artAt.Y + 184 + 8 - card.Height) <= 1,
                     $"square art 184 × 184, last ({view.ArtButton.ActualWidth}×{view.ArtButton.ActualHeight} at {artAt})");
@@ -112,17 +114,17 @@ static partial class Program
             new("expanded-36", new[] { Session("Motorcycle Boy", "Fontaines D.C.", "Romance", art: heart) }, true, new(36, false), () =>
             {
                 var view = (MusicCardView)card.ActiveView;
-                Check(view.Output.PercentText == "36%", "output pill showing 36%");
+                Check(view.Volume.PercentText == "36%", "36%");
             }),
             new("expanded-muted", new[] { Session("Motorcycle Boy", "Fontaines D.C.", "Romance", art: heart) }, true, new(64, true), () =>
             {
-                Check(((MusicCardView)card.ActiveView).Output.IsMuted, "muted output pill");
+                Check(((MusicCardView)card.ActiveView).Volume.IsMuted, "muted");
             }),
             new("expanded-no-volume", new[] { Session("PSG vs Barcelona LIVE MATCH REACTION", "Markaroni", "", duration: 0, art: video) }, true, null, () =>
             {
                 var view = (MusicCardView)card.ActiveView;
-                Check(!view.Seek.IsEnabled && !view.Output.IsVisible && Math.Abs(view.ArtButton.ActualHeight - 104) <= 1 && Math.Abs(card.Height - 221) <= 1,
-                    $"live video: no album, no output pill, 16:9 art 184 × 104, height 221 ({card.Height}, art {view.ArtButton.ActualHeight})");
+                Check(!view.Seek.ShowsTimes && !view.Volume.IsVisible && !view.ShowsOutputs && Math.Abs(view.ArtButton.ActualHeight - 104) <= 1 && Math.Abs(card.Height - 225) <= 1,
+                    $"live video: no times, no album, no volume, 16:9 art 184 × 104, height 225 ({card.Height}, art {view.ArtButton.ActualHeight})");
             }),
             new("two-apps", new[] { Session("Motorcycle Boy", "Fontaines D.C.", "Romance", art: heart),
                 Session("PSG vs Barcelona LIVE MATCH REACTION", "Markaroni", "", duration: 0, art: video, id: "s2", app: "Brave") }, false, null, () =>
@@ -133,21 +135,22 @@ static partial class Program
                 Session("PSG vs Barcelona LIVE MATCH REACTION", "Markaroni", "", duration: 0, art: video, id: "s2", app: "Brave") }, true, new(64, false), () =>
             {
                 var view = (MusicCardView)card.ActiveView;
-                Check(view.ShowsSourcePill && view.SourceName == "Spotify" && Math.Abs(card.Height - 368) <= 1, $"with the app pill the card is 200 × 368, as in the frame ({card.Height}, {view.SourceName})");
-                Check(Math.Abs(view.SourcePill.ActualHeight - 19) <= 1, $"switcher is 19 high ({view.SourcePill.ActualHeight})");
+                Check(view.ShowsApps && view.Apps.Selected == 0 && Math.Abs(card.Height - 402) <= 1, $"with the app row the card is 200 × 402 ({card.Height})");
             }),
         };
         // Every Settings → Demo state, over the same live sessions (the demo overrides what the card shows).
         var liveSessions = steps[^1].Sessions;
         steps = steps.Concat(Enum.GetValues<MusicDemoKind>().Select(kind => new MusicUiStep("demo-" + kind.ToString().ToLowerInvariant(), liveSessions,
-            kind is MusicDemoKind.Expanded or MusicDemoKind.ExpandedLowVolume or MusicDemoKind.ExpandedMuted or MusicDemoKind.ExpandedTwoSources, null, () =>
+            kind.ToString().StartsWith("Expanded"), null, () =>
             {
                 var view = (MusicCardView)card.ActiveView;
                 Check(module.IsDemo, $"{kind}: demo active");
                 if (kind == MusicDemoKind.Next) Check(view.ShowsSplit && view.NextArt != null, "Next demo: split with next art");
                 if (kind == MusicDemoKind.Transition) Check(module.State.Track.Title == "In the Modern World" && module.Swaps == 2 && view.SlideOffset == 0, "Transition demo: swapped and slid");
-                if (kind == MusicDemoKind.ExpandedMuted) Check(view.Output.IsMuted, "muted demo");
-                if (kind == MusicDemoKind.ExpandedTwoSources) Check(view.ShowsSourcePill && view.ShowsDevice, "two-source demo shows the app pill and the device");
+                if (kind == MusicDemoKind.ExpandedMuted) Check(view.Volume.IsMuted && view.Volume.FillShare == 0, "muted demo");
+                if (kind == MusicDemoKind.ExpandedBoost) Check(view.Volume.ShownLevel == 2 && view.Volume.Words == "Medium boost" && view.Volume.ShowsBolt, "boost demo");
+                if (kind == MusicDemoKind.ExpandedScrobbled) Check(view.Mark.Words == "Scrobbled", "scrobbled demo");
+                if (kind == MusicDemoKind.ExpandedTwoSources) Check(view.ShowsApps && view.ShowsOutputs, "two-source demo shows the apps and the outputs");
                 if (kind == MusicDemoKind.NoArt) Check(view.Ring.Art == null && card.Applied.CardColor == MusicModule.DefaultSurface, "no-art demo");
             }, () => module.ShowDemo(kind), kind == MusicDemoKind.Transition ? 3.2 : 0.8))).ToArray();
 
@@ -175,12 +178,14 @@ static partial class Program
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         timer.Tick += (_, _) =>
         {
-            if (clock.Elapsed.TotalSeconds > 8) { timer.Stop(); window.Close(); return; }
+            if (clock.Elapsed.TotalSeconds > 8) { Console.Error.WriteLine($"Stuck at step {index}"); timer.Stop(); window.Close(); return; }
             // One frame from the middle of the slide, for review.
             if (!savedMidSlide && module.Swaps == 1 && Descendants<MusicCardView>(card).Any(v => v.Opacity > 0.5 && v.SlideOffset is > 20 and < 140))
             { savedMidSlide = true; Save("swap-mid-slide"); }
             // Long enough for the art to decode and the colour morph to finish.
             if (clock.Elapsed.TotalSeconds < (index >= 0 && index < steps.Length ? steps[index].Wait : .8) || window.IsAnimating) return;
+            // A new title takes most of a second to settle.
+            if (index >= 0 && index < steps.Length && !steps[index].Name.Contains("scrobbled") && clock.Elapsed.TotalSeconds < steps[index].Wait + 1 && Descendants<MotionElement>(card).Any(m => m.IsDrawing)) return;
             if (index == steps.Length) { NextStage(); return; }
             if (index >= 0)
             {
@@ -195,6 +200,7 @@ static partial class Program
                     Check(Math.Abs(origin.X - 4) < .5 && Math.Abs(origin.Y - 4) < .5 && ring.ActualWidth == 32, $"{step.Name}: art ring at (4, 4), 32 DIP ({origin})");
                 }
                 step.Verify();
+                Check(!Descendants<MotionElement>(card).Any(m => m.IsDrawing) || step.Name.Contains("scrobbled"), $"{step.Name}: a card at rest asks for no frames");
                 Save(step.Name);
                 if (step.Hover) module.SetHovered(false);
             }

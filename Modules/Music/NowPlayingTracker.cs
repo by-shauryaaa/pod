@@ -135,6 +135,17 @@ public sealed class NowPlayingTracker
         return Evaluate(now);
     }
 
+    // The apps the card can show, by first seen.
+    public IReadOnlyList<(string SessionId, string AppId)> Apps(TimeSpan now) => Visible(now).Select(s => (s.Snapshot.SessionId, s.Snapshot.AppId)).ToList();
+
+    public NowPlayingState SelectSession(string sessionId, TimeSpan now)
+    {
+        if (Visible(now).FirstOrDefault(s => s.Snapshot.SessionId == sessionId) is not { } session) return State;
+        _manualId = sessionId;
+        if (session.PausedSince != null) session.PausedSince = now;
+        return Evaluate(now);
+    }
+
     public void Clear()
     {
         _sessions.Clear(); _artReady.Clear(); _windowsCurrent = _manualId = null; _hovered = false;

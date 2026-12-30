@@ -37,8 +37,8 @@ Everything beyond the pod itself is a *mod* you can switch on or off, and it run
 - **Privacy mode** (`Ctrl+Alt+Shift+B`, changeable in **Settings → Privacy & data**) hides names, titles and images while you share your screen.
 
 ### Mods (each optional, in Settings → Mods)
-- **Music.** Shows what's playing in any app in the Windows media controls (Spotify, browsers, Apple Music…), with album art in a progress ring and colours taken from the art. Hover for playback controls, a seek bar and volume (scroll over it). Switch between apps when several are playing. Nothing leaves your PC.
-- **Scrobbler (Last.fm).** Scrobbles what plays in the media controls to your Last.fm account through your own API key. Credentials are kept in Windows Credential Manager.
+- **Music.** Shows what's playing in any app in the Windows media controls (Spotify, browsers, Apple Music…), with album art in a progress ring and colours taken from the art. Hover for playback controls, a player bar and volume (scroll or drag), click to switch the whole PC to another speaker or headphones, and on Windows 11 scroll past 100% for a volume boost. Switch between apps when several are playing. Nothing leaves your PC.
+- **Scrobbling (Last.fm), in Music.** Scrobbles what plays in the media controls to your Last.fm account through your own API key. Credentials are kept in Windows Credential Manager.
 - **Downloads.** Shows the file, size and speed of browser downloads in your Downloads folder, then flashes when done. Drag the finished file into any app, or click to reveal it. It never opens downloaded files.
 - **Screenshots.** When Win+PrtScn or Snipping Tool saves a screenshot, the pod shows it for five seconds. Drag it into a chat, open it, or copy its text with on-device OCR.
 - **Pomodoro.** A focus timer with focus and break lengths and repeats; its card stays in the pod while a session runs.
