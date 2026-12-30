@@ -1,11 +1,11 @@
-"""Makes Controls/SystemShapes.cs: the big letters and icons of the System mod, as outlines at a few weights.
+"""Makes Controls/SystemShapes.cs: the System mod's big letters, and the icons that change weight, as outlines at a few weights.
 
 Only needed when the shapes change. Needs: pip install fonttools
     python scripts/Make-SystemShapes.py
 
-The two small fonts beside this script are cut down to just these characters:
+The small fonts beside this script are cut down to just these characters:
   allo.ttf     Allo 1.205, optical size 32, roundness 100 (SIL Open Font License 1.1)
-  symbols.ttf  Material Symbols Rounded (Apache License 2.0)
+  symbols.ttf, symbols-music.ttf  Material Symbols Rounded (Apache License 2.0)
 Every weight of a shape has the same points in the same order, so pod can blend between them.
 """
 import io, os
@@ -20,6 +20,7 @@ LETTER_CUTS = [100, 250, 400, 650, 900]
 # weight, fill
 ICON_CUTS = [(100, 0), (400, 0), (100, 1), (400, 1), (700, 1)]
 ICONS = {"Bolt": 0xEA0B, "Leaf": 0xEC1A, "SignIn": 0xF728, "Plane": 0xE195, "PlaneOff": 0xE194, "Restart": 0xF053}
+MUSIC_ICONS = {"VolumeUp": 0xE050, "VolumeOff": 0xE04F, "Check": 0xE5CA, "Refresh": 0xE5D5, "Error": 0xE000}
 # Never move, so one weight is enough.
 STILL = {"Mic": 0xE001, "Camera": 0xE002}  # their filled drawings, given a code of their own in symbols.ttf
 
@@ -51,10 +52,11 @@ def main():
     for c in LETTERS:
         glyph = names[ord(c)]
         shapes[c] = shape([outline(f, glyph) for f in fonts], [f["hmtx"][glyph][0] for f in fonts])
-    fonts = [cut("symbols.ttf", wght=w, FILL=f) for w, f in ICON_CUTS]
-    for name, code in ICONS.items():
-        glyph = fonts[0].getBestCmap()[code]
-        shapes[name] = shape([outline(f, glyph) for f in fonts], [960] * len(fonts))
+    for source, icons in (("symbols.ttf", ICONS), ("symbols-music.ttf", MUSIC_ICONS)):
+        fonts = [cut(source, wght=w, FILL=f) for w, f in ICON_CUTS]
+        for name, code in icons.items():
+            glyph = fonts[0].getBestCmap()[code]
+            shapes[name] = shape([outline(f, glyph) for f in fonts], [960] * len(fonts))
     font = cut("symbols.ttf", wght=500, FILL=1)
     for name, code in STILL.items():
         glyph = font.getBestCmap()[code]
@@ -71,7 +73,7 @@ def main():
             line = "       "
         line += f" {v},"
     lines.append(line)
-    icons = "\n".join(f"    public const int {name} = {starts[name]};" for name in [*ICONS, *STILL])
+    icons = "\n".join(f"    public const int {name} = {starts[name]};" for name in [*ICONS, *MUSIC_ICONS, *STILL])
     letters = ", ".join(f"'{c}' => {starts[c]}" for c in LETTERS)
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write(f"""namespace AgyPet.Controls;

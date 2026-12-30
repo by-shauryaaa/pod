@@ -39,9 +39,6 @@ public sealed class MusicPage : SettingsPage
     private CheckBox _transitionSwitch = null!;
     private ComboBox _hideSelect = null!;
     private CheckBox? _boostSwitch;
-    private Border? _boostLevel;
-    private TextBlock? _boostNote;
-    private string? _boostDevice;
     // The Last.fm card is rebuilt only when its state changes, so typing in it survives status updates.
     private string? _lastFmBuiltFor;
     private string _lastFmMessage = "";
@@ -98,7 +95,6 @@ public sealed class MusicPage : SettingsPage
         BuildPreviewStatesSection();
 
         RefreshMusicApps();
-        RefreshBoost();
         RefreshLastFmSection();
     }
 
@@ -148,34 +144,13 @@ public sealed class MusicPage : SettingsPage
     private void BuildBoostSection()
     {
         if (!MusicModule.BoostSupported) return;
-        _boostSwitch = SettingsUi.Switch(false, on =>
+        _boostSwitch = SettingsUi.Switch(SettingsService.Instance.Music.AllowBoost, on =>
         {
-            if (!_loading && _boostDevice != null) MusicModule?.SetBoost(_boostDevice, on);
-        }, "Volume boost");
-        _boostNote = SettingsUi.CreateTextBlock("", 12, FontWeights.Medium, "Ps.TextSecondary");
-        _boostNote.TextWrapping = TextWrapping.Wrap;
-        _boostLevel = SettingsUi.Segmented(new[] { (BoostLevel.Low, "Low"), (BoostLevel.Medium, "Medium"), (BoostLevel.High, "High") },
-            SettingsService.Instance.Music.BoostLevel, level =>
-            {
-                if (!_loading) SettingsService.Instance.UpdateMusic(m => m.BoostLevel = level);
-            }, "Boost level");
-        var card = SettingsUi.Card(
-            SettingsUi.Row("Volume boost", _boostNote, _boostSwitch),
-            SettingsUi.Row("Boost level", "The same for every output. High can sound squashed in loud songs", _boostLevel));
-        var section = SettingsUi.Section("VOLUME", card); section.Tag = "boost"; _mainStack.Children.Add(section);
-    }
-
-    private void RefreshBoost()
-    {
-        if (_boostSwitch == null || _boostNote == null || _boostLevel == null) return;
-        var output = MusicModule?.BoostOutput();
-        _boostDevice = output?.Id;
-        _boostSwitch.IsEnabled = output != null;
-        _boostSwitch.IsChecked = output?.On == true;
-        _boostNote.Text = output is not { } o ? "Connect speakers or headphones first"
-            : o.Problem is { } problem ? $"{o.Name}: {char.ToLowerInvariant(problem[0])}{problem[1..]}"
-            : $"Makes your music app louder than 100 % on {o.Name}. Each output remembers its own setting";
-        SettingsUi.UpdateSegmented(_boostLevel, SettingsService.Instance.Music.BoostLevel);
+            if (!_loading) SettingsService.Instance.UpdateMusic(m => m.AllowBoost = on);
+        }, "Allow boost past 100%");
+        var section = SettingsUi.Section("VOLUME", SettingsUi.Card(SettingsUi.Row("Allow boost past 100%",
+            "At 100%, scroll up once more on the volume bar, or press its bolt. Each output remembers its own level", _boostSwitch)));
+        section.Tag = "boost"; _mainStack.Children.Add(section);
     }
 
     private void BuildMiniSection()
@@ -462,7 +437,7 @@ public sealed class MusicPage : SettingsPage
 
         var scrobbledFlashRow = SettingsUi.Row(
             "Show \"Scrobbled\" in the pod",
-            "A two-second card with the song title after each one",
+            "A tick on the closed Music card when a song has been sent",
             SettingsUi.Switch(SettingsService.Instance.Scrobbler.ShowFlash, on =>
             {
                 if (_loading) return;
@@ -563,13 +538,14 @@ public sealed class MusicPage : SettingsPage
             ("Expanded", () => MusicModule?.ShowDemo(MusicDemoKind.Expanded)),
             ("Expanded (low volume)", () => MusicModule?.ShowDemo(MusicDemoKind.ExpandedLowVolume)),
             ("Expanded (muted)", () => MusicModule?.ShowDemo(MusicDemoKind.ExpandedMuted)),
+            ("Expanded (boost)", () => MusicModule?.ShowDemo(MusicDemoKind.ExpandedBoost)),
+            ("Expanded (scrobbled)", () => MusicModule?.ShowDemo(MusicDemoKind.ExpandedScrobbled)),
             ("Expanded (two sources)", () => MusicModule?.ShowDemo(MusicDemoKind.ExpandedTwoSources)),
             ("Live stream", () => MusicModule?.ShowDemo(MusicDemoKind.LiveStream)),
             ("Long text", () => MusicModule?.ShowDemo(MusicDemoKind.LongText)),
             ("Mini (resume)", () => MusicModule?.ShowDemo(MusicDemoKind.MiniResume)),
             ("Mini (open app)", () => MusicModule?.ShowDemo(MusicDemoKind.MiniOpenApp)),
-            ("Scrobbled flash", () => ScrobblerModule?.ShowDemo("Hoppípolla", "Sigur Rós")),
-            ("Scrobbled long title", () => ScrobblerModule?.ShowDemo("A Very Long Song Title That Cannot Possibly Fit In The Card", "Artist"))
+            ("Scrobbled", () => MusicModule?.ShowDemo(MusicDemoKind.Scrobbled))
         };
 
         _previewSection = SettingsUi.PreviewStates(items);
@@ -580,7 +556,7 @@ public sealed class MusicPage : SettingsPage
     {
         if (MusicModule is { } m)
         {
-            _musicStatusHandler = (_, _) => Dispatcher.BeginInvoke(() => { RefreshMusicApps(); RefreshBoost(); });
+            _musicStatusHandler = (_, _) => Dispatcher.BeginInvoke(RefreshMusicApps);
             m.StatusChanged += _musicStatusHandler;
         }
 
@@ -608,8 +584,8 @@ public sealed class MusicPage : SettingsPage
             _previewSection = null;
         }
 
+        if (_boostSwitch != null) _boostSwitch.IsChecked = SettingsService.Instance.Music.AllowBoost;
         RefreshMusicApps();
-        RefreshBoost();
         RefreshLastFmSection();
         _loading = false;
     }

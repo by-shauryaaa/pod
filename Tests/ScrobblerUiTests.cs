@@ -16,99 +16,79 @@ using AgyPet.State;
 
 static partial class Program
 {
-    // dotnet run --project Tests -- --ui-scrobbler: the flash in the real pod window, previews in obj/scrobbler-*.png.
+    // dotnet run --project Tests -- --ui-scrobbler: the Sweep on the closed Music card in the real pod window, frame by frame in obj/sweep-*.png.
     static void RunUiScrobblerTest()
     {
         var app = CreateTestApp();
         ((AgyPet.Modules.Calendar.CalendarModule)ModuleRegistry.Get("calendar")!).UseServices(
             new AgyPet.Modules.Calendar.CalendarServices { Secrets = new AgyPet.Security.MemorySecretStore(), UseSystemEvents = false });
-        var module = (ScrobblerModule)ModuleRegistry.Get(ScrobblerModule.ModuleId)!;
-        var secrets = new AgyPet.Security.MemorySecretStore();
-        module.UseServices(new ScrobblerServices { Secrets = secrets, UseSystemEvents = false,
-            CreateSource = _ => Task.FromResult<IMediaSource?>(null), Http = new System.Net.Http.HttpClient(new ApprovingLastFm()),
-            OpenBrowser = _ => { }, Delay = (_, _) => Task.CompletedTask });
-        SettingsService.Instance.ScrobblerEnabled = true;
+        var module = (MusicModule)ModuleRegistry.Get(MusicModule.ModuleId)!;
+        module.UseServices(new MusicServices { UseSystemEvents = false, CreateSource = _ => Task.FromResult<IMediaSource?>(new FakeMediaSource()), ListOutputs = () => [], SwitchOutput = _ => false, Scrobbler = () => null });
+        SettingsService.Instance.MusicEnabled = true;
         SettingsService.Instance.EnableAntigravity = true;
         PetStateManager.Instance.ResetToReady();
         var window = CreateQuietPod();
         module.Start(); // the quiet pod skips Loaded, which starts the modules
-        var shell = (Border)window.FindName("ShellBorder"); var card = window.GetCard(ScrobblerModule.ModuleId)!;
+        var card = window.GetCard(MusicModule.ModuleId)!;
+        // The controls' clock stands still for each frame, so a slow computer gives the same pictures.
+        double now = 0; var time = MotionElement.Time; MotionElement.Time = () => now;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
-        int step = 0;
+        double[] frames = [150, 340, 480, 700, 1100, 2300, 2450, 2590];
+        int step = 0; bool wordSeen = false;
 
         void Save(string name)
         {
             window.UpdateLayout();
-            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(window.Width), (int)Math.Ceiling(window.Height), 96, 96, PixelFormats.Pbgra32);
-            var backdrop = new DrawingVisual();
-            using (var drawing = backdrop.RenderOpen()) drawing.DrawRectangle(Brushes.WhiteSmoke, null, new Rect(0, 0, window.Width, window.Height));
-            bitmap.Render(backdrop); bitmap.Render(window);
-            double left = Math.Max(0, Canvas.GetLeft(shell) - 12);
-            var crop = new Int32Rect((int)left, 0, (int)Math.Min(window.Width - left, shell.Width + 24), (int)Math.Min(window.Height, card.Height + 28));
+            const int scale = 3;
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(window.Width) * scale, (int)Math.Ceiling(window.Height) * scale, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            bitmap.Render(window);
+            var at = card.TranslatePoint(new Point(0, 0), window);
+            var crop = new Int32Rect((int)(at.X - 6) * scale, (int)Math.Max(0, at.Y - 4) * scale, 212 * scale, 48 * scale);
             var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
             encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(new System.Windows.Media.Imaging.CroppedBitmap(bitmap, crop)));
-            using var output = File.Create("obj/scrobbler-" + name + ".png"); encoder.Save(output);
+            using var output = File.Create("obj/sweep-" + name + ".png"); encoder.Save(output);
         }
 
-        void CheckFlash(string name, string title)
-        {
-            var view = (ScrobbleFlashView)card.ActiveView;
-            Check(card.Width == 150 && Math.Abs(card.Height - 40) <= 1, $"{name}: Medium 150 × 40 card ({card.Width} × {card.Height})");
-            Check(shell.Width == 40 + 3 + 150 + 6, $"{name}: beside Antigravity's Mini ({shell.Width})");
-            Check(view.Title == title, $"{name}: title");
-            var texts = Descendants<TextBlock>(view).ToArray();
-            Check(texts.Length == 2 && texts[0].Text == "Scrobbled" && texts.All(t => t.ActualWidth <= 134.5), $"{name}: two lines inside the 134 DIP column");
-            Check(!Descendants<System.Windows.Shapes.Path>(view).Any() && !Descendants<Image>(view).Any(), $"{name}: no icon or logo");
-            Check(card.Applied.CardColor == ScrobblerModule.Surface, $"{name}: neutral surface");
-        }
-
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+        double started = 0;
         timer.Tick += (_, _) =>
         {
-            if (clock.Elapsed.TotalSeconds > 8) { timer.Stop(); window.Close(); return; }
-            if (clock.Elapsed.TotalSeconds < .4 || window.IsAnimating) return;
-            switch (step)
+            double real = clock.Elapsed.TotalMilliseconds;
+            if (real > 15000) { timer.Stop(); window.Close(); return; }
+            var view = (MusicCardView)card.ActiveView;
+            if (step == 0)
             {
-                case 0:
-                    Check(card.Visibility != Visibility.Visible && module.Presentation.Visibility == CardVisibility.Hidden, "hidden until something is scrobbled");
-                    module.ShowDemo("Hoppípolla", "Sigur Rós");
-                    break;
-                case 1:
-                    CheckFlash("flash", "Hoppípolla");
-                    Save("flash");
-                    module.ShowDemo("A Very Long Song Title That Cannot Possibly Fit In The Medium Card", "Artist");
-                    break;
-                case 2:
-                    CheckFlash("long", "A Very Long Song Title That Cannot Possibly Fit In The Medium Card");
-                    Save("long");
-                    break;
-                case 3:
-                    // The 2 s flash has run out by now (each step waits at least 0.4 s plus the morphs).
-                    if (module.Presentation.Visibility != CardVisibility.Hidden) return;
-                    window.OpenModuleDrawer();
-                    var launcher = (PodLauncherController)typeof(MainWindow).GetField("_launcher", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                    Check(launcher.EnabledModules.Any(m => m.Id == ScrobblerModule.ModuleId) && ((IPodModuleAccess)module).Home!.Title == "Connect Last.fm", "in the drawer, offering to connect");
-                    window.CloseModuleDrawer();
-                    timer.Stop(); window.Close(); return;
+                if (real < 300) return;
+                module.ShowDemo(MusicDemoKind.Playing); step++; clock.Restart(); return;
             }
-            step++; clock.Restart();
+            if (step == 1)
+            {
+                if (real < 600 || window.IsAnimating) return;
+                Check(view.Artist == "Fontaines D.C." && view.Album == "Romance" && !view.IsSweeping, "the song, as always");
+                now = 10000; started = real; module.ShowDemo(MusicDemoKind.Scrobbled);
+                Check(view.IsSweeping == true && view.SweepsStarted == 1, "the Sweep starts on the card that can be seen");
+                step++; return;
+            }
+            int frame = step - 2;
+            if (frame < frames.Length)
+            {
+                // The words follow the real clock, the drawing follows the test's.
+                if (real - started < frames[frame] + 20) return;
+                now = 10000 + frames[frame]; card.UpdateLayout();
+                foreach (var part in Descendants<MotionElement>(view)) part.InvalidateVisual();
+                view.UpdateLayout();
+                if (frames[frame] is > 500 and < 2500) { wordSeen = true; Check(view.Artist == "Scrobbled" && view.Album == "" && view.Title == "Motorcycle Boy", $"the card says so ({view.Artist})"); }
+                Save(frames[frame].ToString("0000")); step++; return;
+            }
+            if (view.IsSweeping) return;
+            now = 20000; Check(view.Artist == "Fontaines D.C." && view.Album == "Romance", "and then the song again"); Save("after");
+            module.ShowDemo(MusicDemoKind.Scrobbled); Check(view.IsSweeping, "again"); module.ShowDemo(MusicDemoKind.NoArt);
+            Check(!((MusicCardView)card.Layers.First(l => l != view)).IsSweeping, "another song doesn't inherit it");
+            step = 100; timer.Stop(); window.Close();
         };
         timer.Start(); app.Run(window);
-        module.Stop();
-        Check(step == 3, $"Scrobbler UI sequence finished ({step})");
-        Console.WriteLine("Scrobbler UI: hidden at rest, Medium flash geometry beside Antigravity, text column, no icon, long title, hide after 2 s, drawer exclusion passed.");
-    }
-
-    // Approves at once: a token, then a session.
-    sealed class ApprovingLastFm : System.Net.Http.HttpMessageHandler
-    {
-        protected override async Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancel)
-        {
-            string body = await request.Content!.ReadAsStringAsync(cancel);
-            string json = body.Contains("method=auth.getToken") ? "{\"token\":\"tok\"}"
-                : body.Contains("method=auth.getSession") ? "{\"session\":{\"name\":\"listener\",\"key\":\"sk\"}}"
-                : "{\"error\":6,\"message\":\"unexpected\"}";
-            return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent(json) };
-        }
+        module.Stop(); MotionElement.Time = time;
+        Check(step == 100 && wordSeen, $"Scrobbler UI sequence finished ({step})");
+        Console.WriteLine("Scrobbler UI: the Sweep on the closed Music card, its words, and what comes after it passed.");
     }
 }

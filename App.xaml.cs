@@ -118,6 +118,8 @@ public partial class App : Application
             {
                 // Uninstall cleanup: remove stored credentials, settings, caches, logs and Windows startup entry.
                 AgyPet.Utils.AppDataStore.CloseOtherCopies();
+                // That may have closed volume boost's helper halfway, so the app it was boosting gets its own volume back here.
+                AgyPet.Boost.BoostHelper.RestoreVolumes(AgyPet.Utils.AppDataStore.LocalDir, null);
                 try { await AgyPet.Utils.AppDataStore.PurgeForUninstallAsync(); }
                 catch (Exception) { }
                 Console.WriteLine("All pod data removed.");

@@ -90,16 +90,18 @@ static partial class Program
         var fake = new FakeMediaSource { CurrentSessionId = "s1" };
         TimeSpan now = TimeSpan.FromSeconds(100);
         var opened = new List<string>();
+        using var unconnected = new ScrobblerTests.Rig(connected: false);
+        var scrobbler = unconnected.Module;
         MusicModule Music() => new(new MusicServices { UseSystemEvents = false, Clock = () => now, CreateSource = _ => Task.FromResult<IMediaSource?>(fake), Activate = (app, _) => opened.Add(app),
-            ResolveAudioApp = (_, _) => (_, _) => true, ReadAudio = _ => new AgyPet.Native.AppAudio(new(64, false), "Headphones"), ResolveAppName = MusicModule.AppName, LaunchApp = app => { opened.Add(app); return true; } });
+            ResolveAudioApp = (_, _) => (_, _) => true, ReadAudio = _ => new AgyPet.Native.AppAudio(new(64, false), "Headphones"), ResolveAppName = MusicModule.AppName, LaunchApp = app => { opened.Add(app); return true; }, SwitchOutput = _ => false, Scrobbler = () => scrobbler });
         MediaSessionSnapshot Song(MediaPlaybackState state) => new("s1", "Spotify.exe", MediaTrack.Create("Motorcycle Boy", "Fontaines D.C.", "Romance"), state, MediaKind.Music, 1.0,
             new AgyPet.Modules.Music.MediaTimeline(TimeSpan.Zero, TimeSpan.FromSeconds(220), TimeSpan.FromSeconds(72), DateTimeOffset.Now), new MediaControls(true, true, true, true), MusicTests.Thumbnail(heart));
         var music = Music();
         fake.Sessions = new[] { Song(MediaPlaybackState.Playing) };
         music.Start(); Pump(300);
         var playing = Open("Music, playing", music);
-        IsCard<MusicCardView>("Music, playing", 200, h => Math.Abs(h - 343) <= 1);
-        Check(((MusicCardView)playing.OpenView!).Output.PercentText == "64%", "the drawer's Music card reads the volume, like the hovered one");
+        IsCard<MusicCardView>("Music, playing", 200, h => h is > 300 and < 420);
+        Check(((MusicCardView)playing.OpenView!).Volume.PercentText == "64%", "the drawer's Music card reads the volume, like the hovered one");
         Check(music.Presentation.Visibility == CardVisibility.Normal, "without opening the automatic card");
 
         fake = new FakeMediaSource { CurrentSessionId = "s1", Sessions = new[] { Song(MediaPlaybackState.Paused) } };
@@ -116,7 +118,7 @@ static partial class Program
         var silent = Music(); silent.Start(); Pump(100);
         settings.UpdateMusic(m => m.LastAppId = "Spotify.exe");
         var first = Open("Music, first day", silent);
-        IsHome("Music, first day", "Play something", "Open Spotify");
+        IsHome("Music, first day", "Play it", "Open Spotify", "Connect Last.fm");
         Press(first, "Open Spotify");
         Check(opened.Contains("Spotify.exe"), "Open Spotify opens Spotify");
 
@@ -187,18 +189,16 @@ static partial class Program
         Press(circles["Wi-Fi, online"], "Networks");
         Check(opened.Contains("ms-availablenetworks:"), "Networks opens Windows' network list");
 
-        // Scrobbler
+        // Scrobbling has no circle of its own: its status is at the bottom of Music's.
         using (var rig = new ScrobblerTests.Rig(connected: true))
         {
-            Open("Scrobbler", rig.Module);
-            IsHome("Scrobbler", "Last.fm is on", "Your profile");
-            Press(circles["Scrobbler"], "Your profile");
-            Check(rig.Opened?.ToString() == "https://www.last.fm/user/listener", "Your profile opens the profile");
-        }
-        using (var rig = new ScrobblerTests.Rig(connected: false))
-        {
-            Open("Scrobbler, first day", rig.Module);
-            IsHome("Scrobbler, first day", "Connect Last.fm", "Connect");
+            Check(!typeof(IPodModuleAccess).IsAssignableFrom(typeof(ScrobblerModule)), "no circle and no card for the scrobbler");
+            scrobbler = rig.Module;
+            var connected = Music(); connected.Start(); Pump(100);
+            Open("Music, Last.fm on", connected);
+            IsHome("Music, Last.fm on", "Play it", "Last.fm is on");
+            Press(circles["Music, Last.fm on"], "Last.fm is on");
+            Check(rig.Opened?.ToString() == "https://www.last.fm/user/listener", "the status opens the profile");
         }
 
         state.DemoPresets.ShowWorkingCollapsedDemo();

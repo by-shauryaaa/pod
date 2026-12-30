@@ -3,11 +3,13 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using AgyPet.Controls;
+using AgyPet.Modules.Scrobbler;
 using AgyPet.Native;
 
 namespace AgyPet.Modules.Music;
 
-public enum MusicDemoKind { Playing, PlayingNoAlbum, Paused, NoArt, Next, Transition, Expanded, ExpandedLowVolume, ExpandedMuted, ExpandedTwoSources, LiveStream, LongText, MiniResume, MiniOpenApp }
+public enum MusicDemoKind { Playing, PlayingNoAlbum, Paused, NoArt, Next, Transition, Expanded, ExpandedLowVolume, ExpandedMuted, ExpandedBoost, ExpandedTwoSources, ExpandedScrobbled, Scrobbled, LiveStream, LongText, MiniResume, MiniOpenApp }
 
 // Settings → Demo: fixed states with generated covers, shown even while the module is off.
 public sealed partial class MusicModule
@@ -15,14 +17,17 @@ public sealed partial class MusicModule
     private NowPlayingState? _demo;
     private bool _demoExpanded;
     private OutputVolume? _demoVolume;
-    private AgyPet.Controls.MusicBoost? _demoBoost;
+    private MusicBoost? _demoBoost;
+    private string? _demoOutput;
+    private ScrobbleNow? _demoScrobble;
+    private IReadOnlyList<PillChoice> _demoApps = [];
+    private static readonly AudioOutput[] _demoOutputs = [new("speakers", "Speakers", OutputKind.Speaker), new("buds", "Galaxy Buds", OutputKind.Headphones), new("tv", "Living room TV", OutputKind.Tv)];
     private readonly Dictionary<string, AlbumArt> _demoArt = new();
     private DispatcherTimer? _demoTimer;
     public bool IsDemo => _demo != null;
     public MusicDemoKind? DemoKind { get; private set; }
     private OutputVolume? CurrentVolume => IsDemo ? _demoVolume : _volume;
-    private string? CurrentDevice => IsDemo ? (_demoExpanded ? DemoDevice : null) : _device;
-    private const string DemoDevice = "Headphones (Qualcomm(R) Aqstic(TM) Audio)";
+    private string? CurrentDevice => IsDemo ? null : _device;
 
     private static readonly MediaTrack DemoSong = new("Motorcycle Boy", "Fontaines D.C.", "Romance");
     private static readonly MediaTrack DemoNextSong = new("In the Modern World", "Fontaines D.C.", "Romance");
@@ -36,19 +41,19 @@ public sealed partial class MusicModule
         _demoTimer?.Stop();
         EnsureDemoArt();
         DemoKind = kind;
-        _demoExpanded = kind is MusicDemoKind.Expanded or MusicDemoKind.ExpandedLowVolume or MusicDemoKind.ExpandedMuted or MusicDemoKind.ExpandedTwoSources;
+        _demoExpanded = kind is MusicDemoKind.Expanded or MusicDemoKind.ExpandedLowVolume or MusicDemoKind.ExpandedMuted
+            or MusicDemoKind.ExpandedBoost or MusicDemoKind.ExpandedTwoSources or MusicDemoKind.ExpandedScrobbled;
         _demoVolume = kind switch
         {
             MusicDemoKind.ExpandedLowVolume => new OutputVolume(36, false),
             MusicDemoKind.ExpandedMuted => new OutputVolume(64, true),
+            MusicDemoKind.ExpandedBoost => new OutputVolume(100, false),
             _ => _demoExpanded ? new OutputVolume(64, false) : null
         };
-        _demoBoost = kind switch
-        {
-            MusicDemoKind.ExpandedLowVolume => new(true, null),
-            MusicDemoKind.ExpandedMuted => new(true, "Can't boost this app"),
-            _ => new(false, null)
-        };
+        _demoBoost = new(kind == MusicDemoKind.ExpandedBoost ? 2 : 0);
+        _demoOutput = kind == MusicDemoKind.ExpandedLowVolume ? "buds" : "speakers";
+        _demoScrobble = kind == MusicDemoKind.ExpandedScrobbled ? new(ScrobbleStage.Sent, 1) : new(ScrobbleStage.Counting, 72 / 110.0, TimeSpan.FromSeconds(38));
+        _demoApps = kind == MusicDemoKind.ExpandedTwoSources ? [new("demo", "Spotify"), new("demo-2", "Chrome")] : [];
         _demo = kind switch
         {
             MusicDemoKind.PlayingNoAlbum => Demo(DemoSong with { Album = "" }, "demo-heart", 72),
@@ -70,6 +75,7 @@ public sealed partial class MusicModule
             RunDemoSteps((TimeSpan.FromSeconds(1.2), DemoSplit), (NowPlayingTracker.SplitTime, () => Demo(DemoNextSong, "demo-portrait", 0)));
             return;
         }
+        if (kind == MusicDemoKind.Scrobbled) { Publish(true); Sweep(); return; }
         Publish(true);
     }
 

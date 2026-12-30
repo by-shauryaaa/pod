@@ -66,6 +66,17 @@ static partial class Program
         if (args.Contains("--ui-pomodoro")) { RunUiPomodoroTest(); return; }
         if (args.Contains("--ui-downloads")) { RunUiDownloadsTest(); return; }
         if (args.Contains("--ui-music")) { RunUiMusicTest(); return; }
+        if (args.Contains("--music")) { MusicTests.Run(); VolumeBoostTests.Run(); ScrobblerTests.Run(); return; }
+        if (args.Contains("--outputs")) { foreach (var o in AgyPet.Native.AppAudioVolume.Outputs()) Console.WriteLine($"{o.Name} ({o.Kind}), volume {AgyPet.Native.AppAudioVolume.VolumeOf(o.Id)}%"); var t = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 50; i++) AgyPet.Native.AppAudioVolume.Outputs(); Console.WriteLine($"{t.Elapsed.TotalMilliseconds / 50:0.0} ms each time"); return; } // Read-only.
+        if (args.Contains("--switch-same"))
+        {
+            // The real switch, to the output that's in use already, so nothing changes or can be heard.
+            string? id = AgyPet.Native.AppAudioVolume.Read(null).DeviceId; Check(id != null, "there's an output");
+            Check(AgyPet.Native.AppAudioVolume.SwitchTo(id!) && AgyPet.Native.AppAudioVolume.Read(null).DeviceId == id, "Windows accepts it");
+            Check(!AgyPet.Native.AppAudioVolume.SwitchTo("{0.0.0.00000000}.{00000000-0000-0000-0000-000000000000}"), "and refuses one that isn't there");
+            Console.WriteLine("Output switch passed."); return;
+        }
+        if (args.Contains("--music-parts")) { RunMusicParts(); return; }
         if (args.Contains("--boost-live")) { RunVolumeBoostLive(args); return; }
         if (args.Contains("--ui-screenshots")) { RunUiScreenshotsTest(); return; }
         if (args.Contains("--music-resource")) { RunMusicResourceCheck(args); return; }

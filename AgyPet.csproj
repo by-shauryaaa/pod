@@ -22,6 +22,7 @@
     <Compile Remove="DictationEngine\**\*.cs" />
     <Compile Remove="VolumeBoostTest\**\*.cs" />
     <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\Fonts\Allo\*.ttf" />
     <Resource Include="Assets\Fonts\Geist\static\Geist-Medium.ttf" />
     <Resource Include="Assets\Fonts\Geist\static\Geist-SemiBold.ttf" />
     <Resource Include="Assets\Fonts\Geist\static\Geist-Bold.ttf" />

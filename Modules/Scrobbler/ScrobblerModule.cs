@@ -1,11 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Net.Http;
-using System.Windows;
-using System.Windows.Media;
 using System.Windows.Threading;
 using AgyPet.Config;
-using AgyPet.Controls;
 using AgyPet.Modules.Music;
 using AgyPet.Modules.Scrobbler.LastFm;
 using AgyPet.Security;
@@ -32,14 +29,12 @@ public sealed class ScrobblerServices
 
 public enum ScrobblerState { Disabled, NotConnected, Starting, Unavailable, Listening, ReconnectNeeded, CheckKey }
 
-// Scrobbles what Windows' media controls report to Last.fm (plan §3). Its card is hidden except for a 2 s flash
-// after each accepted scrobble; the drawer has its last scrobble and the way to your profile.
-public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleLifecycle
+// Scrobbles what Windows' media controls report to Last.fm (plan §3), also when the Music card is hidden or switched off. It has no card of
+// its own: the Music card shows how the song is doing (NowFor) and lights up when one has been sent (Scrobbled).
+public sealed class ScrobblerModule : IModule, IModuleLifecycle
 {
     public const string ModuleId = "scrobbler";
-    public static readonly Color Surface = PodPalette.Paper;
-    public static readonly TimeSpan FlashTime = TimeSpan.FromSeconds(2);
-    public static readonly TimeSpan LeaveHold = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan SettledAfter = TimeSpan.FromSeconds(4);
 
     public ScrobblerServices Services { get; private set; }
     private readonly ScrobbleTracker _tracker = new();
@@ -47,7 +42,7 @@ public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleL
     private IMediaSource? _source;
     private DispatcherTimer? _timer;
     private Dispatcher? _dispatcher;
-    private bool _started, _active, _hovered, _sending, _opening;
+    private bool _started, _active, _sending, _opening;
     private int _generation;
     private LastFmApp? _app;
     private LastFmSession? _session;
@@ -55,9 +50,9 @@ public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleL
     private readonly Queue<(ScrobbleRequest Request, int Attempt)> _outbox = new();
     private readonly List<(ScrobbleRequest Request, int Attempt, TimeSpan At)> _retries = new();
     private readonly List<string> _seenApps = new();
-    private (long PlayId, string Title, string Artist)? _flash;
-    private TimeSpan _flashUntil;
-    private string? _lastSignature, _lastProblem;
+    // What became of each play, by its number.
+    private readonly Dictionary<long, (ScrobbleStage? Stage, TimeSpan At)> _outcomes = new();
+    private string? _lastProblem;
     private static ScrobblerSettings Settings => SettingsService.Instance.Scrobbler;
 
     public ScrobblerModule(ScrobblerServices? services = null)
@@ -76,7 +71,6 @@ public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleL
     public string Name => "Scrobbler";
     public string Description => "Scrobbles what Windows media controls play to Last.fm";
     public bool HasSettings => true;
-    public NormalPodSize NormalSize => NormalPodSize.Medium;
     public bool IsEnabled { get => SettingsService.Instance.ScrobblerEnabled; set => SettingsService.Instance.ScrobblerEnabled = value; }
     public bool IsConnected => _app != null && _session != null;
     public string? Username => _session?.Username;
@@ -89,10 +83,12 @@ public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleL
     // AUMIDs seen this session, for the Settings ignore list.
     public IReadOnlyList<string> SeenApps => _seenApps;
     public bool IsTimerRunning => _timer?.IsEnabled == true;
-    public string? FlashTitle => _flash?.Title;
     public event PropertyChangedEventHandler? PropertyChanged;
-    public event EventHandler? PresentationChanged;
     public event EventHandler? StatusChanged;
+    // A play's stage changed.
+    public event EventHandler? Progressed;
+    // Last.fm has accepted this app's song.
+    public event Action<string, ScrobbleSong>? Scrobbled;
 
     public void Start()
     {
@@ -138,7 +134,7 @@ public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleL
         if (want && !_active) Activate();
         else if (!want && _active) Deactivate();
         UpdateStatus();
-        Publish(true);
+        Progressed?.Invoke(this, EventArgs.Empty);
     }
 
     private void Activate()
@@ -173,14 +169,12 @@ public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleL
 
     private void Deactivate()
     {
-        _active = _hovered = false;
+        _active = false;
         DropSource();
         _timer?.Stop();
         _tracker.Clear();
-        _outbox.Clear(); _retries.Clear();
-        _flash = null;
+        _outbox.Clear(); _retries.Clear(); _outcomes.Clear();
         UpdateStatus();
-        Publish(true);
     }
 
     private void SourceChanged(object? sender, EventArgs e)
@@ -192,12 +186,11 @@ public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleL
         Pump();
     }
 
-    // Ticks the tracker, expires the flash, moves due retries to the outbox, sends, reschedules.
+    // Ticks the tracker, moves due retries to the outbox, sends, reschedules.
     public void Evaluate()
     {
         var now = Services.Clock();
         if (_active) _tracker.Tick(now);
-        if (_flash != null && !_hovered && now >= _flashUntil) _flash = null;
         foreach (var retry in _retries.Where(r => r.At <= now).ToList())
         {
             _retries.Remove(retry);
@@ -211,7 +204,6 @@ public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleL
         foreach (var request in _tracker.TakeDue()) _outbox.Enqueue((request, 0));
         Drain();
         UpdateStatus();
-        Publish();
         Schedule();
     }
 
@@ -233,7 +225,6 @@ public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleL
         }
         finally { _sending = false; }
         UpdateStatus();
-        Publish();
         Schedule();
     }
 
@@ -244,16 +235,20 @@ public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleL
             case ScrobbleResult.Accepted:
                 LastScrobble = (request.Title, request.Artist, Services.WallClock());
                 _lastProblem = null;
-                if (request.PlayId >= 0) Flash(request.PlayId, request.Title, request.Artist);
+                Reached(request, ScrobbleStage.Sent);
+                Scrobbled?.Invoke(request.AppId, new ScrobbleSong(request.Artist, request.Title, request.Album));
                 break;
             case ScrobbleResult.Ignored:
                 _lastProblem = $"Last.fm ignored {request.Title}: {outcome.IgnoredReason}";
+                Reached(request, ScrobbleStage.Skipped);
                 break;
             case ScrobbleResult.Transient when attempt < Services.RetryDelays.Count:
                 _retries.Add((request, attempt + 1, Services.Clock() + Services.RetryDelays[attempt]));
+                Reached(request, ScrobbleStage.Offline);
                 break;
             case ScrobbleResult.Transient:
                 LostPlays++;
+                Reached(request, null);
                 _lastProblem = $"Couldn't reach Last.fm · {LostPlays} {(LostPlays == 1 ? "play" : "plays")} lost this session";
                 break;
             case ScrobbleResult.ReconnectNeeded:
@@ -266,17 +261,32 @@ public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleL
                 break;
             default:
                 _lastProblem = $"Last.fm rejected {request.Title}";
+                Reached(request, ScrobbleStage.Skipped);
                 break;
         }
     }
 
-    private void Flash(long playId, string title, string artist)
+    // Null: it was lost, and there's nothing useful to say about that on the artwork. Settings has the count.
+    private void Reached(ScrobbleRequest request, ScrobbleStage? stage)
     {
-        if (!SettingsService.Instance.Scrobbler.ShowFlash) return; // Settings → Music → Show "Scrobbled" in the pod
-        _flash = (playId, title, artist);
-        _flashUntil = Services.Clock() + FlashTime;
-        Publish();
-        Schedule();
+        if (_outcomes.Count >= 64) foreach (long old in _outcomes.Keys.Order().Take(32).ToList()) _outcomes.Remove(old);
+        _outcomes[request.PlayId] = (stage, Services.Clock());
+        Progressed?.Invoke(this, EventArgs.Empty);
+    }
+
+    // How this app's song is doing. Null when there's nothing to say: not connected, switched off, or a song that can't count.
+    public ScrobbleNow? NowFor(string appId, MediaTrack track)
+    {
+        if (!IsEnabled || !IsConnected) return null;
+        if (_problem != ScrobblerState.Listening) return new(ScrobbleStage.SignIn);
+        if (!_active || ScrobbleMetadata.Clean(appId, track) is not { } song) return null;
+        var now = Services.Clock();
+        var play = _tracker.Plays(now).FirstOrDefault(p => string.Equals(p.AppId, appId, StringComparison.OrdinalIgnoreCase) && ScrobbleIdentity.Of(p.Artist, p.Title) == song.Identity);
+        if (play == null) return null;
+        if (_outcomes.TryGetValue(play.PlayId, out var outcome))
+            return outcome.Stage is { } stage ? new(stage, 1, Settled: stage == ScrobbleStage.Sent && now - outcome.At >= SettledAfter) : null;
+        if (play.Due is not { } due) return null; // Under 30 seconds.
+        return new(ScrobbleStage.Counting, Math.Clamp(play.Listened / due, 0, 1), play.Scrobbled || play.Listened > due ? TimeSpan.Zero : due - play.Listened);
     }
 
     private void Schedule()
@@ -284,7 +294,6 @@ public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleL
         var now = Services.Clock();
         TimeSpan? next = _active ? _tracker.NextDue(now) : null;
         void Consider(TimeSpan at) { if (next == null || at < next) next = at; }
-        if (_flash != null && !_hovered) Consider(_flashUntil);
         foreach (var retry in _retries) Consider(retry.At);
         if (next is not { } target || _dispatcher == null) { _timer?.Stop(); return; }
         if (target - now < TimeSpan.FromMilliseconds(50)) target = now + TimeSpan.FromMilliseconds(50);
@@ -375,99 +384,25 @@ public sealed class ScrobblerModule : IPodCardModule, IPodModuleAccess, IModuleL
         Reconcile();
     }
 
-    // --- Card ---
+    // One line for Music's drawer card, and what pressing it does.
+    public string Summary => State is ScrobblerState.ReconnectNeeded or ScrobblerState.CheckKey ? "Sign in to Last.fm again"
+        : !IsConnected ? "Connect Last.fm"
+        : !IsEnabled ? "Last.fm is switched off"
+        : LastScrobble is { } last && !AgyPet.Utils.PodPrivacy.Hides(AgyPet.Utils.PodPrivacy.Music) ? "Last sent: " + last.Title
+        : "Last.fm is on";
 
-    public CardPresentation Presentation =>
-        !IsEnabled || _flash is not { } flash ? CardPresentation.Hidden
-            : new CardPresentation(CardVisibility.Normal, Surface, $"flash|{flash.PlayId}");
-
-    private void Publish(bool force = false)
+    public void SummaryPressed()
     {
-        string signature = $"{Presentation.Visibility}|{Presentation.ContentKey}|{_flash?.Title}";
-        if (!force && signature == _lastSignature) return;
-        _lastSignature = signature;
-        PresentationChanged?.Invoke(this, EventArgs.Empty);
+        if (IsConnected && IsEnabled && _problem == ScrobblerState.Listening) OpenProfile();
+        else OpenSettings();
     }
 
-    public FrameworkElement CreateContentView() => new ScrobbleFlashView();
+    public static void OpenSettings() => MainWindow.Instance?.OpenSettingsWindow(ModuleId);
 
-    public void ApplyContent(FrameworkElement view)
-    {
-        if (view is ScrobbleFlashView flash && _flash is { } current) flash.Apply(current.Title, current.Artist);
-    }
-
-    // Hover holds the flash; on leaving it stays at least another second. The card never expands.
-    public void SetHovered(bool hovered)
-    {
-        _hovered = hovered;
-        if (!hovered && _flash != null)
-        {
-            var hold = Services.Clock() + LeaveHold;
-            if (hold > _flashUntil) _flashUntil = hold;
-        }
-        Schedule();
-    }
-
-    public void OnCardClicked()
-    {
-        if (_flash == null) return;
-        _flash = null;
-        Publish();
-        Schedule();
-    }
-
-    // --- All modules drawer ---
-
-    public Geometry LauncherIcon => MaterialSymbols.Artist;
-    public Color LauncherColor => Surface;
-    // The flash is too short to be worth opening; the drawer always shows the home state.
-    public CardPresentation? DrawerCard => null;
-
-    public DrawerHome? Home
-    {
-        get
-        {
-            static void OpenSettings() => MainWindow.Instance?.OpenSettingsWindow(ModuleId);
-            bool reconnect = State is ScrobblerState.ReconnectNeeded or ScrobblerState.CheckKey;
-            if (!IsConnected || reconnect)
-                return new DrawerHome(reconnect ? Status : "Connect Last.fm", null, reconnect ? Status : "Connect Last.fm", $"off|{Status}", () => new FrameworkElement[]
-                {
-                    PodHome.Note("Every song you finish gets saved to your profile."),
-                    PodHome.Row(PodHome.Button(reconnect ? "Fix it" : "Connect", OpenSettings, filled: true, Surface))
-                });
-            string note = AgyPet.Utils.PodPrivacy.Hides(AgyPet.Utils.PodPrivacy.Music) ? "Songs you finish are sent to your profile."
-                : LastScrobble is { } last ? $"Last sent\n{last.Title}\n{last.Artist}, {Ago(Services.WallClock() - last.At)}"
-                : "Songs you finish show up here.";
-            return new DrawerHome("Last.fm is on", null, "Last.fm is on", note, () => new FrameworkElement[]
-                { PodHome.Note(note), PodHome.Row(PodHome.Button("Your profile", OpenProfile, filled: true, Surface)) });
-        }
-    }
-
-    public void HomeClicked()
-    {
-        if (IsConnected) OpenProfile();
-        else MainWindow.Instance?.OpenSettingsWindow(ModuleId);
-    }
-
-    private void OpenProfile()
+    public void OpenProfile()
     {
         if (Username is not { Length: > 0 } user) return;
         try { Services.OpenBrowser(new Uri("https://www.last.fm/user/" + Uri.EscapeDataString(user))); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
-    }
-
-    // Settings → Demo: shows the flash without scrobbling anything.
-    public void ShowDemo(string title, string artist)
-    {
-        _dispatcher ??= Dispatcher.CurrentDispatcher;
-        Flash(-1, title, artist);
-    }
-
-    public void StopDemo()
-    {
-        if (_flash is not { PlayId: -1 }) return;
-        _flash = null;
-        Publish();
-        Schedule();
     }
 }

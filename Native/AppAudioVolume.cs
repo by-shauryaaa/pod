@@ -7,7 +7,8 @@ public sealed record OutputVolume(int Percent, bool Muted);
 
 // What the expanded Music card shows about audio output: the volume of the device the app plays on and that
 // device's name. Without a matched app session, both describe the default output device.
-public sealed record AppAudio(OutputVolume? Volume, string? Device, string? DeviceId = null)
+// Active: the app is making sound there now. Otherwise it's where the app played last, or the default output.
+public sealed record AppAudio(OutputVolume? Volume, string? Device, string? DeviceId = null, bool Active = false)
 {
     public static AppAudio None { get; } = new(null, null, null);
 }
@@ -15,7 +16,7 @@ public sealed record AppAudio(OutputVolume? Volume, string? Device, string? Devi
 // Reads (never changes) where an app's audio goes: every active output device's sessions, filtered by process, so an
 // app routed to a non-default device (Settings → Sound → Volume mixer) is found there. Hand-written Core Audio interop;
 // every COM object is released per call.
-public static class AppAudioVolume
+public static partial class AppAudioVolume
 {
     private static readonly Dictionary<string, string> DeviceNames = new(StringComparer.Ordinal);
 
@@ -49,7 +50,7 @@ public static class AppAudioVolume
                     var match = FindSession(device, isAppProcess, processes);
                     if (match == null || (inactive != null && !match.Value.Active)) continue;
                     var audio = Describe(device, match.Value.Muted);
-                    if (match.Value.Active) return audio;
+                    if (match.Value.Active) return audio with { Active = true };
                     inactive = audio;
                 }
                 finally { Marshal.ReleaseComObject(device); }

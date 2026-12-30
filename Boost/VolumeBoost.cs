@@ -10,12 +10,13 @@ public enum BoostState { Off, On, Unavailable }
 // What the music card shows. Reason says in one line why boost can't work right now.
 public sealed record BoostStatus(BoostState State, string? Reason = null) { public static BoostStatus Off { get; } = new(BoostState.Off); }
 
-// What the Music mod wants: the app that's playing (null when unknown), the outputs with boost on, and how much.
+// What the Music mod wants: the app that's playing (null when unknown), and the outputs with boost on and how much each.
 // AppId tells apps apart; App finds the app's processes.
-internal sealed record BoostWish(string AppId, Func<string, string?, bool>? App, bool Playing, IReadOnlyList<string> Outputs, float Gain)
+internal sealed record BoostWish(string AppId, Func<string, string?, bool>? App, bool Playing, IReadOnlyDictionary<string, float> Outputs)
 {
-    public static BoostWish Nothing { get; } = new("", null, false, [], 1);
-    public bool Same(BoostWish other) => AppId == other.AppId && App == other.App && Playing == other.Playing && Gain == other.Gain && Outputs.SequenceEqual(other.Outputs);
+    public static BoostWish Nothing { get; } = new("", null, false, new Dictionary<string, float>());
+    public bool Same(BoostWish other) => AppId == other.AppId && App == other.App && Playing == other.Playing && Outputs.Count == other.Outputs.Count
+        && Outputs.All(o => other.Outputs.TryGetValue(o.Key, out float gain) && gain == o.Value);
 }
 
 internal sealed class BoostServices
@@ -26,6 +27,8 @@ internal sealed class BoostServices
     public Func<Func<string, string?, bool>, IReadOnlyList<BoostTarget>> Playing { get; init; } = app => AppSounds(app, microphones: false);
     public Func<Func<string, string?, bool>, bool> UsesMicrophone { get; init; } = app => AppSounds(app, microphones: true).Count > 0;
     public Func<BoostTarget, float, IBoostRun> Start { get; init; } = (target, gain) => new BoostRun(Environment.ProcessPath!, target, gain, AppDataStore.LocalDir);
+    // An output's volume in Windows, 0 to 100, or null when it can't be read.
+    public Func<string, int?> Volume { get; init; } = AppAudioVolume.VolumeOf;
     // Puts back what can be put back. Returns whether something is still waiting for its app or output.
     public Func<bool> PutBack { get; init; } = () => new SavedVolumes(AppDataStore.LocalDir).PutBack().Count > 0;
     public Func<bool> AnySaved { get; init; } = () => new SavedVolumes(AppDataStore.LocalDir).Any;
@@ -66,7 +69,7 @@ internal sealed class VolumeBoost : IDisposable
     private readonly object _turn = new();
     private readonly Timer? _timer;
     private volatile BoostWish _wish = BoostWish.Nothing;
-    private IBoostRun? _run;
+    private volatile IBoostRun? _run;
     private BoostTarget _target;
     private float _gain;
     private TimeSpan? _silentSince;
@@ -79,6 +82,10 @@ internal sealed class VolumeBoost : IDisposable
 
     public BoostStatus Status => _status;
     public event Action? Changed; // On any thread.
+    // Someone turned this output below 100 %, with the volume keys for example. Boost only goes on top of a full volume.
+    public event Action<string>? TurnedDown; // On any thread.
+    // Whether it still has hold of an app's sound.
+    public bool Running => _run != null;
 
     public VolumeBoost(BoostServices? services = null)
     {
@@ -119,7 +126,7 @@ internal sealed class VolumeBoost : IDisposable
     private BoostStatus Decide(BoostWish wish, TimeSpan now)
     {
         // Turning boost off and on, or another app, gives it a fresh chance.
-        var tryingFor = (wish.AppId, string.Join('|', wish.Outputs));
+        var tryingFor = (wish.AppId, string.Join('|', wish.Outputs.Keys.Order(StringComparer.Ordinal)));
         if (tryingFor != _failedFor) { _failedFor = tryingFor; _failures = 0; _gaveUp = null; _notBefore = TimeSpan.Zero; }
 
         if (_run is { Ended: true } over)
@@ -130,10 +137,10 @@ internal sealed class VolumeBoost : IDisposable
             {
                 case BoostEnd.Asked: _notBefore = now + AskedPause; break; // pod is being updated or erased.
                 case BoostEnd.AppClosed: break;
-                case BoostEnd.Silent: _gaveUp = "Can't boost this app"; break;
+                case BoostEnd.Silent: _gaveUp = "Can't boost this"; break;
                 default:
                     _notBefore = now + TryAgain;
-                    if (++_failures >= MostFailures) _gaveUp = "Boost stopped working";
+                    if (++_failures >= MostFailures) _gaveUp = "Boost stopped";
                     break;
             }
         }
@@ -148,22 +155,23 @@ internal sealed class VolumeBoost : IDisposable
         }
         _silentSince = null;
 
-        if (wish.App == null) { Stop(); return new(BoostState.Unavailable, "Can't find this app's sound"); }
+        if (wish.App == null) { Stop(); return new(BoostState.Unavailable, "No sound found"); }
         var playing = _services.Playing(wish.App);
         if (playing.Count == 0) return _run != null ? _status : BoostStatus.Off; // Between songs, for example.
         var target = _run != null && playing.Contains(_target) ? _target : playing[0];
         if (_run != null && target != _target) Stop();
         // Every output has its own setting, so plugging in headphones doesn't boost them too.
-        if (!wish.Outputs.Contains(target.DeviceId)) { Stop(); return BoostStatus.Off; }
+        if (!wish.Outputs.TryGetValue(target.DeviceId, out float gain)) { Stop(); return BoostStatus.Off; }
+        if (_services.Volume(target.DeviceId) < 100) { Stop(); TurnedDown?.Invoke(target.DeviceId); return BoostStatus.Off; }
         // A call would be boosted and delayed as well, and could echo.
-        if (_services.UsesMicrophone(wish.App)) { Stop(); return new(BoostState.Unavailable, "Paused while the mic is on"); }
+        if (_services.UsesMicrophone(wish.App)) { Stop(); return new(BoostState.Unavailable, "Mic in use"); }
         if (_gaveUp != null) return new(BoostState.Unavailable, _gaveUp);
         if (_run == null)
         {
             if (now < _notBefore) return _status;
-            _run = _services.Start(target, wish.Gain); _target = target; _gain = wish.Gain; _startedAt = now;
+            _run = _services.Start(target, gain); _target = target; _gain = gain; _startedAt = now;
         }
-        else if (_gain != wish.Gain) _run.Gain = _gain = wish.Gain;
+        else if (_gain != gain) _run.Gain = _gain = gain;
         return new(BoostState.On);
     }
 

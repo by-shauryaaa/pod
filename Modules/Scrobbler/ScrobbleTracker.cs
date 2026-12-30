@@ -130,7 +130,7 @@ public sealed class ScrobbleTracker
 
     public IReadOnlyList<ScrobblePlayStatus> Plays(TimeSpan now) => _sessions.Values
         .Where(s => s.Play != null)
-        .Select(s => new ScrobblePlayStatus(s.Id, s.AppId, s.Play!.Song.Artist, s.Play.Song.Title, Listened(s, s.Play, now),
+        .Select(s => new ScrobblePlayStatus(s.Play!.Id, s.Id, s.AppId, s.Play.Song.Artist, s.Play.Song.Title, Listened(s, s.Play, now),
             Threshold(s.Play.Duration), s.Play.Scrobbled, s.PendingSince != null))
         .ToList();
 

@@ -16,7 +16,7 @@ public sealed record ScrobbleRequest(long PlayId, string AppId, string Artist, s
 }
 
 // A play the tracker is counting, for the probe and the Settings status.
-public sealed record ScrobblePlayStatus(string SessionId, string AppId, string Artist, string Title,
+public sealed record ScrobblePlayStatus(long PlayId, string SessionId, string AppId, string Artist, string Title,
     TimeSpan Listened, TimeSpan? Due, bool Scrobbled, bool Settling);
 
 public static class ScrobbleIdentity

@@ -15,7 +15,7 @@ static class MusicTests
     private static void Check(bool value, string message) { if (!value) throw new Exception("Music: " + message); }
     public static void Run()
     {
-        Models(); Positions(); Paused(); Transitions(); Selection(); AppNames(); AppMatching(); Palette(); ArtLoader(); Module(); ModuleControls(); RunDispatcher(ModuleArt); RunDispatcher(LateArt); VolumeAndMini();
+        Models(); Positions(); Paused(); Transitions(); Selection(); AppNames(); AppMatching(); Palette(); ArtLoader(); Module(); ModuleControls(); Outputs(); Switching(); Drawn(); RunDispatcher(ModuleArt); RunDispatcher(LateArt); VolumeAndMini();
         Console.WriteLine("Music: text cleaning, track identity, timeline, tracker (positions, pause grace, transitions, session choice), app matching, palette, album art loader, module, controls, volume bar and mini tests passed.");
     }
 
@@ -319,6 +319,103 @@ static class MusicTests
         module.Stop();
     }
 
+    // What Windows says about each output, and the short names pod gives them.
+    private static void Outputs()
+    {
+        static AgyPet.Native.AppAudioVolume.OutputFacts Fact(string id, string description, string device, string bus, int form = 1) => new(id, description, device, bus, form);
+        string Names(params AgyPet.Native.AppAudioVolume.OutputFacts[] facts) => string.Join(", ", AgyPet.Native.AppAudioVolume.Describe(facts).Select(o => o.Name + ":" + o.Kind));
+        var own = Fact("1", "Speakers", "Qualcomm(R) Aqstic(TM) Audio Adapter Device", "AUCD"); var fx = Fact("2", "Speakers", "FxSound Audio Enhancer", "ROOT");
+        Check(Names(fx, own) == "FxSound:Speaker, Speakers:Speaker", "two \"Speakers\": the PC's own keeps the name (" + Names(fx, own) + ")");
+        Check(Names(own, Fact("3", "Headphones", "Galaxy Buds2 Pro", "BTHENUM", 3)) == "Speakers:Speaker, Galaxy Buds2 Pro:Headphones", "Bluetooth goes by its own name");
+        Check(Names(Fact("4", "LG TV", "Intel(R) Display Audio", "HDAUDIO", 9)) == "LG TV:Tv", "a TV");
+        Check(Names(Fact("5", "Headphones", "Same", "USB", 3), Fact("6", "Headphones", "Same", "USB", 3)) == "Same:Headphones, Same 2:Headphones", "two of the same are numbered");
+        foreach (int count in new[] { 2, 3, 4, 5, 6, 8 })
+        {
+            var widths = AgyPet.Controls.PillRow.Widths(count, 1, icons: true);
+            Check(Math.Abs(widths.Sum() - 184) < .001 && widths[1] >= 63.9 && widths[0] >= 16, $"{count} outputs fit, and the one in use has room for its name ({widths[1]})");
+        }
+    }
+
+    private static void Switching() => RunDispatcher(async () =>
+    {
+        var settings = AgyPet.Config.SettingsService.Instance;
+        settings.UpdateMusic(m => { m.Enabled = true; m.IgnoredApps = new(); m.AllowBoost = true; m.Boost = new(); });
+        var now = TimeSpan.Zero; var fake = new FakeMediaSource { CurrentSessionId = "s1" };
+        string playsOn = "speakers", main = "speakers"; bool active = true, works = true, follows = true; int percent = 100; var switched = new List<string>(); var set = new List<string>();
+        var outputs = new List<AgyPet.Native.AudioOutput> { new("speakers", "Speakers", AgyPet.Controls.OutputKind.Speaker), new("buds", "Galaxy Buds", AgyPet.Controls.OutputKind.Headphones) };
+        var module = new MusicModule(new MusicServices { Clock = () => now, WallClock = () => Wall(now), UseSystemEvents = false,
+            CreateSource = _ => Task.FromResult<IMediaSource?>(fake), ResolveAudioApp = (_, _) => (_, _) => true, ResolveAppName = MusicModule.AppName,
+            ReadAudio = app => app == null ? new(new(percent, false), null, main) : new(new(percent, false), null, playsOn, active),
+            ListOutputs = () => outputs.ToList(), SwitchOutput = id => { switched.Add(id); if (!works) return false; main = id; if (follows && active) playsOn = id; return true; },
+            SetDeviceVolume = (device, to, _) => { set.Add($"{device} {to}"); percent = to; return true; },
+            Delay = _ => Task.Delay(1), Scrobbler = () => null,
+            CreateBoost = () => new(new AgyPet.Boost.BoostServices { UseTimer = false, Playing = _ => [] }) });
+        module.Start();
+        fake.Sessions = new[] { Snap("s1", "A", position: 10) }; fake.Raise();
+        module.SetHovered(true);
+        var card = (AgyPet.Controls.MusicCardView)module.CreateContentView();
+        void Apply() => module.ApplyContent(card);
+        async Task Settle() { for (int i = 0; i < 400 && module.IsSwitching; i++) await Task.Delay(5); Check(!module.IsSwitching, "switching ends"); Apply(); }
+        Apply();
+        Check(card.ShowsOutputs && card.Outputs.Selected == 0 && card.Outputs.Choices.Count == 2 && card.Volume.Kind == AgyPet.Controls.OutputKind.Speaker, "both outputs, and which one is in use");
+
+        module.SwitchOutput("buds"); Apply();
+        Check(card.Outputs.Selected == 1, "the click shows at once");
+        await Settle();
+        Check(module.OutputInUse == "buds" && card.Volume.Kind == AgyPet.Controls.OutputKind.Headphones && card.Volume.Words == "", "and stays when the sound has moved");
+        module.SwitchOutput("buds"); module.SwitchOutput("gone"); await Settle();
+        Check(switched.Count == 1, "nothing to do for the one in use, or one that has gone");
+        works = false; module.SwitchOutput("speakers"); await Settle();
+        Check(module.OutputInUse == "buds" && card.Volume.Words == "Couldn't switch", "Windows refuses: back, and says so");
+        now += S(3); module.Evaluate(); Apply(); Check(card.Volume.Words == "", "for a moment");
+        works = true; follows = false; module.SwitchOutput("speakers"); await Settle();
+        Check(module.OutputInUse == "buds" && card.Volume.Words == "Couldn't switch", "an app tied to one output doesn't follow");
+        now += S(3); main = "buds"; active = false; module.Evaluate(); module.SwitchOutput("speakers"); await Settle();
+        Check(module.OutputInUse == "speakers", "a paused app will play on the new output, so that's the one in use");
+        active = follows = true; playsOn = "speakers"; module.Evaluate();
+        outputs.Add(new("tv", "LG TV", AgyPet.Controls.OutputKind.Tv)); playsOn = "tv"; module.Evaluate(); Apply();
+        Check(card.Volume.Words == "LG TV" && card.Outputs.Choices.Count == 3, "something was plugged in and took over: its name for a moment");
+        now += S(3); module.Evaluate(); Apply(); Check(card.Volume.Words == "", "then not any more");
+
+        if (MusicModule.BoostSupported)
+        {
+            module.ToggleBoost(); Apply();
+            Check(settings.Music.Boost["tv"] is { On: true, Level: AgyPet.Config.BoostLevel.Medium } && card.Volume.ShownLevel == 2 && set.Count == 0, "the bolt: medium the first time, and the volume isn't touched");
+            module.ChangeBoost(3); module.ToggleBoost(); Check(!settings.Music.Boost["tv"].On, "off");
+            module.ToggleBoost(); Check(settings.Music.Boost["tv"] is { On: true, Level: AgyPet.Config.BoostLevel.High }, "and back to the level it had");
+            playsOn = "buds"; module.Evaluate(); Apply(); Check(card.Volume.ShownLevel == 0, "other outputs keep their own"); playsOn = "tv"; module.Evaluate();
+            module.SetVolume(80); Apply(); Check(!settings.Music.Boost["tv"].On && set[^1] == "tv 80" && !card.Volume.ShowsBolt, "dragging below 100 % turns it off");
+            module.ToggleBoost(); Check(!settings.Music.Boost["tv"].On, "which is the only place it works");
+            module.SetVolume(100); Apply(); Check(card.Volume.ShowsBolt && card.Volume.ShownLevel == 0, "it doesn't come back by itself");
+            settings.UpdateMusic(m => m.AllowBoost = false); Apply(); Check(!card.Volume.ShowsBolt, "not allowed: the volume ends at 100 %");
+        }
+        settings.UpdateMusic(m => { m.AllowBoost = true; m.Boost = new(); });
+
+        // Apps: names side by side up to three, arrows after that.
+        fake.Sessions = new[] { Snap("s1", "A"), Snap("s2", "B") with { AppId = "chrome" } }; fake.Raise(); Apply();
+        Check(card.ShowsApps && !card.ShowsSourcePill && card.Apps.Choices.Select(a => a.Name).SequenceEqual(new[] { "Spotify", "Chrome" }) && card.Apps.Selected == 0, "two apps by name");
+        module.SelectSession("s2"); Apply(); Check(module.State.Track.Title == "B" && card.Apps.Selected == 1, "a click shows the other one");
+        fake.Sessions = new[] { Snap("s1", "A"), Snap("s2", "B"), Snap("s3", "C"), Snap("s4", "D") }; fake.Raise(); Apply();
+        Check(!card.ShowsApps && card.ShowsSourcePill, "four apps: arrows");
+        module.Stop(); settings.MusicEnabled = false;
+    });
+
+    // The bar and the moving letters, without a window.
+    private static void Drawn()
+    {
+        var bar = new AgyPet.Controls.MusicSeekBar(); double sought = -1; bar.SeekCommitted += f => sought = f;
+        bar.Apply(S(72.6), S(220), canSeek: true, paused: false, move: false);
+        Check(bar.Played == "1:12" && bar.Left == "-2:28" && bar.ShowsTimes && bar.Thickness == 9, $"the two times add up ({bar.Played}, {bar.Left})");
+        Check(AgyPet.Controls.MusicSeekBar.PlayedWeight(0) == 300 && AgyPet.Controls.MusicSeekBar.PlayedWeight(1) == 900 && AgyPet.Controls.MusicSeekBar.LeftWeight(1) == 300, "the weight moves across");
+        bar.Preview(.5); Check(bar.Played == "1:50" && bar.Thickness == 16 && sought < 0, "dragging: both times follow, nothing is sent yet");
+        bar.Apply(S(73), S(220), canSeek: true, paused: true, move: false); Check(bar.Fraction == .5, "the song playing on doesn't move it");
+        bar.Apply(S(3700), S(7200), canSeek: false, paused: true, move: false);
+        Check(!bar.IsDragging && bar.Played == "1:01:40" && bar.Thickness == 5, "it can't be moved, so dragging ends; hours; paused is thinner");
+        bar.Apply(S(10), null, canSeek: true, paused: false, move: false); Check(!bar.ShowsTimes && !bar.CanSeek, "no length: only the line");
+
+        Check(AgyPet.Controls.MovingLine.WeightAt(0, 600) == 100 && AgyPet.Controls.MovingLine.WeightAt(208, 600) == 900 && AgyPet.Controls.MovingLine.WeightAt(520, 600) == 600, "a letter goes from 100 to 900 to its own weight");
+    }
+
     private static void Palette()
     {
         Check(ArtPalette.FromPixels(Array.Empty<byte>()) == null, "no pixels, no colour");
@@ -506,49 +603,29 @@ static class MusicTests
 
     private static void VolumeAndMini()
     {
-        // 1. Output pill contents
-        var bar = new AgyPet.Controls.MusicOutputPill();
-        bar.Apply(new AgyPet.Native.OutputVolume(64, false), "Speakers");
-        Check(bar.IsVisible || bar.Visibility == Visibility.Visible, "volume and device: shown");
-        Check(bar.PercentText == "64%" && bar.Device == "Speakers" && !bar.IsMuted, "64%: percent and device");
-        bar.Apply(new AgyPet.Native.OutputVolume(0, true), "Speakers");
-        Check(bar.IsMuted && bar.PercentText == "0%", "muted");
-        bar.Apply(null, "Speakers");
-        Check(bar.Visibility == Visibility.Visible && bar.PercentText == "" && bar.Volume == null, "device only: no percent");
-        bar.Apply(null, null);
-        Check(bar.Visibility == Visibility.Collapsed, "nothing known: hidden");
+        // 1. What the volume pill says
+        var bar = new AgyPet.Controls.MusicVolumePill();
+        void Shows(AgyPet.Native.OutputVolume? volume, string? news = null) => bar.Apply(volume, AgyPet.Controls.OutputKind.Speaker, null, news, Colors.Pink, false);
+        Shows(new(64, false));
+        Check(bar.PercentText == "64%" && !bar.IsMuted && Math.Abs(bar.FillShare - .64) < .001 && bar.NumberWeight == 620, "64%: number, fill and weight");
+        Shows(new(64, false), "Galaxy Buds"); Check(bar.Words == "Galaxy Buds", "news in the middle");
+        Shows(new(0, true));
+        Check(bar.IsMuted && bar.PercentText == "0%" && bar.FillShare == 0, "muted");
+        Shows(null);
+        Check(bar.Visibility == Visibility.Collapsed, "volume unknown: hidden");
 
         // 2. Wheel interaction
         int requestedDelta = 0;
         bar.VolumeChangeRequested += d => requestedDelta += d;
-
-        var wheelMethod = typeof(AgyPet.Controls.MusicOutputPill).GetMethod("OnPreviewMouseWheel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-        void SendWheel(int delta)
-        {
-            var e = new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, delta)
-            {
-                RoutedEvent = UIElement.PreviewMouseWheelEvent
-            };
-            wheelMethod.Invoke(bar, new object[] { e });
-        }
-
-        bar.Apply(null, null);
-        requestedDelta = 0;
-        SendWheel(120);
+        bar.Scroll(120);
         Check(requestedDelta == 0, "unknown volume ignores wheel");
-
-        bar.Apply(new AgyPet.Native.OutputVolume(50, false), "Speakers");
-        SendWheel(120);
-        Check(requestedDelta == 2, "+120 delta requests +2");
-
+        Shows(new(50, false));
+        bar.Scroll(120); Check(requestedDelta == 2, "+120 delta requests +2");
+        requestedDelta = 0; bar.Scroll(-360); Check(requestedDelta == -6, "-360 delta requests -6");
         requestedDelta = 0;
-        SendWheel(-360);
-        Check(requestedDelta == -6, "-360 delta requests -6");
-
-        requestedDelta = 0;
-        SendWheel(40); Check(requestedDelta == 0, "first +40 accumulates");
-        SendWheel(40); Check(requestedDelta == 0, "second +40 accumulates");
-        SendWheel(40); Check(requestedDelta == 2, "third +40 triggers +2");
+        bar.Scroll(40); bar.Scroll(40); Check(requestedDelta == 0, "part of a notch accumulates");
+        bar.Scroll(40); Check(requestedDelta == 2, "third +40 triggers +2");
+        bar.Scroll(80); bar.Scroll(-40); requestedDelta = 0; bar.Scroll(-80); Check(requestedDelta == -2, "turning round starts over");
 
         // 3. Module ChangeVolume
         var now = TimeSpan.Zero;

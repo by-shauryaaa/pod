@@ -34,9 +34,10 @@ static partial class Program
             string device = DeviceOf()!; float before = Level();
             BoostRun? run = null;
             using var boost = new VolumeBoost(new BoostServices { Start = (target, gain) => run = new BoostRun(paths[1], target, gain, folder, 0.005f),
-                PutBack = () => new SavedVolumes(folder).PutBack().Count > 0, AnySaved = () => new SavedVolumes(folder).Any });
+                PutBack = () => new SavedVolumes(folder).PutBack().Count > 0, AnySaved = () => new SavedVolumes(folder).Any,
+                Volume = _ => 100 }); // The PC's own volume stays as it is.
             var app = MediaAppMatch.ProcessFilter("BoostTestPlayer.exe", "", Array.Empty<AppWindowInfo>());
-            var wish = new BoostWish("BoostTestPlayer.exe", app, true, new[] { device }, 2);
+            var wish = new BoostWish("BoostTestPlayer.exe", app, true, new Dictionary<string, float> { [device] = 2 });
             boost.Start();
             var clock = Stopwatch.StartNew(); boost.Want(wish);
             Check(Until(() => Math.Abs(Level() - before * 0.01f) < 1e-4, 6000), $"boost turns on ({boost.Status}, {Level()})");
@@ -48,7 +49,7 @@ static partial class Program
             Check(Until(() => Math.Abs(Level() - before) < 1e-4, 3000), $"a killed helper: the volume comes back ({Level()})");
             Console.WriteLine($"Helper killed: volume back at {Level():P0}");
             Check(Until(() => Math.Abs(Level() - before * 0.01f) < 1e-4, 6000), "and boost comes back by itself");
-            boost.Want(wish with { Outputs = Array.Empty<string>() });
+            boost.Want(wish with { Outputs = new Dictionary<string, float>() });
             Check(Until(() => Math.Abs(Level() - before) < 1e-4, 3000) && Until(() => boost.Status.State == BoostState.Off, 1000), "turned off");
             boost.Want(wish); Check(Until(() => Math.Abs(Level() - before * 0.01f) < 1e-4, 6000), "on once more");
             boost.Dispose(); Check(Math.Abs(Level() - before) < 1e-4 && !new SavedVolumes(folder).Any, "closing pod puts it back");

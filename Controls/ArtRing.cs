@@ -7,7 +7,8 @@ namespace AgyPet.Controls;
 
 // Circular album art inside a progress arc (plan §4). The arc runs clockwise from 12 o'clock and is
 // rebuilt only when it moves by a whole degree, so the 1 Hz updates stay one frozen geometry each.
-public sealed class ArtRing : FrameworkElement
+// Sweep is what it does when the song has been scrobbled: the art turns once, the ring closes and a tick lands on it.
+public sealed class ArtRing : MotionElement
 {
     public const double DefaultSize = 32, ArtDiameter = 26, ArcRadius = 14.5, ArcThickness = 2.5;
     private static readonly Pen ArcPen = Frozen(new Pen(Brushes.Black, ArcThickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
@@ -28,7 +29,20 @@ public sealed class ArtRing : FrameworkElement
 
     public ArtRing() { Width = Height = DefaultSize; }
 
-    private static T Frozen<T>(T value) where T : Freezable { value.Freeze(); return value; }
+    public const double SweepMs = 2600;
+    private double _sweepAt = double.NegativeInfinity;
+    private bool _sweepMoves;
+    private Brush _tick = Brushes.White;
+    public bool IsSweeping => Now - _sweepAt < SweepMs;
+
+    // moves false: only the tick, for people who turned animations off.
+    public void Sweep(Color surface, bool moves)
+    {
+        (_sweepAt, _sweepMoves, _tick) = (Now, moves, PodPill.Frozen(surface));
+        if (moves) MoveUntil(_sweepAt + SweepMs); else InvalidateVisual();
+    }
+
+    public void EndSweep() { _sweepAt = double.NegativeInfinity; InvalidateVisual(); }
 
     public void Apply(BitmapSource? art, double? progress, bool paused, int badge = 0)
     {
@@ -58,7 +72,10 @@ public sealed class ArtRing : FrameworkElement
     {
         double c = DefaultSize / 2, r = ArtDiameter / 2;
         var center = new Point(c, c);
+        double t = Now - _sweepAt;
+        bool sweeping = t < SweepMs, turning = sweeping && _sweepMoves;
         if (Paused) drawing.PushOpacity(0.5);
+        if (turning) drawing.PushTransform(new RotateTransform(360 * new Bezier(.5, 0, .2, 1).At(Math.Clamp(t / 620, 0, 1)), c, c));
         if (Art != null)
         {
             // Art keeps its aspect ratio (video thumbnails are 16:9), so the circle crops it to fill.
@@ -70,12 +87,25 @@ public sealed class ArtRing : FrameworkElement
             drawing.DrawEllipse(NoArtFill, null, center, r, r);
             DrawGlyph(drawing, MaterialSymbols.MusicNote, Brushes.Black, 16);
         }
-        if (_arc != null) drawing.DrawGeometry(null, ArcPen, _arc);
+        if (turning) drawing.Pop();
+        if (turning && _arcDegrees >= 0)
+        {
+            double degrees = Keyframes.Value(t / SweepMs, [0, _arcDegrees, .16, 360, .88, 360, 1, _arcDegrees]);
+            if (degrees > .5) drawing.DrawGeometry(null, ArcPen, RingGeometry.Arc(center, ArcRadius, 0, degrees));
+        }
+        else if (_arc != null) drawing.DrawGeometry(null, ArcPen, _arc);
         if (Paused) drawing.Pop();
         if (Paused)
         {
             drawing.DrawEllipse(PauseBadge, null, center, 8, 8);
             DrawGlyph(drawing, MaterialSymbols.Pause, Brushes.White, 10);
+        }
+        if (sweeping)
+        {
+            double land = !_sweepMoves ? 1 : t >= SweepMs - 260 ? 1 - Bezier.EaseIn.At(Math.Clamp((t - (SweepMs - 260)) / 200, 0, 1)) : t < 330 ? 0 : Bezier.Spring.At(Math.Clamp((t - 330) / 300, 0, 1));
+            double weight = !_sweepMoves ? 500 : Keyframes.Value(Bezier.EaseInOut.At(Math.Clamp((t - 360) / 620, 0, 1)), [0, 100, .55, 700, 1, 500]);
+            if (land > 0) drawing.DrawEllipse(Brushes.Black, null, center, r * land, r * land);
+            Icon(drawing, SystemShapes.Check, weight, 1, 20, center, _tick, land);
         }
         if (_badgeText != null)
         {
