@@ -70,12 +70,18 @@ static partial class Program
         if (args.Contains("--music-resource")) { RunMusicResourceCheck(args); return; }
         if (args.Contains("--music-cost")) { RunMusicCostProbe(); return; }
         if (args.Contains("--mesh-cost")) { RunMeshCostProbe(); return; }
+        if (args.Contains("--system-cost")) { RunSystemCostProbe(args); return; }
+        if (args.Contains("--system-shapes")) { RunSystemShapes(); return; }
+        if (args.Contains("--system-cards")) { RunSystemCards(double.TryParse(args[^1], out double cardScale) ? cardScale : 2); return; }
+        if (args.Contains("--system-listen")) { SystemTests.Listen(int.TryParse(args[^1], out int listenFor) ? listenFor : 60); return; }
+        if (args.Contains("--system")) { SystemTests.Run(); return; }
         if (args.Contains("--ui-drawer")) { RunUiDrawerTest(); return; }
+        if (args.Contains("--ui-system-fit")) { RunUiSystemFitTest(); return; }
+        if (args.Contains("--ui-system")) { RunUiSystemTest(); return; }
         if (args.Contains("--ui-launcher")) { RunUiLauncherTest(); return; }
         if (args.Contains("--music-probe")) { MusicTests.Probe(args); return; }
         if (args.Contains("--scrobble-probe")) { ScrobblerTests.Probe(args); return; }
         if (args.Contains("--ui-scrobbler")) { RunUiScrobblerTest(); return; }
-        if (args.Contains("--ui-captiveportal")) { RunUiCaptivePortalTest(); return; }
         if (args.Contains("--ui-pause")) { PausedMonitorAsksNothing().GetAwaiter().GetResult(); RunUiPauseTest(); return; }
         if (args.Contains("--ui-aod")) { RunUiAodTest(); return; }
         if (args.Contains("--ui-snow")) { RunUiSnowTest(args); return; }
@@ -91,6 +97,7 @@ static partial class Program
         LauncherControllerTests();
         MeshGradientTests();
         CaptivePortalTests.Run();
+        SystemTests.Run();
         CalendarTests.Run();
         PomodoroTests.Run();
         DictationTests.Run();
@@ -931,7 +938,7 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
         s.EnableAntigravity = false;
         s.DeveloperMode = true; // unlocks Calendar
         s.CalendarEnabled = true;
-        s.CaptivePortalEnabled = false;
+        s.SystemModEnabled = false;
         s.PomodoroEnabled = false;
         s.ScreenshotsEnabled = false;
         s.DownloadsEnabled = false;

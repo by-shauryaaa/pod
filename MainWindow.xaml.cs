@@ -37,6 +37,7 @@ using AgyPet.Ipc;
 using AgyPet.Models;
 
 using AgyPet.Modules;
+using AgyPet.Modules.SystemMod;
 
 using AgyPet.State;
 
@@ -466,6 +467,7 @@ public partial class MainWindow : Window
         HwndSource? source = HwndSource.FromHwnd(hwnd);
 
         source?.AddHook(WndProc);
+        (ModuleRegistry.Get(SystemModule.ModuleId) as SystemModule)?.Attach(source);
 
 
 

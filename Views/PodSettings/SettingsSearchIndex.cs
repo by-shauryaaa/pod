@@ -8,7 +8,8 @@ public static class SettingsSearchIndex
 {
     // What search offers: Calendar's own page only exists while it is available.
     public static IEnumerable<(string PageId, string? Anchor, string Text)> Available =>
-        Entries.Where(e => e.PageId != "calendar" || SettingsService.Instance.CalendarAvailable);
+        Entries.Where(e => (e.PageId != "calendar" || SettingsService.Instance.CalendarAvailable)
+            && ((e.PageId, e.Anchor) != ("system", "power") || Native.BatteryStatus.HasBattery));
 
     public static readonly IReadOnlyList<(string PageId, string? Anchor, string Text)> Entries = new List<(string, string?, string)>
     {
@@ -19,7 +20,7 @@ public static class SettingsSearchIndex
         ("overview", "mods", "Enable Pomodoro"),
         ("overview", "mods", "Enable Screenshots"),
         ("overview", "mods", "Enable Downloads"),
-        ("overview", "mods", "Enable Wi-Fi sign-in"),
+        ("overview", "mods", "Enable System"),
         ("overview", "mods", "Enable Weather"),
         ("overview", "mods", "Enable Antigravity"),
 
@@ -149,11 +150,22 @@ public static class SettingsSearchIndex
         ("downloads", "rules", "Hide partial downloads"),
         ("downloads", "mini", "Mini"),
 
-        // Wi-Fi sign-in (captiveportal)
-        ("captiveportal", "detection", "Sign-in detection"),
-        ("captiveportal", "detection", "Check for captive portals"),
-        ("captiveportal", "network", "Network"),
-        ("captiveportal", "mini", "Mini"),
+        // System
+        ("system", "keys", "Caps Lock"),
+        ("system", "keys", "Num Lock"),
+        ("system", "power", "Plugged in or unplugged"),
+        ("system", "power", "Battery low"),
+        ("system", "power", "Battery saver"),
+        ("system", "power", "Fully charged"),
+        ("system", "wifi", "Wi-Fi sign-in"),
+        ("system", "wifi", "Open the sign-in page automatically"),
+        ("system", "wifi", "No internet"),
+        ("system", "wifi", "Airplane mode"),
+        ("system", "wifi", "Network status"),
+        ("system", "devices", "Microphone in use"),
+        ("system", "devices", "Camera in use"),
+        ("system", "updates", "Restart needed for an update"),
+        ("system", "mini", "Wi-Fi mini"),
 
         // Weather
         ("weather", "weather", "Weather"),
@@ -172,6 +184,7 @@ public static class SettingsSearchIndex
         // Privacy & data
         ("privacy", "privacy", "Privacy mode"),
         ("privacy", "privacy", "Shortcut"),
+        ("privacy", "keyboard", "Key presses"),
         ("privacy", "privacy", "What privacy mode hides"),
         ("privacy", "notifications", "Windows notifications"),
         ("privacy", "notifications", "Do not disturb"),

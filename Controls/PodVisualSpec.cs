@@ -137,7 +137,7 @@ public static class PodVisualSpec
     };
 
     public static double GetCardWidth(CardPresentation p, NormalPodSize size) =>
-        p is { Visibility: CardVisibility.Normal, Width: { } width } ? width : GetCardWidth(p.Visibility, size);
+        p is { Visibility: CardVisibility.Normal or CardVisibility.Expanded, Width: { } width } ? width : GetCardWidth(p.Visibility, size);
 
     // Antigravity's semantic state palette.
     public static Color GetCardColor(PetState state) => state switch

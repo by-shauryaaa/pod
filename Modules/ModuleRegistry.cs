@@ -202,7 +202,6 @@ public static class ModuleRegistry
     public static ObservableCollection<IModule> Modules { get; } = new()
     {
         new AntigravityModule(),
-        new CaptivePortal.CaptivePortalModule(),
         new Calendar.CalendarModule(),
         new Pomodoro.PomodoroModule(),
         new Downloads.DownloadsModule(),
@@ -210,6 +209,7 @@ public static class ModuleRegistry
         new Screenshots.ScreenshotsModule(),
         new Dictation.DictationModule(),
         new Scrobbler.ScrobblerModule(),
+        new SystemMod.SystemModule(),
         new Welcome.WelcomeModule()
     };
 

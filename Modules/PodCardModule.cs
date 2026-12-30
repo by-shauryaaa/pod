@@ -31,8 +31,10 @@ public sealed record CardPresentation(
     // You asked for this card just now, so it goes in front: the drawer and the always-on display make way,
     // and it shows over full-screen apps too.
     bool TakesOver = false,
-    // For a normal card that has more to say than its size allows. A change of width alone doesn't cross-fade the content.
-    double? Width = null)
+    // For a card whose size isn't its module's own. A change of width alone doesn't cross-fade the content.
+    double? Width = null,
+    // False when the content moves from one state to the next by itself, so a new colour alone doesn't cross-fade it either.
+    bool ColourFades = true)
 {
     public static CardPresentation Hidden { get; } = new(CardVisibility.Hidden, Colors.Transparent, "hidden");
 }

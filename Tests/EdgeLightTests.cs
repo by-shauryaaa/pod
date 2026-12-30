@@ -125,11 +125,8 @@ static class EdgeLightTests
 
     static void CameraTests()
     {
-        Check(CameraActivity.IsActive(133000000000000000L, 0L), "started and not stopped is in use");
-        Check(!CameraActivity.IsActive(133000000000000000L, 133000000100000000L), "stopped is not in use");
-        Check(!CameraActivity.IsActive(null, null), "never used is not in use");
-        Check(!CameraActivity.IsActive(0L, 0L), "zero start is not in use");
-        // The real query never throws, whatever the machine has.
-        _ = CameraActivity.IsInUse();
+        // The real one starts and stops, whatever the machine has.
+        using var watch = new DeviceWatch(mic: false, camera: true, _ => { });
+        _ = watch.IsCameraOn;
     }
 }

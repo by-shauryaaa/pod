@@ -85,7 +85,9 @@ public class AppConfigData
     public CalendarSettings Calendar { get; set; } = new();
 
     // Captive Portal module
+    // Only read, to carry it over to SystemMod. Kept in the file so an older pod still finds its settings.
     public CaptivePortalSettings CaptivePortal { get; set; } = new();
+    public SystemModSettings SystemMod { get; set; } = new();
 
     // Pomodoro module
     public PomodoroSettings Pomodoro { get; set; } = new();
@@ -149,6 +151,7 @@ public static class PetConfig
                 if (data != null)
                 {
                     data.CaptivePortal ??= new();
+                    data.SystemMod ??= new();
                     data.Downloads ??= new();
                     data.Screenshots ??= new();
                     data.Music ??= new();
@@ -172,6 +175,13 @@ public static class PetConfig
                     data.PrivacyHotkey ??= "";
                     data.PrivacyHides ??= new();
                     bool saveNeeded = false;
+                    if (!json.Contains("\"SystemMod\"", StringComparison.Ordinal))
+                    {
+                        // Wi-Fi sign-in used to be a mod of its own.
+                        data.SystemMod.Enabled = data.CaptivePortal.Enabled;
+                        data.SystemMod.OpenSignInPage = data.CaptivePortal.AutoOpen;
+                        saveNeeded = true;
+                    }
                     if (!json.Contains("\"SetupVersion\"", StringComparison.Ordinal))
                     {
                         // Someone already using pod: don't show them the first-run setup.
@@ -228,11 +238,26 @@ public static class PetConfig
             string tempFile = Path.Combine(dir, $"{Guid.NewGuid():N}.tmp");
             string json = JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(tempFile, json);
-            File.Move(tempFile, path, overwrite: true);
+            Replace(tempFile, path);
         }
         catch
         {
             // fallback
+        }
+    }
+
+    // A virus scan can hold either file for a moment, which used to lose the save.
+    internal static void Replace(string from, string to)
+    {
+        for (int tries = 1; ; tries++)
+        {
+            try { File.Move(from, to, overwrite: true); return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (tries < 6) { System.Threading.Thread.Sleep(10 * tries); continue; }
+                try { File.Delete(from); } catch { }
+                return;
+            }
         }
     }
 

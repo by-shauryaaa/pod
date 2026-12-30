@@ -18,7 +18,7 @@ using AgyPet.Modules;
 
 using AgyPet.Modules.Calendar;
 
-using AgyPet.Modules.CaptivePortal;
+using AgyPet.Modules.SystemMod;
 using AgyPet.Modules.Downloads;
 
 using AgyPet.Modules.Music;
@@ -65,7 +65,7 @@ public static class DemoControl
 
         (ModuleRegistry.Get(MusicModule.ModuleId) as MusicModule)?.StopDemo();
 
-        (ModuleRegistry.Get(CaptivePortalModule.ModuleId) as CaptivePortalModule)?.StopDemo();
+        (ModuleRegistry.Get(SystemModule.ModuleId) as SystemModule)?.StopDemo();
 
         (ModuleRegistry.Get(ScrobblerModule.ModuleId) as ScrobblerModule)?.StopDemo();
 
@@ -261,7 +261,10 @@ public partial class PodSettingsWindow : Window
 
             "dictation" => ("dictation", null),
 
-            "captiveportal" or "wifi" => ("captiveportal", null),
+            "system" => ("system", null),
+
+            // Wi-Fi sign-in used to have its own page.
+            "captiveportal" or "wifi" => ("system", "wifi"),
 
             "weather" => ("weather", null),
 
@@ -328,7 +331,7 @@ public partial class PodSettingsWindow : Window
         "screenshots" => new ScreenshotsPage(id => NavigateTo(id)),
         "downloads" => new DownloadsPage(id => NavigateTo(id)),
         "dictation" => new DictationPage(),
-        "captiveportal" => new WifiPage(id => NavigateTo(id)),
+        "system" => new SystemPage(),
         "weather" => new WeatherPage(id => NavigateTo(id)),
         "antigravity" => new AntigravityPage(id => NavigateTo(id)),
         "privacy" => new PrivacyPage(id => NavigateTo(id)),

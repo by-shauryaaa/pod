@@ -90,6 +90,7 @@ public sealed class SetupWindow : Window
         s.MusicEnabled = true;
         s.DownloadsEnabled = true;
         s.ScreenshotsEnabled = true;
+        s.SystemModEnabled = true;
         s.UpdateAod(a => a.Trigger = AodTrigger.TopCentre);
         s.AodEnabled = true;
         // Antigravity starts on only for people who have it; turning it on also connects the hooks.
@@ -215,8 +216,8 @@ public sealed class SetupWindow : Window
                     ModColors.Dictation, SettingsIcons.Dictation, () => s.DictationEnabled, on => s.DictationEnabled = on)
                 : new("dictation", "Dictation", "Types what you say, but this PC's processor is too old for it.", ModColors.Dictation, SettingsIcons.Dictation,
                     () => false, _ => { }, Available: false),
-            new("captiveportal", "Wi-Fi sign-in", "Opens the sign-in page when a hotel or café network needs one.", ModColors.Wifi, SettingsIcons.Wifi,
-                () => s.CaptivePortalEnabled, on => s.CaptivePortalEnabled = on),
+            new("system", "System", "Quick pop-ups for Caps Lock, your battery, Wi-Fi, your mic and camera, and updates.", ModColors.SystemMod, SettingsIcons.SystemMod,
+                () => s.SystemModEnabled, on => s.SystemModEnabled = on),
             Utils.AntigravityProbe.IsInstalled()
                 ? new("antigravity", "Antigravity", "Found on this PC: what your Antigravity agent is doing, and its requests.", ModColors.Antigravity, SettingsIcons.Antigravity,
                     () => s.EnableAntigravity, on => s.EnableAntigravity = on)

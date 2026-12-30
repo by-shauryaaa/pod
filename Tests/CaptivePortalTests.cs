@@ -9,6 +9,7 @@ using AgyPet.Config;
 using AgyPet.Controls;
 using AgyPet.Modules;
 using AgyPet.Modules.CaptivePortal;
+using AgyPet.Modules.SystemMod;
 using AgyPet.Utils;
 using Windows.Networking.Connectivity;
 
@@ -27,7 +28,7 @@ static class CaptivePortalTests
         Probe();
         Tracker();
         Module();
-        Console.WriteLine("CaptivePortal: URL rules, probe (responses, redirects, capped body, fallback), tracker (transitions, retries, post-click probes, hide memory, sequence safety) and module lifecycle/presentation/privacy/drawer tests passed.");
+        Console.WriteLine("CaptivePortal: URL rules, probe (responses, redirects, capped body, fallback), tracker (transitions, retries, post-click probes, hide memory, sequence safety) and its place in System (once per network, signing in, buttons, locked, opening by itself, switched off, pill, drawer, privacy) tests passed.");
     }
 
     private static void Rules()
@@ -301,142 +302,116 @@ static class CaptivePortalTests
 
     private static void Module() => RunDispatcher(async () =>
     {
-        string? openedUri = null;
-        bool disconnectCalled = false;
-        var fakeServices = new CaptivePortalServices
-        {
-            Clock = () => S(100),
-            ReadNetwork = () => new NetworkSnapshot(NetworkConnectivityLevel.ConstrainedInternetAccess, "kiet-id", "KIET", true),
-            Probe = ct => Task.FromResult(PortalProbeResult.Portal(new Uri("http://gateway.kiet.edu/login"))),
-            OpenUri = uri => openedUri = uri,
-            Disconnect = () => { disconnectCalled = true; return true; },
-            UseSystemEvents = false,
-            UseNetworkEvents = false
-        };
-
-        var module = new CaptivePortalModule(fakeServices);
-        Check(module.Id == "captiveportal", "Module id is captiveportal");
-        Check(module.NormalSize == NormalPodSize.Medium, "Medium width (150 DIP)");
-        Check(CaptivePortalModule.Surface == PodVisualSpec.Canary, "Surface is Canary");
-        Check(CaptivePortalModule.ConnectedSurface == PodVisualSpec.Malachite, "ConnectedSurface is Malachite");
-
-        module.Start();
-        module.IsEnabled = true;
-
-        async Task Wait(Func<bool> predicate)
+        const NetworkConnectivityLevel Held = NetworkConnectivityLevel.ConstrainedInternetAccess, Online = NetworkConnectivityLevel.InternetAccess, None = NetworkConnectivityLevel.None;
+        var settings = SettingsService.Instance;
+        settings.UpdateSystemMod(s => { s.Enabled = true; s.WifiSignIn = true; s.OpenSignInPage = false; });
+        var opened = new System.Collections.Generic.List<string>();
+        int disconnects = 0, probes = 0;
+        var now = S(100);
+        bool locked = false;
+        var module = new SystemModule(
+            new SystemServices { Clock = () => now, ReadBattery = () => new(false, 0, false, false, null, null), ReadAirplane = () => false, IsLocked = () => locked, IsGame = () => false,
+                Pointer = () => default, OpenUri = opened.Add, UseSystemEvents = false },
+            new CaptivePortalServices
+            {
+                Clock = () => now,
+                ReadNetwork = () => new NetworkSnapshot(Held, "KIET-id", "KIET", true),
+                Probe = _ => { probes++; return Task.FromResult(PortalProbeResult.Portal(new Uri("http://gateway.kiet.edu/login"))); },
+                OpenUri = opened.Add,
+                Disconnect = () => { disconnects++; return true; },
+                UseSystemEvents = false,
+                UseNetworkEvents = false
+            });
+        var wifi = module.Wifi;
+        void Join(NetworkConnectivityLevel level, string name = "KIET", bool wlan = true) => wifi.OnNetworkSnapshot(new NetworkSnapshot(level, name + "-id", name, wlan));
+        async Task Wait(Func<bool> done, string what)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            while (!predicate())
-            {
-                if (sw.Elapsed.TotalSeconds > 5) throw new Exception("CaptivePortal module test timeout");
-                await Task.Delay(20);
-            }
+            while (!done()) { if (sw.Elapsed.TotalSeconds > 5) throw new Exception("CaptivePortal: timed out waiting for " + what); await Task.Delay(20); }
         }
+        PopKind? Up() => module.Current?.Kind;
+        void Leave() { now += S(20); module.Tick(); wifi.Evaluate(); }
 
-        await Wait(() => module.CurrentState == PortalState.SignInNeeded);
+        module.Start();
+        await Wait(() => wifi.CurrentState == PortalState.SignInNeeded, "the sign-in page");
+        Check(Up() == PopKind.SignIn && module.Current!.Name == "KIET", "A sign-in shows its pop-up");
+        Check(module.Presentation is { Visibility: CardVisibility.Normal } p && p.CardColor == PodVisualSpec.Canary, "It starts short and yellow");
+        Leave();
+        Check(Up() == null && wifi.IsWaiting, "It leaves, and the sign-in still waits");
+        Join(Held); Check(Up() == null, "It shows once per network");
 
-        Check(module.CurrentState == PortalState.SignInNeeded, "Module is in SignInNeeded");
-        Check(module.Presentation.Visibility == CardVisibility.Normal, "Normal card visibility");
-        Check(module.Presentation.CardColor == CaptivePortalModule.Surface, "Canary surface color");
-
-        // Hover expands card
-        module.SetHovered(true);
-        Check(module.Presentation.Visibility == CardVisibility.Expanded, "Expanded when hovered");
-        Check(module.HoldsPointerCriticalUi, "HoldsPointerCriticalUi when expanded");
-        module.SetHovered(false);
-        Check(module.Presentation.Visibility == CardVisibility.Normal, "Back to Normal");
-
-        // Card click opens URL and enters SigningIn
-        openedUri = null;
-        module.OnCardClicked();
-        Check(openedUri == "http://gateway.kiet.edu/login", "Card click opens portal URL");
-        Check(module.CurrentState == PortalState.SigningIn, "Enters SigningIn after click");
-
-        // Drawer access
-        var access = (IPodModuleAccess)module;
-        Check(access.DrawerCard != null, "The drawer opens the card while signing in");
-
-        // Demo states
-        module.ShowDemo(CaptivePortalDemoKind.Connected);
-        Check(module.CurrentState == PortalState.Connected, "Demo Connected state");
-        Check(module.Presentation.CardColor == CaptivePortalModule.ConnectedSurface, "Demo Connected uses green surface");
-        module.StopDemo();
-
-        // Disconnect behavior: Wi-Fi calls Disconnect service and hides
-        disconnectCalled = false;
-        module.OnNetworkSnapshot(new NetworkSnapshot(NetworkConnectivityLevel.ConstrainedInternetAccess, "kiet-id", "KIET", true));
-        module.Evaluate();
-        module.Disconnect();
-        Check(disconnectCalled, "Wi-Fi disconnect calls Disconnect service");
-        Check(module.Presentation.Visibility == CardVisibility.Hidden, "Disconnect hides card");
-
-        // Disconnect behavior: Ethernet does NOT call Disconnect service, only hides
-        disconnectCalled = false;
-        module.OnNetworkSnapshot(new NetworkSnapshot(NetworkConnectivityLevel.ConstrainedInternetAccess, "eth-id", "Ethernet", false));
-        module.Evaluate();
-        module.Disconnect();
-        Check(!disconnectCalled, "Ethernet disconnect does not call Disconnect service");
-        Check(module.Presentation.Visibility == CardVisibility.Hidden, "Ethernet hides card");
-
-        // Mini tests
-        var mini = module.Mini;
-        Check(mini.MiniId == "captiveportal.wifi", "Mini ID is captiveportal.wifi");
-        Check(mini.MiniName == "Wi-Fi", "Mini Name is Wi-Fi");
-        Check(!mini.IsExpandable, "Wi-Fi mini is not expandable");
-        Check(!mini.DefaultEnabled, "Wi-Fi mini is off by default");
-
-        // Mini: Connected state
-        module.OnNetworkSnapshot(new NetworkSnapshot(NetworkConnectivityLevel.InternetAccess, "kiet-id", "KIET", true));
-        module.Evaluate();
-        var presConnected = mini.MiniPresentation;
-        Check(presConnected.Visible, "Connected mini is visible");
-        Check(presConnected.Surface == PodVisualSpec.Malachite, "Connected mini surface is Malachite");
-        Check(presConnected.Icon == MaterialSymbols.Wifi, "Connected mini icon is wifi");
-        Check(presConnected.Text == "KIET", "Connected mini text is network name");
-
-        // Mini: Click when connected opens ms-availablenetworks:
-        openedUri = null;
+        // The ways back
+        IPodModuleAccess access = module;
+        var mini = wifi.Mini;
+        Check(access.DrawerCard is { Width: 200 }, "The drawer has the sign-in card");
+        Check(mini.MiniPresentation is { Visible: true, Text: "Sign in" } m && m.Surface == PodVisualSpec.Canary && m.Icon == MaterialSymbols.CaptivePortal, "The pill says Sign in");
         mini.OnMiniClicked();
-        Check(openedUri == "ms-availablenetworks:", "Connected click opens ms-availablenetworks:");
+        Check(opened.Count == 1 && opened[0] == "http://gateway.kiet.edu/login" && wifi.CurrentState == PortalState.SigningIn, "The pill opens the page");
+        Check(access.DrawerCard != null, "The drawer keeps the card while you're signing in");
 
-        // Mini: Privacy mode displays "Connected" when connected
-        SettingsService.Instance.PrivacyMode = true;
-        try
-        {
-            Check(mini.MiniPresentation.Text == "Connected", "Privacy mode mini text is Connected");
-        }
-        finally
-        {
-            SettingsService.Instance.PrivacyMode = false;
-        }
+        // Signing in
+        Join(Online);
+        Check(Up() == PopKind.Online && access.DrawerCard == null, "Signed in: Connected shows, and the drawer goes back to normal");
+        Leave();
+        Join(None); Join(Online); Check(Up() == null, "Reconnecting by itself says nothing");
+        Check(access.Home is { Title: "KIET", OpenTitle: "KIET" }, "The drawer shows the network");
 
-        // Mini: Not connected state with portal URL
-        module.OnNetworkSnapshot(new NetworkSnapshot(NetworkConnectivityLevel.ConstrainedInternetAccess, "kiet-id", "KIET", true));
-        module.Evaluate();
-        await Wait(() => module.CurrentState == PortalState.SignInNeeded);
-        var presNotConnected = mini.MiniPresentation;
-        Check(presNotConnected.Visible, "Not connected mini is visible");
-        Check(presNotConnected.Surface == PodVisualSpec.Canary, "Not connected mini surface is Canary");
-        Check(presNotConnected.Icon == MaterialSymbols.WifiOff, "Not connected mini icon is wifi_off");
-        Check(presNotConnected.Text == "Not connected", "Not connected mini text is Not connected");
+        // The card's buttons
+        async Task Ask() { Join(None); Join(Held); await Wait(() => Up() == PopKind.SignIn, "the pop-up again"); }
+        await Ask(); opened.Clear(); module.OnCardClicked();
+        Check(opened.Count == 1 && opened[0].Contains("gateway") && Up() == null, "A click opens the page and closes the pop-up");
+        await Ask(); disconnects = 0; module.Choose(SignInChoice.NotNow);
+        Check(Up() == null && wifi.IsWaiting && disconnects == 0, "Not now only closes the pop-up");
+        Join(Online); Check(Up() == PopKind.Online, "and pod still notices that you signed in"); Leave();
+        await Ask(); module.Choose(SignInChoice.Disconnect);
+        Check(disconnects == 1 && Up() == null && !wifi.IsWaiting && access.DrawerCard == null, "Disconnect leaves the network");
+        Join(None); now += S(10); module.Tick(); Check(Up() == null, "which isn't news");
+        await Ask(); Join(None); Check(Up() == null, "Leaving the network takes its pop-up along");
+        Join(Held, "Cable", wlan: false); await Wait(() => Up() == PopKind.SignIn, "a cable's sign-in"); disconnects = 0; module.Choose(SignInChoice.Disconnect);
+        Check(disconnects == 0, "A cable isn't disconnected");
 
-        // Mini: Click when portal is known opens portal URL
-        openedUri = null;
+        // Locked
+        Join(None); locked = true; Join(Held); await Wait(() => wifi.IsWaiting, "a sign-in while locked");
+        Check(Up() == null, "Nothing while locked");
+        locked = false; module.OnSessionChanged(); Check(Up() == PopKind.SignIn, "A sign-in found while locked shows after unlocking"); Leave();
+        module.OnSessionChanged(); Check(Up() == null, "once");
+        module.Watch.OnUpdate(false); Join(None); module.Watch.OnUpdate(true); Join(Held);
+        await Wait(() => wifi.IsWaiting, "a sign-in behind another pop-up");
+        Check(Up() == PopKind.Update, "It waits its turn");
+        locked = true; module.OnSessionChanged(); Check(Up() == null, "Locking clears everything");
+        locked = false; module.OnSessionChanged(); Check(Up() == PopKind.SignIn, "but a waiting sign-in comes back"); Leave();
+
+        // By itself
+        Join(None); opened.Clear(); settings.UpdateSystemMod(s => s.OpenSignInPage = true);
+        Join(Held, "Cafe"); await Wait(() => opened.Count == 1, "the page to open by itself");
+        Check(Up() == null, "A page that opened by itself needs no pop-up");
+        Join(None); Join(Held, "Cafe"); await Wait(() => Up() == PopKind.SignIn, "the pop-up the second time");
+        Check(opened.Count == 1, "It opens by itself once per network"); Leave();
+        settings.UpdateSystemMod(s => s.OpenSignInPage = false);
+
+        // Switched off
+        Join(Online, "Home"); probes = 0; settings.UpdateSystemMod(s => s.WifiSignIn = false);
+        Join(Held, "Hotel"); await Task.Delay(60);
+        Check(probes == 0 && !wifi.IsWaiting && Up() == null && !wifi.IsTimerRunning, "With Wi-Fi sign-in off, nothing is looked for");
+        now += S(6); module.Tick(); Check(Up() == PopKind.NoInternet && module.Current!.Name == "Home", "it's just no internet"); Leave();
+        settings.UpdateSystemMod(s => s.WifiSignIn = true); await Wait(() => Up() == PopKind.SignIn, "the sign-in, once switched on"); Leave();
+
+        // No internet
+        Join(Online, "Home"); Join(None); now += S(5); module.Tick();
+        Check(Up() == PopKind.NoInternet, "No internet after 5 s"); Join(Online, "Home"); Check(Up() == null, "and it goes as soon as you're back");
+
+        // Pill
+        Check(mini.MiniId == "captiveportal.wifi" && mini.MiniName == "Wi-Fi" && !mini.IsExpandable && !mini.DefaultEnabled, "The pill is the one it always was");
+        Check(mini.MiniPresentation is { Visible: true, Text: "Home" } on && on.Surface == PodVisualSpec.Malachite && on.Icon == MaterialSymbols.Wifi, "Online, the pill is green with the network's name");
+        settings.PrivacyMode = true;
+        try { Check(mini.MiniPresentation.Text == "Connected" && access.Home!.Title == "Connected", "Privacy mode hides the network"); } finally { settings.PrivacyMode = false; }
+        opened.Clear(); mini.OnMiniClicked(); Join(None);
+        Check(mini.MiniPresentation is { Text: "Not connected" } off && off.Icon == MaterialSymbols.WifiOff, "Offline, it says so");
         mini.OnMiniClicked();
-        Check(openedUri == "http://gateway.kiet.edu/login", "Not connected with portal click opens portal URL");
+        Check(opened.Count == 2 && opened.TrueForAll(o => o == "ms-availablenetworks:"), "Otherwise it opens Windows' network list");
 
-        // Mini: Not connected state without portal URL
-        module.OnNetworkSnapshot(new NetworkSnapshot(NetworkConnectivityLevel.None, "", "Network", false));
-        module.Evaluate();
-        openedUri = null;
-        mini.OnMiniClicked();
-        Check(openedUri == "ms-availablenetworks:", "Not connected without portal click opens ms-availablenetworks:");
-
-        // Disabling module hides card & mini
-        module.IsEnabled = false;
-        Check(module.Presentation.Visibility == CardVisibility.Hidden, "Hidden when disabled");
-        Check(!mini.MiniPresentation.Visible, "Mini hidden when module disabled");
-
+        settings.SystemModEnabled = false;
+        Check(!wifi.IsActive && !mini.MiniPresentation.Visible && module.Status == "Off" && module.Presentation.Visibility == CardVisibility.Hidden, "Switched off, all of it stops");
         module.Stop();
     });
 

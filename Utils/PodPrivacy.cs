@@ -6,7 +6,7 @@ namespace AgyPet.Utils;
 public static class PodPrivacy
 {
     public const string Calendar = "calendar", Downloads = "downloads", Screenshots = "screenshots",
-        Music = "music", Wifi = "wifi", Antigravity = "antigravity", Dictation = "dictation";
+        Music = "music", Wifi = "wifi", Antigravity = "antigravity", Dictation = "dictation", Apps = "apps";
 
     // Areas in Settings order, with what they hide when the user hasn't chosen.
     public static readonly (string Area, string Label, bool Default)[] Areas =
@@ -17,7 +17,8 @@ public static class PodPrivacy
         (Music, "Song and artist", false),
         (Wifi, "Wi-Fi network name", true),
         (Antigravity, "Antigravity task text", true),
-        (Dictation, "Last dictated text", true)
+        (Dictation, "Last dictated text", true),
+        (Apps, "Apps using your mic or camera", true)
     };
 
     public static bool IsOn => SettingsService.Instance.PrivacyMode;

@@ -13,6 +13,7 @@ using AgyPet.Controls;
 using AgyPet.Models;
 using AgyPet.Modules;
 using AgyPet.Modules.CaptivePortal;
+using AgyPet.Modules.SystemMod;
 using AgyPet.Modules.Downloads;
 using AgyPet.Modules.Music;
 using AgyPet.Modules.Pomodoro;
@@ -30,7 +31,7 @@ static partial class Program
         System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
         var settings = SettingsService.Instance;
         settings.CurrentConfig.AnimationMode = AnimationMode.Off;
-        settings.EnableAntigravity = settings.DownloadsEnabled = settings.ScreenshotsEnabled = settings.MusicEnabled = settings.CaptivePortalEnabled = true;
+        settings.EnableAntigravity = settings.DownloadsEnabled = settings.ScreenshotsEnabled = settings.MusicEnabled = settings.SystemModEnabled = true;
         settings.UpdateMusic(m => { m.UseArtColours = true; m.ShowTransition = false; m.IgnoredApps = new(); m.LastAppId = null; });
         settings.UpdatePomodoro(p => { p.Enabled = true; p.FocusMinutes = 25; p.BreakMinutes = 5; p.Repeat = 3; });
         void Pump(int ms = 60)
@@ -171,7 +172,7 @@ static partial class Program
         IsHome("Screenshots, first day", "Take your first", "Capture");
 
         // Wi-Fi
-        CaptivePortalModule Wifi(Windows.Networking.Connectivity.NetworkConnectivityLevel level) => new(new CaptivePortalServices { ReadNetwork = () => new NetworkSnapshot(level, "id", "KIET", true),
+        SystemModule Wifi(Windows.Networking.Connectivity.NetworkConnectivityLevel level) => new(new SystemServices { UseSystemEvents = false, IsLocked = () => false, IsGame = () => false }, new CaptivePortalServices { ReadNetwork = () => new NetworkSnapshot(level, "id", "KIET", true),
             Probe = _ => Task.FromResult(PortalProbeResult.Portal(new Uri("http://gateway.kiet.edu/login"))), OpenUri = opened.Add, Disconnect = () => true, UseSystemEvents = false, UseNetworkEvents = false });
         foreach (var (name, level) in new[] { ("Wi-Fi, online", Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess),
             ("Wi-Fi, offline", Windows.Networking.Connectivity.NetworkConnectivityLevel.None), ("Wi-Fi, sign in", Windows.Networking.Connectivity.NetworkConnectivityLevel.ConstrainedInternetAccess) })
@@ -182,7 +183,7 @@ static partial class Program
         }
         IsHome("Wi-Fi, online", "KIET", "Online", "Networks");
         IsHome("Wi-Fi, offline", "Not connected", "Networks");
-        IsCard<CaptivePortalCardView>("Wi-Fi, sign in", 150);
+        IsCard<SystemCardView>("Wi-Fi, sign in", 200, h => h is >= 129 and <= 130);
         Press(circles["Wi-Fi, online"], "Networks");
         Check(opened.Contains("ms-availablenetworks:"), "Networks opens Windows' network list");
 
@@ -219,7 +220,7 @@ static partial class Program
             sheet.Children.Add(new Grid { Width = width, Margin = new Thickness(12, 0, 12, 20), Children = { shell, row } });
             return row;
         }
-        foreach (string id in new[] { "music", "downloads", "screenshots", "pomodoro", "captiveportal", "antigravity" }) Row(id, false, 440);
+        foreach (string id in new[] { "music", "downloads", "screenshots", "pomodoro", "system", "antigravity" }) Row(id, false, 440);
         settings.CurrentConfig.AnimationMode = AnimationMode.Reduced;
         window.UpdateLayout();
         foreach (int ms in new[] { 40, 100, 180, 260, 340 })

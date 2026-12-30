@@ -25,6 +25,7 @@ public partial class MainWindow
     private readonly DispatcherTimer _edgeLightPointer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly Stopwatch _edgeLightPointerClock = new();
     private EdgeLightOverlayWindow? _edgeLightWindow;
+    private DeviceWatch? _edgeLightCamera; // only while the camera decides
     private bool _edgeLightDisposed, _edgeLightCameraSeen, _edgeLightTriggered;
     private bool? _edgeLightManual;
     private DateTime _edgeLightPreviewUntil = DateTime.MinValue, _edgeLightCameraOffAt = DateTime.MinValue;
@@ -75,7 +76,7 @@ public partial class MainWindow
     private bool EdgeLightCameraOn(EdgeLightMode mode)
     {
         if (mode != EdgeLightMode.WithCamera) { _edgeLightCameraSeen = false; return false; }
-        bool on = EdgeLightCameraOverride ?? CameraActivity.IsInUse();
+        bool on = EdgeLightCameraOverride ?? _edgeLightCamera?.IsCameraOn == true;
         if (on) { _edgeLightCameraSeen = true; return true; }
         if (_edgeLightCameraSeen) { _edgeLightCameraSeen = false; _edgeLightCameraOffAt = DateTime.Now; }
         return DateTime.Now - _edgeLightCameraOffAt < EdgeLightCameraGrace;
@@ -88,6 +89,8 @@ public partial class MainWindow
         if (_paused) _edgeLightManual = null;
         var s = SettingsService.Instance.EdgeLight;
         bool previewing = DateTime.Now < _edgeLightPreviewUntil;
+        if (!_paused && s.Mode == EdgeLightMode.WithCamera && EdgeLightCameraOverride == null) _edgeLightCamera ??= new DeviceWatch(mic: false, camera: true, _ => { });
+        else { _edgeLightCamera?.Dispose(); _edgeLightCamera = null; }
         bool triggered = !_paused && EdgeLightRules.Triggered(s.Mode, EdgeLightCameraOn(s.Mode));
         // A tray toggle lasts until what the settings ask for changes.
         if (triggered != _edgeLightTriggered) { _edgeLightTriggered = triggered; _edgeLightManual = null; }
@@ -158,6 +161,7 @@ public partial class MainWindow
         _edgeLightDisposed = true;
         _edgeLightWatch.Stop();
         _edgeLightPointer.Stop();
+        _edgeLightCamera?.Dispose();
         SettingsService.Instance.PropertyChanged -= EdgeLightSettingsChanged;
         UserActivity.Instance.SessionChanged -= EdgeLightSessionChanged;
         _edgeLightWindow?.Close();

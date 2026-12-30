@@ -226,14 +226,14 @@ public sealed class SettingsSidebar : Border
         navStack.Children.Add(CreateModNavItem("screenshots", "Screenshots", SettingsIcons.Screenshots, ModColors.Screenshots, () => SettingsService.Instance.ScreenshotsEnabled));
         navStack.Children.Add(CreateModNavItem("downloads", "Downloads", SettingsIcons.Downloads, ModColors.Downloads, () => SettingsService.Instance.DownloadsEnabled));
         navStack.Children.Add(CreateModNavItem("dictation", "Dictation", SettingsIcons.Dictation, ModColors.Dictation, () => SettingsService.Instance.DictationEnabled));
-        navStack.Children.Add(CreateModNavItem("captiveportal", "Wi-Fi sign-in", SettingsIcons.Wifi, ModColors.Wifi, () => SettingsService.Instance.CaptivePortalEnabled));
+        navStack.Children.Add(CreateModNavItem("system", "System", SettingsIcons.SystemMod, ModColors.SystemMod, () => SettingsService.Instance.SystemModEnabled));
         navStack.Children.Add(CreateModNavItem("weather", "Weather", SettingsIcons.Weather, ModColors.Weather, () => false, () => true));
         navStack.Children.Add(CreateModNavItem("antigravity", "Antigravity", SettingsIcons.Antigravity, ModColors.Antigravity, () => SettingsService.Instance.EnableAntigravity));
 
-        // Group System
-        var systemLabel = CreateGroupLabel("SYSTEM");
-        systemLabel.Margin = new Thickness(10, 10, 10, 4);
-        navStack.Children.Add(systemLabel);
+        // Group Pod
+        var podLabel = CreateGroupLabel("POD");
+        podLabel.Margin = new Thickness(10, 10, 10, 4);
+        navStack.Children.Add(podLabel);
         navStack.Children.Add(CreateNavItem("privacy", "Privacy & data", SettingsIcons.Privacy));
         navStack.Children.Add(CreateNavItem("about", "About & updates", SettingsIcons.About));
 
@@ -582,7 +582,7 @@ public sealed class SettingsSidebar : Border
         "screenshots" => "Screenshots",
         "downloads" => "Downloads",
         "dictation" => "Dictation",
-        "captiveportal" => "Wi-Fi sign-in",
+        "system" => "System",
         "weather" => "Weather",
         "antigravity" => "Antigravity",
         "privacy" => "Privacy & data",

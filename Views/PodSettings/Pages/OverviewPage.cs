@@ -24,7 +24,7 @@ using AgyPet.Modules;
 
 using AgyPet.Modules.Calendar;
 
-using AgyPet.Modules.CaptivePortal;
+using AgyPet.Modules.SystemMod;
 
 using AgyPet.Modules.Downloads;
 
@@ -95,7 +95,7 @@ public sealed class OverviewPage : SettingsPage
 
     private EventHandler? _downloadsStatusHandler;
 
-    private EventHandler? _captivePortalStatusHandler;
+    private EventHandler? _systemStatusHandler;
 
 
 
@@ -388,13 +388,13 @@ public sealed class OverviewPage : SettingsPage
 
 
 
-            ("captiveportal", "Wi-Fi sign-in", SettingsIcons.Wifi, ModColors.Wifi,
+            ("system", "System", SettingsIcons.SystemMod, ModColors.SystemMod,
 
-                () => SettingsService.Instance.CaptivePortalEnabled,
+                () => SettingsService.Instance.SystemModEnabled,
 
-                on => SettingsService.Instance.CaptivePortalEnabled = on,
+                on => SettingsService.Instance.SystemModEnabled = on,
 
-                GetWifiStatus),
+                GetSystemStatus),
 
 
 
@@ -927,35 +927,7 @@ public sealed class OverviewPage : SettingsPage
 
 
 
-    private static string GetWifiStatus()
-
-    {
-
-        var module = ModuleRegistry.Get(CaptivePortalModule.ModuleId) as CaptivePortalModule;
-
-        if (module == null || !module.IsEnabled) return "Off";
-
-        string net = module.NetworkName;
-
-        return module.CurrentState switch
-
-        {
-
-            PortalState.SignInNeeded => $"{net} needs you to sign in",
-
-            PortalState.SigningIn => $"Signing in to {net}…",
-
-            PortalState.FindingPortal => $"Checking {net}…",
-
-            PortalState.Connected or PortalState.Online => $"Online on {net}",
-
-            _ => "Not connected"
-
-        };
-
-    }
-
-
+    private static string GetSystemStatus() => (ModuleRegistry.Get(SystemModule.ModuleId) as SystemModule)?.Status ?? "Off";
 
     private static string GetAntigravityStatus()
 
@@ -1129,13 +1101,13 @@ public sealed class OverviewPage : SettingsPage
             dictation.StatusChanged += _dictationStatusHandler;
         }
 
-        if (ModuleRegistry.Get(CaptivePortalModule.ModuleId) is CaptivePortalModule cp)
+        if (ModuleRegistry.Get(SystemModule.ModuleId) is SystemModule sys)
 
         {
 
-            _captivePortalStatusHandler = (_, _) => Dispatcher.InvokeAsync(RefreshTiles);
+            _systemStatusHandler = (_, _) => Dispatcher.InvokeAsync(RefreshTiles);
 
-            cp.StatusChanged += _captivePortalStatusHandler;
+            sys.StatusChanged += _systemStatusHandler;
 
         }
 
@@ -1167,9 +1139,9 @@ public sealed class OverviewPage : SettingsPage
 
             dl.StatusChanged -= _downloadsStatusHandler;
 
-        if (_captivePortalStatusHandler != null && ModuleRegistry.Get(CaptivePortalModule.ModuleId) is CaptivePortalModule cp)
+        if (_systemStatusHandler != null && ModuleRegistry.Get(SystemModule.ModuleId) is SystemModule sys)
 
-            cp.StatusChanged -= _captivePortalStatusHandler;
+            sys.StatusChanged -= _systemStatusHandler;
 
 
 
@@ -1186,7 +1158,7 @@ public sealed class OverviewPage : SettingsPage
         if (_dictationStatusHandler != null && ModuleRegistry.Get(AgyPet.Modules.Dictation.DictationModule.ModuleId) is AgyPet.Modules.Dictation.DictationModule dictation)
             dictation.StatusChanged -= _dictationStatusHandler;
         _dictationStatusHandler = null;
-        _captivePortalStatusHandler = null;
+        _systemStatusHandler = null;
 
     }
 

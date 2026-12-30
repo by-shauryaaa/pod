@@ -52,6 +52,7 @@ public sealed class PrivacyPage : SettingsPage
 
         BuildPrivacyModeSection();
         BuildNotificationsSection();
+        BuildKeyboardSection();
         BuildStorageSection();
     }
 
@@ -119,7 +120,6 @@ public sealed class PrivacyPage : SettingsPage
         var grid = new UniformGrid { Columns = 2 };
         foreach (var (area, label, _) in PodPrivacy.Areas)
         {
-            string mod = area == PodPrivacy.Wifi ? "captiveportal" : area;
             var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 12, 4) };
             var cb = SettingsUi.Switch(PodPrivacy.HidesByChoice(area), on =>
             {
@@ -129,7 +129,7 @@ public sealed class PrivacyPage : SettingsPage
             cb.VerticalAlignment = VerticalAlignment.Center;
             cb.Margin = new Thickness(0, 0, 8, 0);
             _hideSwitches[area] = cb;
-            var chip = SettingsUi.ModChip(ModColors.Get(mod), SettingsIcons.ForMod(mod), 28);
+            var chip = SettingsUi.ModChip(ModColors.Get(area), SettingsIcons.ForMod(area), 28);
             chip.Margin = new Thickness(0, 0, 8, 0);
             var tb = SettingsUi.CreateTextBlock(label, 13, FontWeights.Medium, "Ps.Text");
             tb.VerticalAlignment = VerticalAlignment.Center;
@@ -144,6 +144,16 @@ public sealed class PrivacyPage : SettingsPage
         var card = SettingsUi.Card(privacyRow, shortcutRow, soonHideBlock);
         var sec = SettingsUi.Section("PRIVACY MODE", card);
         sec.Tag = "privacy";
+        _mainStack.Children.Add(sec);
+    }
+
+    private void BuildKeyboardSection()
+    {
+        var sec = SettingsUi.Section("YOUR KEYBOARD", SettingsUi.Card(SettingsUi.Row("Key presses",
+            "To show Caps Lock and Num Lock, Windows tells pod about every key press. pod checks whether it was one of those two and ignores the rest. "
+            + "Nothing is kept. With both switched off in System, pod isn\u2019t told.",
+            SettingsUi.Button("System", () => _navigate("system"), "Open System settings"))));
+        sec.Tag = "keyboard";
         _mainStack.Children.Add(sec);
     }
 

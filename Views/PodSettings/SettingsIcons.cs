@@ -16,6 +16,7 @@ public static class SettingsIcons
     public static Geometry Screenshots => MaterialSymbols.ScreenshotFrame2;
     public static Geometry Downloads => MaterialSymbols.DownloadRounded;
     public static Geometry Dictation => MaterialSymbols.Mic;
+    public static Geometry SystemMod => MaterialSymbols.Computer;
     public static Geometry Wifi => MaterialSymbols.WifiRounded;
     public static Geometry Weather => MaterialSymbols.PartlyCloudyDay;
     public static Geometry Antigravity => MaterialSymbols.Antigravity;
@@ -50,7 +51,9 @@ public static class SettingsIcons
         "screenshots" => Screenshots,
         "downloads" => Downloads,
         "dictation" => Dictation,
+        "system" => SystemMod,
         "captiveportal" or "wifi" => Wifi,
+        "apps" => MaterialSymbols.Mic,
         "weather" => Weather,
         "antigravity" => Antigravity,
         "battery" => MaterialSymbols.BatteryFull,

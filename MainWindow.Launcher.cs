@@ -122,8 +122,8 @@ public partial class MainWindow
             or nameof(SettingsService.Pomodoro) or nameof(SettingsService.DownloadsEnabled)
             or nameof(SettingsService.Downloads) or nameof(SettingsService.ScreenshotsEnabled)
             or nameof(SettingsService.Screenshots) or nameof(SettingsService.MusicEnabled)
-            or nameof(SettingsService.Music) or nameof(SettingsService.CaptivePortalEnabled)
-            or nameof(SettingsService.CaptivePortal) or nameof(SettingsService.ScrobblerEnabled)
+            or nameof(SettingsService.Music) or nameof(SettingsService.SystemModEnabled)
+            or nameof(SettingsService.SystemMod) or nameof(SettingsService.ScrobblerEnabled)
             or nameof(SettingsService.Scrobbler) or nameof(SettingsService.PrivacyMode)
             or nameof(SettingsService.PrivacyHides)) DispatchLauncherRefresh();
     }

@@ -166,19 +166,18 @@ public class SettingsService : INotifyPropertyChanged
         set { if (_currentConfig.AntigravityAnimatedGradient != value) { _currentConfig.AntigravityAnimatedGradient = value; SaveAndNotify(); } }
     }
 
-    public bool CaptivePortalEnabled
+    public bool SystemModEnabled
     {
-        get => _currentConfig.CaptivePortal.Enabled;
-        set { if (_currentConfig.CaptivePortal.Enabled != value) { _currentConfig.CaptivePortal.Enabled = value; SaveAndNotify(); } }
+        get => _currentConfig.SystemMod.Enabled;
+        set { if (_currentConfig.SystemMod.Enabled != value) { _currentConfig.SystemMod.Enabled = value; SaveAndNotify(); } }
     }
+    public SystemModSettings SystemMod => _currentConfig.SystemMod;
 
-    public CaptivePortalSettings CaptivePortal => _currentConfig.CaptivePortal;
-
-    public void UpdateCaptivePortal(Action<CaptivePortalSettings> mutate)
+    public void UpdateSystemMod(Action<SystemModSettings> mutate)
     {
-        bool wasEnabled = CaptivePortalEnabled;
-        mutate(_currentConfig.CaptivePortal); Save(); OnPropertyChanged(nameof(CaptivePortal));
-        if (wasEnabled != CaptivePortalEnabled) OnPropertyChanged(nameof(CaptivePortalEnabled));
+        bool wasEnabled = SystemModEnabled;
+        mutate(_currentConfig.SystemMod); Save(); OnPropertyChanged(nameof(SystemMod));
+        if (wasEnabled != SystemModEnabled) OnPropertyChanged(nameof(SystemModEnabled));
     }
 
     public bool CalendarEnabled
@@ -433,6 +432,7 @@ public class SettingsService : INotifyPropertyChanged
         // Calendar accounts and selections are kept: their credentials stay in Credential Manager.
         fresh.Calendar = _currentConfig.Calendar;
         fresh.CaptivePortal = _currentConfig.CaptivePortal;
+        fresh.SystemMod = _currentConfig.SystemMod;
         fresh.Pomodoro = _currentConfig.Pomodoro;
         fresh.Downloads = _currentConfig.Downloads;
         fresh.Screenshots = _currentConfig.Screenshots;
@@ -486,8 +486,8 @@ public class SettingsService : INotifyPropertyChanged
         OnPropertyChanged(nameof(PrivacyHotkey));
         OnPropertyChanged(nameof(PrivacyHides));
         OnPropertyChanged(nameof(LatestVersion));
-        OnPropertyChanged(nameof(CaptivePortalEnabled));
-        OnPropertyChanged(nameof(CaptivePortal));
+        OnPropertyChanged(nameof(SystemModEnabled));
+        OnPropertyChanged(nameof(SystemMod));
         OnPropertyChanged(nameof(CalendarEnabled));
         OnPropertyChanged(nameof(CalendarActive));
         OnPropertyChanged(nameof(Calendar));
