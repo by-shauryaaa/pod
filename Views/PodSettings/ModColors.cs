@@ -11,6 +11,7 @@ public static class ModColors
     public static Color Pomodoro => PodVisualSpec.PodOrange;
     public static Color Screenshots => PodVisualSpec.Turquoise;
     public static Color Downloads => PodVisualSpec.Chartreuse;
+    public static Color Files => Downloads;
     public static Color Dictation => PodPalette.Pink;
     public static Color SystemMod => PodVisualSpec.Canary;
     public static Color Weather => PodPalette.Sky;
@@ -23,6 +24,7 @@ public static class ModColors
         "pomodoro" => Pomodoro,
         "screenshots" => Screenshots,
         "downloads" => Downloads,
+        "files" or "files-circle" => Files,
         "dictation" => Dictation,
         "system" or "captiveportal" or "wifi" or "apps" => SystemMod,
         "weather" => Weather,

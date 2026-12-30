@@ -35,14 +35,9 @@ public sealed class RecentScreenshotsExpandedView : StackPanel
     public Button OpenFolderButton => _openFolderButton;
     public IReadOnlyList<ScreenshotTile> Tiles => _tilesPanel.Children.OfType<ScreenshotTile>().ToList();
 
-    private readonly bool _large;
-
-    // large: rounder tiles and no folder button, for the drawer's home state (which has its own).
-    public RecentScreenshotsExpandedView(ScreenshotsModule module, bool large = false)
+    public RecentScreenshotsExpandedView(ScreenshotsModule module)
     {
         _module = module;
-        _large = large;
-        if (large) Margin = new Thickness(0, 0, 0, -6); // the last row's own gap
         _emptyText.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
 
         Children.Add(_tilesPanel);
@@ -77,7 +72,7 @@ public sealed class RecentScreenshotsExpandedView : StackPanel
         };
         AutomationProperties.SetName(_openFolderButton, "Open Screenshots folder");
         _openFolderButton.Click += (_, _) => _module.OpenFolder();
-        if (!large) Children.Add(_openFolderButton);
+        Children.Add(_openFolderButton);
 
         Apply();
     }
@@ -122,9 +117,9 @@ public sealed class RecentScreenshotsExpandedView : StackPanel
                     }
                 }
 
-                tile.Apply(thumbnail, _large ? 12 : 8, privacy, ScreenshotsModule.Surface, 0, fade: false);
+                tile.Apply(thumbnail, 8, privacy, ScreenshotsModule.Surface, 0, fade: false);
                 tile.Click += (_, _) => _module.Services.OpenImage(path);
-                tile.DragRequested += _ => StartDrag(tile, path);
+                tile.DragRequested += () => tile.Drag(ScreenshotClipboard.Files([path]));
                 _tilesPanel.Children.Add(tile);
             }
         }
@@ -134,21 +129,7 @@ public sealed class RecentScreenshotsExpandedView : StackPanel
     {
         if (await decoding is not { } decoded) return;
         _thumbnailCache[path] = decoded.Thumbnail;
-        tile.Apply(decoded.Thumbnail, _large ? 12 : 8, false, ScreenshotsModule.Surface, 0, fade: false);
+        tile.Apply(decoded.Thumbnail, 8, false, ScreenshotsModule.Surface, 0, fade: false);
     }
 
-    private void StartDrag(ScreenshotTile tile, string path)
-    {
-        if (MainWindow.Instance != null) MainWindow.Instance.AodView.IsDragging = true;
-        try
-        {
-            var data = ScreenshotClipboard.Files(new[] { path });
-            DragDrop.DoDragDrop(tile, data, DragDropEffects.Copy);
-        }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException) { }
-        finally
-        {
-            if (MainWindow.Instance != null) MainWindow.Instance.AodView.IsDragging = false;
-        }
-    }
 }

@@ -18,8 +18,7 @@ public static class SettingsSearchIndex
         ("overview", "mods", "Enable Calendar"),
         ("overview", "mods", "Enable Music"),
         ("overview", "mods", "Enable Pomodoro"),
-        ("overview", "mods", "Enable Screenshots"),
-        ("overview", "mods", "Enable Downloads"),
+        ("overview", "mods", "Enable Files"),
         ("overview", "mods", "Enable System"),
         ("overview", "mods", "Enable Weather"),
         ("overview", "mods", "Enable Antigravity"),
@@ -139,18 +138,17 @@ public static class SettingsSearchIndex
         ("dictation", "mini", "Dictate mini"),
         ("dictation", "privacy", "Your voice stays on this PC"),
 
-        // Screenshots
-        ("screenshots", "location", "Location"),
-        ("screenshots", "location", "Screenshot folder"),
-        ("screenshots", "privacy", "Privacy"),
-        ("screenshots", "mini", "Mini"),
-
-        // Downloads
-        ("downloads", "folder", "Folder"),
-        ("downloads", "folder", "Downloads folder"),
-        ("downloads", "rules", "File rules"),
-        ("downloads", "rules", "Hide partial downloads"),
-        ("downloads", "mini", "Mini"),
+        // Files
+        ("files", "downloads", "Downloads"),
+        ("files", "downloads", "Downloads folder"),
+        ("files", "downloads", "Show when a download finishes"),
+        ("files", "downloads", "Notify when a download finishes"),
+        ("files", "downloads", "Recent Downloads mini"),
+        ("files", "screenshots", "Screenshots"),
+        ("files", "screenshots", "Screenshots folder"),
+        ("files", "screenshots", "Capture mini"),
+        ("files", "screenshots", "Recent Screenshots mini"),
+        ("files", "privacy", "Your files stay on this PC"),
 
         // System
         ("system", "keys", "Caps Lock"),

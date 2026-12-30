@@ -152,12 +152,6 @@ static partial class Program
                 Length = p => map[p].Bytes, CreatedUtc = p => utc.AddHours(-map[p].Hours), UtcNow = () => utc, OpenFolder = opened.Add, Reveal = _ => { },
                 ShowToast = (_, _, _, _, _) => { }, RemoveToast = _ => { }, UseWatcher = false, UseSystemEvents = false, UseToastRouting = false });
         }
-        var downloads = Open("Downloads", Downloads(("installer.exe", 78_600_000, .2), ("image.jpeg", 3_400_000, 1), ("document.pdf", 12_600_000, 25)));
-        IsHome("Downloads", "Recent Downloads", "installer.exe", "12 min ago", "document.pdf", "Open folder");
-        Press(downloads, "Open folder");
-        Check(opened.Contains(folder), "Open folder opens it");
-        Open("Downloads, first day", Downloads());
-        IsHome("Downloads, first day", "Nothing yet", "Open folder");
         int captures = 0;
         ScreenshotsModule Screenshots(int count)
         {
@@ -166,12 +160,29 @@ static partial class Program
                 CreatedUtc = p => utc.AddMinutes(-2 - Array.IndexOf(paths, p)), Length = _ => 100, Decode = p => new ScreenshotImage(ScreenshotsModule.DemoImage(Array.IndexOf(paths, p)), 1920, 1080),
                 LaunchScreenClip = () => captures++, HideAod = () => { }, OpenFolder = _ => { }, UseWatcher = false, UseSystemEvents = false });
         }
-        var shots = Open("Screenshots", Screenshots(3));
-        IsHome("Screenshots", "Recent Screenshots", "Capture");
-        Press(shots, "Capture");
+        AgyPet.Modules.Files.FilesModule Files(DownloadsModule downloads, int screenshots) => new(downloads, Screenshots(screenshots));
+        FilesDrawerView Drawer(string name) => (FilesDrawerView)circles[name].OpenView!;
+        void ToScreenshots(string name) { var c = circles[name]; ((AgyPet.Modules.Files.FilesModule)c.Module).ShowInDrawer(AgyPet.Modules.Files.FilesSide.Screenshots); c.Refresh(); window.UpdateLayout(); Pump(150); c.Refresh(); c.Tick(default); }
+        (settings.DownloadsEnabled, settings.ScreenshotsEnabled) = (true, true);
+        var threeFiles = Downloads(("installer.exe", 78_600_000, .2), ("image.jpeg", 3_400_000, 1), ("document.pdf", 12_600_000, 25));
+        var files = Open("Files, downloads", Files(threeFiles, 3));
+        IsCard<FilesDrawerView>("Files, downloads", 200, h => h is > 100 and < 200);
+        Check(Drawer("Files, downloads").Rows.Select(r => (r.FileName, r.Type, r.Value)).SequenceEqual(new[] { ("installer", "exe", "12 min"), ("image", "jpeg", "1 h"), ("document", "pdf", "1 d") }) is var rowsRight && rowsRight,
+            "the three newest: " + string.Join(", ", Drawer("Files, downloads").Rows.Select(r => $"{r.FileName}.{r.Type} {r.Value}")));
+        Press(files, "Open folder");
+        Check(opened.Contains(folder), "Open folder opens it");
+        Open("Files, screenshots", Files(threeFiles, 3)); ToScreenshots("Files, screenshots");
+        Check(Drawer("Files, screenshots") is { Pictures.Count: 3, Rows.Count: 0 } && circles["Files, screenshots"].Height is > 100 and < 200, $"three pictures ({circles["Files, screenshots"].Height} high)");
+        Press(circles["Files, screenshots"], "Capture");
         Check(captures == 1, "Capture starts a capture");
-        Open("Screenshots, first day", Screenshots(0));
-        IsHome("Screenshots, first day", "Take your first", "Capture");
+        Open("Files, first day", Files(Downloads(), 0));
+        Check(Drawer("Files, first day").Note.StartsWith("Your next download") && Drawer("Files, first day").Buttons.Single().Label == "Open folder", "nothing yet");
+        Open("Files, no screenshots", Files(Downloads(), 0)); ToScreenshots("Files, no screenshots");
+        Check(Drawer("Files, no screenshots").Note.StartsWith("Your next screenshot"), "no screenshots yet");
+        settings.DownloadsEnabled = false;
+        Open("Files, screenshots only", Files(threeFiles, 3)); Pump(150);
+        Check(Drawer("Files, screenshots only") is { Pictures.Count: 3 } only && !only.Switch.IsVisible, "with Downloads off there's nothing to switch");
+        settings.DownloadsEnabled = true;
 
         // Wi-Fi
         SystemModule Wifi(Windows.Networking.Connectivity.NetworkConnectivityLevel level) => new(new SystemServices { UseSystemEvents = false, IsLocked = () => false, IsGame = () => false }, new CaptivePortalServices { ReadNetwork = () => new NetworkSnapshot(level, "id", "KIET", true),
@@ -210,7 +221,7 @@ static partial class Program
         PodLauncherView Row(string? stretched, bool open, double width)
         {
             var row = new PodLauncherView { Width = width, Height = open ? 260 : 46, VerticalAlignment = VerticalAlignment.Top };
-            var modules = new[] { "Music, last song", "Downloads", "Screenshots", "Pomodoro, ready", "Wi-Fi, online", "Antigravity, working" }.Select(n => circles[n].Module).ToArray();
+            var modules = new[] { "Music, last song", "Files, downloads", "Pomodoro, ready", "Wi-Fi, online", "Antigravity, working" }.Select(n => circles[n].Module).ToArray();
             row.ShowModules(modules); row.Refresh();
             Check(row.Stretched == row.Circles[0] && row.RestWidth == row.TargetWidth, "The row stands around its leftmost pill, whatever that mod has to show");
             if (stretched != null) row.Stretch(stretched, open);
@@ -220,7 +231,7 @@ static partial class Program
             sheet.Children.Add(new Grid { Width = width, Margin = new Thickness(12, 0, 12, 20), Children = { shell, row } });
             return row;
         }
-        foreach (string id in new[] { "music", "downloads", "screenshots", "pomodoro", "system", "antigravity" }) Row(id, false, 440);
+        foreach (string id in new[] { "music", "files", "pomodoro", "system", "antigravity" }) Row(id, false, 440);
         settings.CurrentConfig.AnimationMode = AnimationMode.Reduced;
         window.UpdateLayout();
         foreach (int ms in new[] { 40, 100, 180, 260, 340 })
@@ -229,7 +240,7 @@ static partial class Program
             window.UpdateLayout();
             typeof(PodLauncherView).GetField("_entryClock", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(row, new System.Diagnostics.Stopwatch());
             row.Opacity = 1;
-            row.Stretch("downloads", open: true); row.Tick();
+            row.Stretch("files", open: true); row.Tick();
             Pump(ms); row.Tick();
             ((Border)((Grid)row.Parent).Children[0]).Width = row.CurrentWidth;
         }

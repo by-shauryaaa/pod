@@ -95,7 +95,7 @@ public sealed class MovingText : MotionElement, IArrives
     public void Set(string text, double weight = 600, bool move = false, double after = 0)
     {
         if (text == _line.Text && weight == _line.Rest) return;
-        if (text != _line.Text) InvalidateMeasure();
+        InvalidateMeasure();
         _line.Set(text, weight, move && PodMotion.Decorative, Now + after);
         AutomationProperties.SetName(this, text);
         MoveUntil(_line.End);
@@ -114,5 +114,6 @@ public sealed class MovingText : MotionElement, IArrives
     protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new NamedPeer(this, System.Windows.Automation.Peers.AutomationControlType.Text);
     protected override Size MeasureOverride(Size available) =>
         new(double.IsInfinity(available.Width) ? _line.Width(_size, Dpi) : Math.Min(available.Width, _line.Width(_size, Dpi)), Height);
-    protected override void OnRender(DrawingContext draw) => _line.Draw(draw, new Rect(0, 0, ActualWidth + _spare, ActualHeight), _size, _brush, Now, Dpi, Centred);
+    // Layout can round the width down by part of a pixel, which mustn't cost the last letters.
+    protected override void OnRender(DrawingContext draw) => _line.Draw(draw, new Rect(0, 0, ActualWidth + (Centred ? _spare : Math.Max(1, _spare)), ActualHeight), _size, _brush, Now, Dpi, Centred);
 }

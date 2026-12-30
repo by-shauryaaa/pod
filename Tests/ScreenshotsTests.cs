@@ -170,7 +170,7 @@ static class ScreenshotsTests
             Check(changed > 0 && module.Presentation.ContentKey.Contains("|True|"), "privacy mode refreshes the card");
             settings.PrivacyMode = false;
 
-            var view = (ScreenshotsCardView)module.CreateContentView();
+            var view = module.CreateView();
             var drag = view.DragData!(module.Snapshot.Items[0].Id)!;
             Check(((string[])drag.GetData(DataFormats.FileDrop)!).Single().EndsWith("(3).png"), "drag carries the file");
             var dragStarted = typeof(ScreenshotsModule).GetMethod("DragStarted", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
@@ -200,8 +200,6 @@ static class ScreenshotsTests
             Arrive("renamed.png"); module.ProcessChange(new(FolderChangeKind.Removed, Path.Combine(folder, "renamed.png")));
             Check(module.Snapshot.Form == ScreenshotForm.Hidden, "deleted while showing hides the card");
 
-            var access = (AgyPet.Modules.IPodModuleAccess)module;
-            Check(access.DrawerCard == null && access.Home is { OpenTitle.Length: > 0 }, "with nothing new the drawer has a home state");
             settings.ScreenshotsEnabled = false;
             Check(module.Presentation.Visibility == CardVisibility.Hidden && !module.IsTimerRunning && module.ThumbnailCount == 0, "disable clears everything");
             settings.ScreenshotsEnabled = true; settings.EnableAntigravity = false; settings.SetupDone = true;

@@ -223,8 +223,7 @@ public sealed class SettingsSidebar : Border
         navStack.Children.Add(CreateModNavItem("calendar", "Calendar", SettingsIcons.Calendar, ModColors.Calendar, () => SettingsService.Instance.CalendarActive, () => !SettingsService.Instance.CalendarAvailable));
         navStack.Children.Add(CreateModNavItem("music", "Music", SettingsIcons.Music, ModColors.Music, () => SettingsService.Instance.MusicEnabled));
         navStack.Children.Add(CreateModNavItem("pomodoro", "Pomodoro", SettingsIcons.Pomodoro, ModColors.Pomodoro, () => SettingsService.Instance.PomodoroEnabled));
-        navStack.Children.Add(CreateModNavItem("screenshots", "Screenshots", SettingsIcons.Screenshots, ModColors.Screenshots, () => SettingsService.Instance.ScreenshotsEnabled));
-        navStack.Children.Add(CreateModNavItem("downloads", "Downloads", SettingsIcons.Downloads, ModColors.Downloads, () => SettingsService.Instance.DownloadsEnabled));
+        navStack.Children.Add(CreateModNavItem("files", "Files", SettingsIcons.Files, ModColors.Files, () => SettingsService.Instance.FilesEnabled));
         navStack.Children.Add(CreateModNavItem("dictation", "Dictation", SettingsIcons.Dictation, ModColors.Dictation, () => SettingsService.Instance.DictationEnabled));
         navStack.Children.Add(CreateModNavItem("system", "System", SettingsIcons.SystemMod, ModColors.SystemMod, () => SettingsService.Instance.SystemModEnabled));
         navStack.Children.Add(CreateModNavItem("weather", "Weather", SettingsIcons.Weather, ModColors.Weather, () => false, () => true));
@@ -579,8 +578,7 @@ public sealed class SettingsSidebar : Border
         "calendar" => "Calendar",
         "music" => "Music",
         "pomodoro" => "Pomodoro",
-        "screenshots" => "Screenshots",
-        "downloads" => "Downloads",
+        "files" => "Files",
         "dictation" => "Dictation",
         "system" => "System",
         "weather" => "Weather",

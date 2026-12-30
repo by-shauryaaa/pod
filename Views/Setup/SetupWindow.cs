@@ -17,7 +17,7 @@ namespace AgyPet.Views.Setup;
 public sealed class SetupWindow : Window
 {
     // Mods that work on this PC with no account or setup start on; the rest are opt-in.
-    public static readonly string[] DefaultOnMods = { "music", "downloads", "screenshots" };
+    public static readonly string[] DefaultOnMods = { "music", "files" };
 
     private sealed record ModChoice(string Id, string Title, string Description, Color Color, Geometry Icon, Func<bool> IsOn, Action<bool> Set, bool Available = true);
 
@@ -205,10 +205,8 @@ public sealed class SetupWindow : Window
         {
             new("music", "Music", "What's playing in Spotify, your browser and other apps, with controls.", ModColors.Music, SettingsIcons.Music,
                 () => s.MusicEnabled, on => s.MusicEnabled = on),
-            new("downloads", "Downloads", "Shows a download's progress, then lets you drag the file anywhere.", ModColors.Downloads, SettingsIcons.Downloads,
-                () => s.DownloadsEnabled, on => s.DownloadsEnabled = on),
-            new("screenshots", "Screenshots", "Every screenshot you take, ready to drag into a chat or copy its text.", ModColors.Screenshots, SettingsIcons.Screenshots,
-                () => s.ScreenshotsEnabled, on => s.ScreenshotsEnabled = on),
+            new("files", "Files", "Your downloads and screenshots as they arrive, ready to drag anywhere.", ModColors.Files, SettingsIcons.Files,
+                () => s.FilesEnabled, on => s.FilesEnabled = on),
             new("pomodoro", "Pomodoro", "A focus timer with breaks that stays in the pod while it runs.", ModColors.Pomodoro, SettingsIcons.Pomodoro,
                 () => s.PomodoroEnabled, on => s.PomodoroEnabled = on),
             Modules.Dictation.Engine.SpeechNative.CanRun

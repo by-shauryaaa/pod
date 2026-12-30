@@ -6,6 +6,8 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using AgyPet.Config;
 using AgyPet.Controls;
+using AgyPet.Modules.Files;
+using AgyPet.Modules.Screenshots;
 using AgyPet.Native;
 using AgyPet.Notifications;
 using AgyPet.Utils;
@@ -27,6 +29,7 @@ public sealed class DownloadsServices
     public Func<string, IEnumerable<string>> Enumerate { get; init; } = folder => Directory.EnumerateFiles(folder);
     public Action<string> Reveal { get; init; } = ShellReveal.File;
     public Action<string> OpenFolder { get; init; } = ShellReveal.Folder;
+    public Func<IDataObject, bool> SetClipboard { get; init; } = ScreenshotClipboard.Set;
     public Action<string, string, string, IReadOnlyList<ToastNotificationService.ToastAction>, DateTimeOffset> ShowToast { get; init; } =
         (key, title, body, actions, expires) => ToastNotificationService.ShowModuleToast(DownloadsModule.ModuleId,
             key, title, body, actions, expires, c => c.Downloads.Enabled && c.Downloads.NotificationsEnabled);
@@ -38,11 +41,12 @@ public sealed class DownloadsServices
 
 public enum DownloadsDemoKind { Single, Several, Paused, Finished, FinishedSeveral, Expanded, ExpandedMany, Privacy, RecentMiniCollapsed, RecentMiniExpanded }
 
-public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleLifecycle, AgyPet.Modules.Minis.IMiniSource
+// The Downloads side of Files: it watches the folder and knows what to show, and FilesModule puts that on the pod.
+public sealed class DownloadsModule : IModule, IModuleLifecycle, AgyPet.Modules.Minis.IMiniSource
 {
     public const string ModuleId = "downloads";
     public static readonly Color DownloadingSurface = PodVisualSpec.White, FinishedSurface = PodVisualSpec.Chartreuse;
-    public static readonly Color Surface = DownloadingSurface;
+    public static readonly TimeSpan CopiedFor = ScreenshotsModule.CopiedFor;
     public DownloadsServices Services { get; private set; }
     private readonly DownloadTracker _tracker = new();
     private DownloadSnapshot? _demo;
@@ -51,8 +55,10 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
     private DownloadFolderWatcher? _watcher;
     private DispatcherTimer? _timer;
     private Dispatcher? _dispatcher;
-    private bool _started, _active, _hovered, _drawerOpen;
-    private TimeSpan? _rescanAt, _toastAt;
+    private bool _started, _active, _hovered, _dragging;
+    private TimeSpan? _rescanAt, _toastAt, _copiedUntil;
+    private DownloadForm _shownForm;
+    private HashSet<string> _finished = new();
     private TimeSpan? _scheduledAt;
     private HashSet<string> _dormant = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<DownloadRow> _toastBatch = new();
@@ -78,7 +84,6 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
     public string Name => "Downloads";
     public string Description => "Downloads folder activity and completion";
     public bool HasSettings => true;
-    public NormalPodSize NormalSize => NormalPodSize.Medium;
     public bool IsEnabled { get => SettingsService.Instance.DownloadsEnabled; set => SettingsService.Instance.DownloadsEnabled = value; }
     public bool IsDemo => _demo != null;
     public bool IsTimerRunning => _timer?.IsEnabled == true;
@@ -88,7 +93,11 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? PresentationChanged;
     public event EventHandler? StatusChanged;
-    private bool Privacy => PodPrivacy.Hides(PodPrivacy.Downloads) || _demoPrivacy;
+    public bool Hides => PodPrivacy.Hides(PodPrivacy.Downloads) || _demoPrivacy;
+    public bool IsDragging => _dragging;
+    // The last file that finished, and the colour the card had until then.
+    public FileMoment? Landed { get; private set; }
+    public bool Copied => _copiedUntil != null;
 
     public void Start()
     {
@@ -120,7 +129,7 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
         }
         else if (e.PropertyName is nameof(SettingsService.PrivacyMode) or nameof(SettingsService.PrivacyHides))
         {
-            if (Privacy) foreach (string key in _toastKeys) Services.RemoveToast(key);
+            if (Hides) foreach (string key in _toastKeys) Services.RemoveToast(key);
             Publish(true);
         }
     }
@@ -132,10 +141,10 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
     private void Activate() { _active = true; RetryFolder(); }
     private void Deactivate()
     {
-        _active = _hovered = false;
+        _active = _hovered = _dragging = false;
         _watcher?.Dispose(); _watcher = null; _timer?.Stop();
         _tracker.Clear(); _dormant = new(StringComparer.OrdinalIgnoreCase);
-        _rescanAt = _toastAt = _scheduledAt = null; _toastBatch.Clear(); _lastFinished = null;
+        _rescanAt = _toastAt = _scheduledAt = _copiedUntil = null; _toastBatch.Clear(); _lastFinished = null;
         foreach (string key in _toastKeys) Services.RemoveToast(key);
         _toastKeys.Clear(); _toastPaths.Clear(); Status = "Disabled";
         Publish(true);
@@ -224,13 +233,14 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
             {
                 var last = _toastBatch[^1];
                 string title = _toastBatch.Count == 1 ? "Download complete · Pod" : $"{_toastBatch.Count} downloads complete · Pod";
-                string body = Privacy ? "A download finished" : _toastBatch.Count == 1
+                string body = Hides ? "A download finished" : _toastBatch.Count == 1
                     ? last.DisplayName + " · " + TempFileRules.FormatBytes(last.Bytes) : $"{_toastBatch.Count} files finished";
                 Services.ShowToast("done-" + last.Id, title, body,
                     new[] { new ToastNotificationService.ToastAction("Show in folder", "show") }, DateTimeOffset.UtcNow.AddHours(1));
             }
             _toastBatch.Clear(); _toastAt = null;
         }
+        if (now >= _copiedUntil) _copiedUntil = null;
         Publish(); Schedule();
     }
 
@@ -239,16 +249,25 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
         _snapshot = _tracker.Snapshot(Services.Clock(), Settings.ShowFinished);
         Volatile.Write(ref _dormant, _tracker.DormantPaths.ToHashSet(StringComparer.OrdinalIgnoreCase));
         var s = Snapshot;
-        string signature = $"{Presentation.ContentKey}|{s.Bytes}|{s.Speed:0}|{s.ActivityStep}|{Status}|{_lastFinished?.Id}|"
+        Land(s);
+        string signature = $"{Presentation.ContentKey}|{s.Form}|{Copied}|{s.Bytes}|{s.Speed:0}|{s.ActivityStep}|{Status}|{_lastFinished?.Id}|"
             + string.Join(';', s.Rows.Select(r => $"{r.Id}:{r.DisplayName}:{r.Bytes}:{r.Speed:0}:{r.State}"));
         if (force || signature != _lastSignature)
         { _lastSignature = signature; PresentationChanged?.Invoke(this, EventArgs.Empty); StatusChanged?.Invoke(this, EventArgs.Empty); }
+    }
+    private void Land(DownloadSnapshot s)
+    {
+        var finished = s.Rows.Where(r => r.State == DownloadState.Completed).Select(r => r.Id).ToHashSet();
+        // Where nothing was shown before, there's no other colour to sweep over.
+        if (s.Form == DownloadForm.Finished && (_shownForm != DownloadForm.Finished || !finished.IsSubsetOf(_finished)))
+            Landed = FileMoment.Now(_shownForm == DownloadForm.Hidden ? null : FilesLook.Surface(_shownForm));
+        (_shownForm, _finished) = (s.Form, finished);
     }
     private void Schedule()
     {
         if (!_active || _demo != null) { _timer?.Stop(); _scheduledAt = null; return; }
         var now = Services.Clock();
-        var dates = new[] { _tracker.NextTick(now), _rescanAt, _toastAt }.Where(d => d != null).Select(d => d!.Value).ToArray();
+        var dates = new[] { _tracker.NextTick(now), _rescanAt, _toastAt, _copiedUntil }.Where(d => d != null).Select(d => d!.Value).ToArray();
         if (dates.Length == 0) { _timer?.Stop(); _scheduledAt = null; return; }
         var target = dates.Min();
         if (target - now < TimeSpan.FromMilliseconds(50)) target = now + TimeSpan.FromMilliseconds(50);
@@ -266,25 +285,29 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
         {
             var s = Snapshot;
             if (_demo == null && (!IsEnabled || s.Form == DownloadForm.Hidden)) return CardPresentation.Hidden;
-            var visibility = _hovered || _demoExpanded ? CardVisibility.Expanded : CardVisibility.Normal;
-            return new(visibility, s.Form == DownloadForm.Finished ? FinishedSurface : Surface,
-                $"{visibility}|{s.Form}|{s.Rows.Count}|{Privacy}");
+            var visibility = _hovered || _dragging || _demoExpanded ? CardVisibility.Expanded : CardVisibility.Normal;
+            // A file that lands changes the colour itself, sweeping over the card.
+            return new(visibility, FilesLook.Surface(s.Form), $"{visibility}|{Hides}", PodVisualSpec.CardHeightCollapsed,
+                ColourFades: s.Form != DownloadForm.Finished || !PodMotion.Decorative);
         }
     }
-    private DownloadsCardView CreateView()
+    public DownloadsCardView CreateView()
     {
-        var view = new DownloadsCardView();
-        view.RowPressed += RowPressed; view.OpenFolderPressed += OpenFolder;
+        var view = new DownloadsCardView { DragData = DragData };
+        view.RowPressed += RowPressed; view.OpenFolderPressed += OpenFolder; view.CopyPressed += CopyFile;
+        view.DragStarted += DragStarted; view.DragEnded += DragEnded;
         return view;
     }
-    public FrameworkElement CreateContentView() => CreateView();
-    public void ApplyContent(FrameworkElement view) => ApplyDrawerCard(view, Presentation.Visibility == CardVisibility.Expanded);
-    public void ApplyDrawerCard(FrameworkElement view, bool expanded)
-    { if (view is DownloadsCardView card) card.Apply(Snapshot, expanded, Privacy); }
+    public void Apply(DownloadsCardView view, bool expanded, bool seen) => view.Apply(new(Snapshot, expanded, Hides, Landed, Copied), seen);
     public void SetHovered(bool hovered)
-    { _hovered = hovered; _tracker.SetHeld(hovered || _drawerOpen, Services.Clock()); Publish(true); Schedule(); }
-    public void SetDrawerOpen(bool open)
-    { _drawerOpen = open; _tracker.SetHeld(open || _hovered, Services.Clock()); Publish(true); Schedule(); }
+    {
+        // A drag leaves the card at once; keep it open until the drag ends.
+        if (_dragging && !hovered) return;
+        _hovered = hovered; Hold();
+    }
+    private void DragStarted() { _dragging = true; Hold(); }
+    private void DragEnded(bool overCard) { _dragging = false; _hovered = overCard; Hold(); }
+    private void Hold() { _tracker.SetHeld(_hovered || _dragging, Services.Clock()); Publish(true); Schedule(); }
     public void OnCardClicked()
     {
         var done = Snapshot.Form == DownloadForm.Finished ? Snapshot.Rows.FirstOrDefault() : null;
@@ -297,6 +320,18 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
         if (item?.FinalPath is { } path) { Reveal(path); _tracker.Dismiss(id); Publish(true); Schedule(); }
         else OpenFolder();
     }
+    // The finished file itself, for pasting into a chat or a folder.
+    public void CopyFile(string id)
+    {
+        if (!IsDemo && (Finished(id) is not { } path || !Services.SetClipboard(ScreenshotClipboard.Files([path])))) return;
+        _copiedUntil = Services.Clock() + CopiedFor;
+        Publish(true); Schedule();
+        if (IsDemo) _dispatcher?.BeginInvoke(async () => { await Task.Delay(CopiedFor); _copiedUntil = null; Publish(true); });
+    }
+    private IDataObject? DragData(string id) => !IsDemo && Finished(id) is { } path ? ScreenshotClipboard.Files([path]) : null;
+    // Only ever a file that's still in the folder.
+    private string? Finished(string id) => _snapshot.Rows.FirstOrDefault(r => r.Id == id)?.FinalPath is { } path
+        && TempFileRules.IsDirectChild(Folder, path) && Services.FileExists(path) ? path : null;
     public void OpenFolder()
     {
         if (IsDemo) return;
@@ -354,29 +389,6 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
         }
     }
 
-    public Geometry LauncherIcon => MaterialSymbols.ArrowDownward;
-    public Color LauncherColor => FinishedSurface;
-    // The newest files, ready to drag anywhere.
-    public DrawerHome? Home
-    {
-        get
-        {
-            var files = GetRecentDownloads();
-            if (files.Count == 0)
-                return new DrawerHome("Nothing yet", null, "Nothing yet", "none", () => new FrameworkElement[]
-                {
-                    PodHome.Note("Your next download lands here, ready to drag anywhere."),
-                    PodHome.Row(PodHome.Button("Open folder", OpenFolder, filled: false, FinishedSurface))
-                });
-            var now = Services.UtcNow();
-            return new DrawerHome(Privacy ? "Last file" : files[0].DisplayName, PodHome.ShortAge(now - files[0].CreatedUtc), "Recent Downloads",
-                $"{Privacy}|" + string.Join('|', files.Select(f => f.Path + TempFileRules.FormatAge(now - f.CreatedUtc))),
-                () => new FrameworkElement[] { new RecentDownloadsExpandedView(this, large: true),
-                    PodHome.Row(PodHome.Button("Open folder", OpenFolder, filled: false, FinishedSurface)) });
-        }
-    }
-    public void HomeClicked() => OpenFolder();
-
     public void ShowDemo(DownloadsDemoKind kind)
     {
         if (kind == DownloadsDemoKind.RecentMiniCollapsed)
@@ -392,13 +404,15 @@ public sealed class DownloadsModule : IPodCardModule, IPodModuleAccess, IModuleL
         int count = kind is DownloadsDemoKind.Several or DownloadsDemoKind.FinishedSeveral ? 3 : kind == DownloadsDemoKind.ExpandedMany ? 6 : 1;
         var state = kind == DownloadsDemoKind.Paused ? DownloadState.Paused : kind is DownloadsDemoKind.Finished or DownloadsDemoKind.FinishedSeveral
             ? DownloadState.Completed : DownloadState.Active;
-        var rows = Enumerable.Range(0, count).Select(i => new DownloadRow("demo-" + i, "", "installer.exe",
-            142 * 1024 * 1024, state == DownloadState.Active ? 8.3 * 1024 * 1024 : 0, state, null, state == DownloadState.Completed ? TimeSpan.FromSeconds(12) : null, TimeSpan.Zero, state == DownloadState.Completed ? TimeSpan.FromSeconds(12) : null)).ToArray();
+        string[] names = { "Holiday photos.zip", "pod setup.exe", "Lease agreement.pdf" };
+        double[] speeds = { 8.3, 2.2, .4 };
+        var rows = Enumerable.Range(0, count).Select(i => new DownloadRow("demo-" + i, "", names[i % 3],
+            142 * 1024 * 1024 / (i + 1), state == DownloadState.Active ? speeds[i % 3] * 1024 * 1024 : 0, state, null, state == DownloadState.Completed ? TimeSpan.FromSeconds(12) : null, TimeSpan.Zero, state == DownloadState.Completed ? TimeSpan.FromSeconds(12) : null)).ToArray();
         _demo = new(rows, state == DownloadState.Completed ? DownloadForm.Finished : state == DownloadState.Paused ? DownloadForm.Paused : DownloadForm.Active,
             rows.Sum(r => r.Bytes), rows.Sum(r => r.Speed), 1);
         _demoExpanded = kind is DownloadsDemoKind.Expanded or DownloadsDemoKind.ExpandedMany or DownloadsDemoKind.Privacy;
-        _demoPrivacy = kind == DownloadsDemoKind.Privacy; _timer?.Stop(); Publish(true);
+        _demoPrivacy = kind == DownloadsDemoKind.Privacy; _copiedUntil = null; _timer?.Stop(); Publish(true);
     }
     public void StopDemo()
-    { if (_demo == null) return; _demo = null; _demoExpanded = _demoPrivacy = false; Evaluate(); }
+    { if (_demo == null) return; _demo = null; _demoExpanded = _demoPrivacy = false; _copiedUntil = null; Evaluate(); }
 }

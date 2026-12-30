@@ -39,8 +39,7 @@ Everything beyond the pod itself is a *mod* you can switch on or off, and it run
 ### Mods (each optional, in Settings → Mods)
 - **Music.** Shows what's playing in any app in the Windows media controls (Spotify, browsers, Apple Music…), with album art in a progress ring and colours taken from the art. Hover for playback controls, a player bar and volume (scroll or drag), click to switch the whole PC to another speaker or headphones, and on Windows 11 scroll past 100% for a volume boost. Switch between apps when several are playing. Nothing leaves your PC.
 - **Scrobbling (Last.fm), in Music.** Scrobbles what plays in the media controls to your Last.fm account through your own API key. Credentials are kept in Windows Credential Manager.
-- **Downloads.** Shows the file, size and speed of browser downloads in your Downloads folder, then flashes when done. Drag the finished file into any app, or click to reveal it. It never opens downloaded files.
-- **Screenshots.** When Win+PrtScn or Snipping Tool saves a screenshot, the pod shows it for five seconds. Drag it into a chat, open it, or copy its text with on-device OCR.
+- **Files.** Downloads and screenshots in one card, each with its own switch. A browser download shows its name, size, speed and its type in big letters that get heavier the faster it comes in; when it's done, drag the file into any app, copy it, or show it in its folder. pod never opens downloaded files. When Win+PrtScn or Snipping Tool saves a screenshot, the pod shows it for five seconds: drag it into a chat, open it, or copy its text with on-device OCR. When both have something to show, one waits as a circle beside the card.
 - **Pomodoro.** A focus timer with focus and break lengths and repeats; its card stays in the pod while a session runs.
 - **Dictation.** Hold Caps Lock, talk, and your words are typed where your cursor is; double-tap to go hands-free. It runs on your PC: the only thing it uses the internet for is downloading its speech model (528 MB), when you ask it to. English only. Turn it on in **Settings → Dictation**. It needs a processor with AVX2 or, on ARM64, dot product instructions.
 - **System.** Short pop-ups for what your PC just did: Caps Lock and Num Lock, plugged in or unplugged, battery low or full, battery saver, no internet, airplane mode, which app started using your mic or camera, and updates waiting for a restart. When a network needs a browser sign-in (captive portal), one click opens its page. Each pop-up has its own switch. For the two lock keys, Windows tells pod about every key press; pod ignores all the others and keeps nothing.
@@ -116,7 +115,7 @@ To build the installers, fetch the dictation engine once, then build each archit
 | Folder | What's in it |
 |---|---|
 | `MainWindow*.cs`, `App.xaml*` | The pod window, split by feature (AOD, snow, festive, edge light, launcher, hiding, displays) |
-| `Modules/` | Mods (Music, Downloads, Screenshots, Pomodoro, System, Scrobbler, Calendar, Dictation) and the minis |
+| `Modules/` | Mods (Music, Files (Downloads and Screenshots), Pomodoro, System, Scrobbler, Calendar, Dictation) and the minis |
 | `Views/`, `Controls/` | Settings window (`Views/PodSettings`), overlays and custom controls |
 | `Native/` | Antigravity server discovery and approvals, battery, Win32 calls |
 | `Hook/`, `HookCli/`, `Install/`, `Ipc/` | Hook handler, the `agPod-hook.exe` program, hook installation, named-pipe messaging |

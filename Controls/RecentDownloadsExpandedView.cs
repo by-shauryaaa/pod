@@ -14,7 +14,7 @@ namespace AgyPet.Controls;
 
 // One row in the Recent Downloads expanded view (§3.4):
 // Translucent box (0.16 black, radius 6, padding 4, 37 high), file name (12 SemiBold) + size & age (10 SemiBold/Medium).
-public sealed class RecentDownloadRowView : Button
+public sealed class RecentDownloadRowView : DragButton
 {
     private readonly TextBlock _nameText = new()
     {
@@ -31,44 +31,35 @@ public sealed class RecentDownloadRowView : Button
         FontSize = 10, FontWeight = FontWeights.Medium, Foreground = Brushes.Black,
         Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
     };
-    private Point? _pressedAt;
     public string Path { get; set; } = "";
     public string DisplayName => _nameText.Text;
     public string SizeText => _sizeText.Text;
     public string AgeText => _ageText.Text;
-    public event Action<RecentDownloadRowView>? DragRequested;
 
-    // large: the drawer's slightly bigger rows.
-    public RecentDownloadRowView(bool large = false)
+    public RecentDownloadRowView()
     {
-        Height = large ? 42 : 37;
-        Margin = new Thickness(0, 0, 0, large ? 5 : 6);
+        Height = 37;
+        Margin = new Thickness(0, 0, 0, 6);
         HorizontalAlignment = HorizontalAlignment.Stretch;
         Padding = new Thickness(0);
         Cursor = Cursors.Hand;
         Focusable = false;
 
-        if (large)
-        {
-            _nameText.FontSize = 13;
-            _nameText.Height = 18;
-            _sizeText.FontSize = _ageText.FontSize = 11;
-        }
         _nameText.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
         _sizeText.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
         _ageText.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
 
-        var detailRow = new StackPanel { Orientation = Orientation.Horizontal, Height = large ? 15 : 13 };
+        var detailRow = new StackPanel { Orientation = Orientation.Horizontal, Height = 13 };
         detailRow.Children.Add(_sizeText);
         detailRow.Children.Add(_ageText);
 
-        var stack = new StackPanel { Margin = large ? new Thickness(8, 4, 8, 4) : new Thickness(4) };
+        var stack = new StackPanel { Margin = new Thickness(4) };
         stack.Children.Add(_nameText);
         stack.Children.Add(detailRow);
 
         var borderFactory = new FrameworkElementFactory(typeof(Border));
         borderFactory.SetValue(Border.BackgroundProperty, new SolidColorBrush(PodVisualSpec.TransparentBlackBox));
-        borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(large ? 10 : 6));
+        borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
         borderFactory.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
 
         Template = new ControlTemplate(typeof(Button)) { VisualTree = borderFactory };
@@ -82,30 +73,6 @@ public sealed class RecentDownloadRowView : Button
         _sizeText.Text = size;
         _ageText.Text = age;
         AutomationProperties.SetName(this, $"{name}, {size}, {age}; show in folder, drag to share");
-    }
-
-    protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
-    {
-        _pressedAt = e.GetPosition(this);
-        base.OnPreviewMouseLeftButtonDown(e);
-    }
-
-    protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)
-    {
-        _pressedAt = null;
-        base.OnPreviewMouseLeftButtonUp(e);
-    }
-
-    protected override void OnPreviewMouseMove(MouseEventArgs e)
-    {
-        base.OnPreviewMouseMove(e);
-        if (_pressedAt is not { } start || e.LeftButton != MouseButtonState.Pressed) { _pressedAt = null; return; }
-        var delta = e.GetPosition(this) - start;
-        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance
-            && Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        _pressedAt = null;
-        ReleaseMouseCapture();
-        DragRequested?.Invoke(this);
     }
 }
 
@@ -130,14 +97,9 @@ public sealed class RecentDownloadsExpandedView : StackPanel
     public Button OpenFolderButton => _openFolderButton;
     public IEnumerable<RecentDownloadRowView> Rows => _rowsPanel.Children.OfType<RecentDownloadRowView>();
 
-    private readonly bool _large;
-
-    // large: bigger rows and no folder button, for the drawer's home state (which has its own).
-    public RecentDownloadsExpandedView(DownloadsModule module, bool large = false)
+    public RecentDownloadsExpandedView(DownloadsModule module)
     {
         _module = module;
-        _large = large;
-        if (large) Margin = new Thickness(0, 0, 0, -5); // the last row's own gap
         _emptyText.SetResourceReference(TextBlock.FontFamilyProperty, "Geist");
 
         Children.Add(_rowsPanel);
@@ -172,7 +134,7 @@ public sealed class RecentDownloadsExpandedView : StackPanel
         };
         AutomationProperties.SetName(_openFolderButton, "Open Downloads folder");
         _openFolderButton.Click += (_, _) => _module.OpenFolder();
-        if (!large) Children.Add(_openFolderButton);
+        Children.Add(_openFolderButton);
 
         Apply();
     }
@@ -199,27 +161,13 @@ public sealed class RecentDownloadsExpandedView : StackPanel
                 string size = TempFileRules.FormatBytes(file.Bytes);
                 string age = TempFileRules.FormatAge(now - file.CreatedUtc);
 
-                var rowView = new RecentDownloadRowView(_large);
+                var rowView = new RecentDownloadRowView();
                 rowView.Apply(name, size, age, file.Path);
                 rowView.Click += (_, _) => _module.Services.Reveal(file.Path);
-                rowView.DragRequested += _ => StartDrag(rowView, file.Path);
+                rowView.DragRequested += () => rowView.Drag(AgyPet.Modules.Screenshots.ScreenshotClipboard.Files([file.Path]));
                 _rowsPanel.Children.Add(rowView);
             }
         }
     }
 
-    private void StartDrag(RecentDownloadRowView row, string path)
-    {
-        if (MainWindow.Instance != null) MainWindow.Instance.AodView.IsDragging = true;
-        try
-        {
-            var data = new DataObject(DataFormats.FileDrop, new[] { path });
-            DragDrop.DoDragDrop(row, data, DragDropEffects.Copy);
-        }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException) { }
-        finally
-        {
-            if (MainWindow.Instance != null) MainWindow.Instance.AodView.IsDragging = false;
-        }
-    }
 }

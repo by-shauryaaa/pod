@@ -27,6 +27,7 @@ using AgyPet.Modules.Calendar;
 using AgyPet.Modules.SystemMod;
 
 using AgyPet.Modules.Downloads;
+using AgyPet.Modules.Files;
 
 using AgyPet.Modules.Minis;
 
@@ -363,24 +364,10 @@ public sealed class OverviewPage : SettingsPage
 
 
 
-            ("screenshots", "Screenshots", SettingsIcons.Screenshots, ModColors.Screenshots,
-
-                () => SettingsService.Instance.ScreenshotsEnabled,
-
-                on => SettingsService.Instance.ScreenshotsEnabled = on,
-
-                GetScreenshotsStatus),
-
-
-
-            ("downloads", "Downloads", SettingsIcons.Downloads, ModColors.Downloads,
-
-                () => SettingsService.Instance.DownloadsEnabled,
-
-                on => SettingsService.Instance.DownloadsEnabled = on,
-
-                GetDownloadsStatus),
-
+            ("files", "Files", SettingsIcons.Files, ModColors.Files,
+                () => SettingsService.Instance.FilesEnabled,
+                on => SettingsService.Instance.FilesEnabled = on,
+                GetFilesStatus),
             ("dictation", "Dictation", SettingsIcons.Dictation, ModColors.Dictation,
                 () => SettingsService.Instance.DictationEnabled,
                 on => SettingsService.Instance.DictationEnabled = on,
@@ -903,29 +890,7 @@ public sealed class OverviewPage : SettingsPage
 
 
 
-    private static string GetScreenshotsStatus()
-
-    {
-
-        var s = ModuleRegistry.Get(ScreenshotsModule.ModuleId) as ScreenshotsModule;
-
-        return s?.Status ?? "Off";
-
-    }
-
-
-
-    private static string GetDownloadsStatus()
-
-    {
-
-        var d = ModuleRegistry.Get(DownloadsModule.ModuleId) as DownloadsModule;
-
-        return d?.Status ?? "Off";
-
-    }
-
-
+    private static string GetFilesStatus() => (ModuleRegistry.Get(FilesModule.ModuleId) as FilesModule)?.Status ?? "Off";
 
     private static string GetSystemStatus() => (ModuleRegistry.Get(SystemModule.ModuleId) as SystemModule)?.Status ?? "Off";
 
