@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using AgyPet.Boost;
 using AgyPet.Config;
 using AgyPet.Modules.Calendar;
 using AgyPet.Modules.Scrobbler.LastFm;
@@ -53,6 +54,8 @@ public static class AppDataStore
     // Signs out of Google and Last.fm, deletes settings, cache, logs and the speech model. Antigravity hooks and startup stay as they are.
     public static async Task EraseEverythingAsync(ISecretStore? secrets = null, System.Net.Http.HttpClient? http = null)
     {
+        // Boosted apps get their own volume back first. The file stays while an app is closed: pod puts that one back when it opens.
+        try { await Task.Run(() => new SavedVolumes(LocalDir).PutBackEverything()); } catch (Exception) { }
         var store = secrets ?? CredentialManagerStore.Instance;
         using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
         {
@@ -85,6 +88,11 @@ public static class AppDataStore
     public static async Task PurgeForUninstallAsync(ISecretStore? secrets = null, System.Net.Http.HttpClient? http = null, Action? disableStartup = null)
     {
         await EraseEverythingAsync(secrets, http);
+        foreach (string file in new[] { "volume-boost.json", "volume-boost.json.bad", "volume-boost.json.new" })
+        {
+            try { File.Delete(Path.Combine(LocalDir, file)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
         try { (disableStartup ?? (() => StartupRegistration.SetEnabled(false)))(); } catch (Exception) { }
         foreach (string dir in new[] { RoamingDir, LegacyDir })
         {

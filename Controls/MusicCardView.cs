@@ -102,6 +102,7 @@ public sealed class MusicCardView : Grid
     public event Action? PlayPausePressed, PreviousPressed, NextPressed, ArtPressed, PreviousSourcePressed, NextSourcePressed;
     public event Action<double>? SeekCommitted;
     public event Action<int>? VolumeChangeRequested;
+    public event Action? BoostPressed;
 
     public MusicCardView()
     {
@@ -176,6 +177,7 @@ public sealed class MusicCardView : Grid
 
         // Output pill: volume and device (scroll to change the volume)
         _output.VolumeChangeRequested += delta => VolumeChangeRequested?.Invoke(delta);
+        _output.BoostPressed += () => BoostPressed?.Invoke();
         _expanded.Children.Add(_output);
 
         // App pill: 184 × 19, 1 px black outline, radius 12, padding 2/4: arrow_back_ios_new 12, the app name (centred), arrow_forward_ios 12
@@ -261,7 +263,7 @@ public sealed class MusicCardView : Grid
     }
 
     public void Apply(NowPlayingState state, string appName, bool expanded, BitmapSource? art, OutputVolume? volume = null, string? device = null,
-        BitmapSource? nextArt = null, Color? nextSurface = null, int slideToken = 0, Color? currentSurface = null)
+        BitmapSource? nextArt = null, Color? nextSurface = null, int slideToken = 0, Color? currentSurface = null, MusicBoost? boost = null)
     {
         _normal.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
         _expanded.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
@@ -309,7 +311,7 @@ public sealed class MusicCardView : Grid
         }
         AutomationProperties.SetName(_art, "Open " + appName);
 
-        _output.Apply(volume, device);
+        _output.Apply(volume, device, boost, new SolidColorBrush(surface));
 
         _seek.Apply(state.Progress, state.CanSeek, new SolidColorBrush(surface));
         AutomationProperties.SetName(_seek, state.Progress == null ? "Seek unavailable" : $"Seek, {Spoken(state.Position)} of {Spoken(state.Duration)}");
