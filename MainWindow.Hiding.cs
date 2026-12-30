@@ -17,8 +17,21 @@ public partial class MainWindow
     public bool IsPodHidden()
     {
         if (PodPause.IsPaused) return true;
-        if (PetStateManager.Instance.PendingCount > 0) return false;
+        if (PetStateManager.Instance.PendingCount > 0 || IsCardTakingOver) return false;
         return SettingsService.Instance.HideInFullscreen && _aodFullscreen;
+    }
+
+    // A card you asked for just now (CardPresentation.TakesOver).
+    private bool IsCardTakingOver => _cards.Any(c => c.Module.Presentation.TakesOver);
+
+    // Clears whatever would hide such a card. Runs for every change of a card, so it looks before it does anything.
+    private void MakeWayFor(IPodCardModule module)
+    {
+        if (!module.Presentation.TakesOver) return;
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => MakeWayFor(module)); return; }
+        if (_launcher.IsOpen) CloseModuleDrawer();
+        if (_aod.IsPeeking) _aod.EndPeek();
+        if (_aodView.IsAnyMiniExpanded) _aodView.CollapseExpanded();
     }
 
     private void StartModules()

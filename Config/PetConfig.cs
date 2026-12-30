@@ -93,6 +93,7 @@ public class AppConfigData
     public ScreenshotsSettings Screenshots { get; set; } = new();
     public MusicSettings Music { get; set; } = new();
     public ScrobblerSettings Scrobbler { get; set; } = new();
+    public DictationSettings Dictation { get; set; } = new();
 
     // Always-on display
     public AodSettings Aod { get; set; } = new();
@@ -154,6 +155,8 @@ public static class PetConfig
                     data.Music.Normalize();
                     data.Scrobbler ??= new();
                     data.Scrobbler.Normalize();
+                    data.Dictation ??= new DictationSettings();
+                    data.Dictation.Normalize();
                     data.Aod ??= new();
                     data.Aod.Normalize();
                     data.Snow ??= new();

@@ -370,6 +370,7 @@ public partial class MainWindow : Window
             card.MorphStarted += (s, e) => OnCardMorphStarted();
 
             card.AppliedChanged += (s, e) => OnCardCriticalChanged((PodCardHost)s!);
+            module.PresentationChanged += (_, _) => MakeWayFor(module);
 
             _cards.Add(card);
 
@@ -954,7 +955,7 @@ public partial class MainWindow : Window
 
         var (offsets, shellWidth) = ComputeOffsets(c => c == card
 
-            ? PodVisualSpec.GetCardWidth(presentation.Visibility, c.Module.NormalSize)
+            ? PodVisualSpec.GetCardWidth(presentation, c.Module.NormalSize)
 
             : c.Applied.Visibility == CardVisibility.Hidden ? 0.0 : c.TargetWidth);
 

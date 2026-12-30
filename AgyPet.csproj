@@ -18,6 +18,7 @@
   <ItemGroup>
     <Compile Remove="Tests\**\*.cs" />
     <Compile Remove="HookCli\**\*.cs" />
+    <Compile Remove="DictationEngine\**\*.cs" />
     <Resource Include="Assets\app.ico" />
     <Resource Include="Assets\Fonts\Geist\static\Geist-Medium.ttf" />
     <Resource Include="Assets\Fonts\Geist\static\Geist-SemiBold.ttf" />
@@ -25,6 +26,22 @@
     <Resource Include="Assets\Fonts\Geist_Mono\static\GeistMono-Medium.ttf" />
     <Resource Include="Assets\Fonts\Geist_Mono\static\GeistMono-ExtraLight.ttf" />
   </ItemGroup>
+
+  <!-- The dictation engine, built by .github/workflows/dictation-engine.yml and fetched by scripts/Get-DictationEngine.ps1.
+       Without it pod still builds and runs; only Dictation can't work. -->
+  <PropertyGroup>
+    <DictationEngineRid>$(RuntimeIdentifier)</DictationEngineRid>
+    <DictationEngineRid Condition="'$(DictationEngineRid)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</DictationEngineRid>
+    <DictationEngineDll>$(MSBuildThisFileDirectory)DictationEngine\bin\$(DictationEngineRid)\pod-speech.dll</DictationEngineDll>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(DictationEngineDll)')">
+    <None Include="$(DictationEngineDll)" Link="pod-speech.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- A release without it would offer a mod that can't work. -->
+  <Target Name="RequireDictationEngine" BeforeTargets="PrepareForPublish" Condition="!Exists('$(DictationEngineDll)')">
+    <Error Text="The dictation engine for $(DictationEngineRid) is missing. Run scripts\Get-DictationEngine.ps1 first." />
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />

@@ -1,0 +1,20 @@
+EXPORTS
+    transcribe_version
+    transcribe_version_commit
+    transcribe_status_string
+    transcribe_abi_struct_size
+    transcribe_log_set
+    transcribe_model_load_params_init
+    transcribe_model_load_file
+    transcribe_model_free
+    transcribe_model_supports
+    transcribe_model_backend
+    transcribe_session_params_init
+    transcribe_session_init
+    transcribe_session_free
+    transcribe_run_params_init
+    transcribe_run
+    transcribe_set_abort_callback
+    transcribe_full_text
+    transcribe_timings_init
+    transcribe_get_timings

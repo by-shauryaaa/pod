@@ -26,6 +26,8 @@ public sealed class PodCardHost : Border
     private readonly DispatcherTimer _hoverCollapseTimer = new();
     private bool _isHovering;
     private bool _initialized;
+    private bool _resizing; // only the width changes, so the content stays
+    private bool _appearing; // from nothing: there is no old content to fade out
 
     private readonly Stopwatch _morphClock = new();
     private double _startW, _targetW, _startH, _targetH;
@@ -106,7 +108,7 @@ public sealed class PodCardHost : Border
     {
         var p = Module.Presentation;
         Module.ApplyContent(_active);
-        _targetW = PodVisualSpec.GetCardWidth(p.Visibility, Module.NormalSize);
+        _targetW = PodVisualSpec.GetCardWidth(p, Module.NormalSize);
         _targetH = MeasureHeight(p, _active, _targetW);
         _targetColor = p.Visibility == CardVisibility.Hidden ? Colors.Transparent : p.CardColor;
         Width = _targetW;
@@ -159,7 +161,10 @@ public sealed class PodCardHost : Border
         }
         Module.ApplyContent(_active);
         if (IsMorphing) Module.ApplyContent(_incoming);
+        bool wasCritical = Applied.HoldsPointerCriticalUi;
         Applied = p;
+        if (!IsMorphing || _resizing) Resize();
+        if (wasCritical != p.HoldsPointerCriticalUi) AppliedChanged?.Invoke(this, EventArgs.Empty);
 
         if (p.Visibility == CardVisibility.Expanded)
         {
@@ -177,8 +182,20 @@ public sealed class PodCardHost : Border
         }
     }
 
+    private void Resize()
+    {
+        double width = PodVisualSpec.GetCardWidth(Applied, Module.NormalSize);
+        if (Math.Abs(width - _targetW) < 0.01) return;
+        (_startW, _startH, _startColor) = (Width, Height, _targetColor);
+        _targetW = width;
+        _resizing = IsMorphing = true;
+        _morphClock.Restart();
+        MorphStarted?.Invoke(this, EventArgs.Empty);
+    }
+
     private void StartMorph(CardPresentation p)
     {
+        _resizing = false;
         Module.ApplyContent(_incoming);
         _incoming.UpdateLayout();
 
@@ -186,7 +203,7 @@ public sealed class PodCardHost : Border
         _startW = Width;
         _startH = Height;
         _startColor = (Background as SolidColorBrush)?.Color ?? Colors.Transparent;
-        bool appearing = Visibility != Visibility.Visible;
+        bool appearing = _appearing = Visibility != Visibility.Visible;
         if (appearing)
         {
             // Appearing cards grow out of the shell from zero width in their own colour.
@@ -214,7 +231,7 @@ public sealed class PodCardHost : Border
             _mesh.Visibility = Visibility.Collapsed;
         }
 
-        _targetW = PodVisualSpec.GetCardWidth(p.Visibility, Module.NormalSize);
+        _targetW = PodVisualSpec.GetCardWidth(p, Module.NormalSize);
         _targetH = hiding ? _startH : MeasureHeight(p, _incoming, _targetW);
         _targetColor = hiding ? _startColor : p.CardColor;
 
@@ -247,8 +264,16 @@ public sealed class PodCardHost : Border
         Height = _startH + (_targetH - _startH) * ease;
         Background = new SolidColorBrush(Lerp(_startColor, _targetColor, ease));
 
+        if (_resizing)
+        {
+            if (progress < 1.0) return true;
+            _resizing = IsMorphing = false;
+            _morphClock.Stop();
+            return false;
+        }
+
         // Outgoing layer fades out quickly (0–0.4); incoming fades in (0.25–1.0).
-        _active.Opacity = 1.0 - Math.Clamp(progress / 0.4, 0.0, 1.0);
+        _active.Opacity = _appearing ? 0.0 : 1.0 - Math.Clamp(progress / 0.4, 0.0, 1.0);
         _incoming.Opacity = Applied.Visibility == CardVisibility.Hidden ? 0.0 : Math.Clamp((progress - 0.25) / 0.75, 0.0, 1.0);
 
         if (progress < 1.0) return true;
@@ -265,7 +290,8 @@ public sealed class PodCardHost : Border
         _active.IsHitTestVisible = true;
         _incoming.IsHitTestVisible = false;
         if (Applied.Visibility == CardVisibility.Hidden) Visibility = Visibility.Collapsed;
-        return false;
+        Resize(); // in case another width was asked for meanwhile
+        return IsMorphing;
     }
 
     protected override void OnMouseEnter(MouseEventArgs e)

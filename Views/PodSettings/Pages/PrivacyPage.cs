@@ -255,9 +255,11 @@ public sealed class PrivacyPage : SettingsPage
     {
         var owner = Window.GetWindow(this);
         if (MessageBox.Show(owner!,
-                "Erase everything pod keeps on this PC?\n\nThis signs out of Google and Last.fm, deletes your settings, cache and logs, "
+                "Erase everything pod keeps on this PC?\n\nThis signs out of Google and Last.fm, deletes your settings, cache, logs and Dictation\u2019s speech model, "
                 + "and restarts pod. Antigravity hooks stay installed.",
                 "Erase everything", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        // Dictation holds its model open, and would start it again at the next key press.
+        (ModuleRegistry.Get(AgyPet.Modules.Dictation.DictationModule.ModuleId) as AgyPet.Modules.Dictation.DictationModule)?.Stop();
         await AppDataStore.EraseEverythingAsync();
         AppDataStore.Restart();
     }

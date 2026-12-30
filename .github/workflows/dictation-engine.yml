@@ -1,0 +1,81 @@
+name: Dictation engine
+
+# Builds the speech engine DLL for the Dictation mod. It publishes nothing: the files are kept as build artifacts.
+on:
+  push:
+    branches: [main, dictation]
+    paths: ['DictationEngine/CMakeLists.txt', 'DictationEngine/pod*', '.github/workflows/dictation-engine.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TRANSCRIBE_COMMIT: fcdf11ce393741db1bf7a84c9d3b6d74c6684866 # v0.6.0
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: win-arm64
+            runner: windows-11-arm
+            vcvars: arm64
+            compiler: clang-cl
+            target: -DCMAKE_C_COMPILER_TARGET=aarch64-pc-windows-msvc -DCMAKE_CXX_COMPILER_TARGET=aarch64-pc-windows-msvc -DCMAKE_RC_COMPILER=llvm-rc
+            # No i8mm: it turns off ggml's faster matrix code, and measured 10-25% slower on a Snapdragon X Plus.
+            flags: -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16
+          - name: win-x64
+            runner: windows-2025
+            vcvars: x64
+            compiler: cl
+            target: ''
+            flags: -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: handy-computer/transcribe.cpp
+          ref: ${{ env.TRANSCRIBE_COMMIT }}
+          path: transcribe.cpp
+
+      # ggml needs Clang for a portable ARM build. The x64 machine's Clang is older than its C++ library accepts.
+      - name: Build
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set VS=%%i
+          call "%VS%\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.vcvars }} || exit /b 1
+          set "PATH=%ProgramFiles%\LLVM\bin;%PATH%"
+          cmake -S DictationEngine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+            -DCMAKE_C_COMPILER=${{ matrix.compiler }} -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} ${{ matrix.target }} ^
+            "-DTRANSCRIBE_DIR=%CD:\=/%/transcribe.cpp" ${{ matrix.flags }} || exit /b 1
+          cmake --build build --target pod_speech || exit /b 1
+          dumpbin /nologo /dependents build\out\pod-speech.dll
+          dumpbin /nologo /headers build\out\pod-speech.dll | findstr /i machine
+
+      - name: Check it loads
+        shell: pwsh
+        run: |
+          $dll = (Resolve-Path build/out/pod-speech.dll).Path.Replace('\', '\\')
+          Add-Type -Namespace Pod -Name Speech -MemberDefinition @"
+          [System.Runtime.InteropServices.DllImport("$dll")] public static extern System.IntPtr transcribe_version();
+          "@
+          $version = [Runtime.InteropServices.Marshal]::PtrToStringUTF8([Pod.Speech]::transcribe_version())
+          "Engine $version"
+          if ($version -ne '0.6.0') { throw "Expected 0.6.0, got $version" }
+          Copy-Item transcribe.cpp/LICENSE build/out/LICENSE-transcribe.cpp.txt
+          Copy-Item transcribe.cpp/ggml/LICENSE build/out/LICENSE-ggml.txt
+          Get-ChildItem build/out | ForEach-Object { '{0}  {1:N0} bytes  {2}' -f $_.Name, $_.Length, (Get-FileHash $_.FullName).Hash }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pod-speech-${{ matrix.name }}
+          path: |
+            build/out/pod-speech.dll
+            build/out/LICENSE-*.txt
+          if-no-files-found: error
+          retention-days: 90

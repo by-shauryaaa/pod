@@ -10,6 +10,13 @@ public static class FullscreenState
 
     private const int QUNS_BUSY = 2, QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4;
 
+    // Only a full-screen 3D app, which in practice means a game. Games in a borderless window don't count.
+    public static bool IsGame()
+    {
+        try { return SHQueryUserNotificationState(out int state) == 0 && state == QUNS_RUNNING_D3D_FULL_SCREEN; }
+        catch { return false; }
+    }
+
     public static bool IsActive()
     {
         try

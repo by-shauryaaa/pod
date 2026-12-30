@@ -70,7 +70,7 @@ public partial class MainWindow
     private void AodSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is not (nameof(SettingsService.Aod) or nameof(SettingsService.AodEnabled)
-            or nameof(SettingsService.ScreenshotsEnabled) or nameof(SettingsService.DownloadsEnabled)
+            or nameof(SettingsService.ScreenshotsEnabled) or nameof(SettingsService.DownloadsEnabled) or nameof(SettingsService.DictationEnabled)
             or nameof(SettingsService.EnableAntigravity) or null or "")) return;
         Dispatcher.BeginInvoke(() =>
         {
@@ -180,7 +180,7 @@ public partial class MainWindow
     public void TouchTopEdge() => OnTopEdgeTouched();
 
     private bool CanShowAodOverCards() =>
-        _aodView.MiniCount > 0 && !_launcher.IsOpen && !UserActivity.Instance.IsLocked
+        _aodView.MiniCount > 0 && !_launcher.IsOpen && !IsCardTakingOver && !UserActivity.Instance.IsLocked
         && !_cards.Any(c => c.Applied.HoldsPointerCriticalUi || c.Module.Presentation.HoldsPointerCriticalUi);
 
     // The cards and their shell vanish at once (and take no pointer input) while the AOD is shown over them.

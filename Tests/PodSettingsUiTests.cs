@@ -49,7 +49,7 @@ public static class PodSettingsUiTests
 
         "overview", "aod", "pod", "edgelight", "festive", "calendar", "music", "pomodoro",
 
-        "screenshots", "downloads", "captiveportal", "weather",
+        "screenshots", "downloads", "dictation", "captiveportal", "weather",
 
         "antigravity", "privacy", "about"
 
@@ -556,7 +556,7 @@ public static class PodSettingsUiTests
     {
         var skip = new HashSet<string> { "Launch at startup", "Cycle all states" }; // registry; a preview control
         int swept = 0;
-        foreach (var page in new[] { "overview", "aod", "pod", "edgelight", "festive", "music", "pomodoro", "screenshots", "downloads", "captiveportal", "antigravity", "privacy", "about" })
+        foreach (var page in new[] { "overview", "aod", "pod", "edgelight", "festive", "music", "pomodoro", "screenshots", "downloads", "dictation", "captiveportal", "antigravity", "privacy", "about" })
         {
             window.NavigateTo(page);
             window.UpdateLayout();

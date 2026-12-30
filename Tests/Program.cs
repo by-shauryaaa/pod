@@ -25,6 +25,9 @@ static partial class Program
         bool live = args.Contains("--ui-probe") || args.Contains("--live") || args.Contains("--deny-probe");
         string? tempConfig = live ? null : Path.Combine(Path.GetTempPath(), $"agpod-test-config-{Guid.NewGuid():N}.json");
         AgyPet.Config.PetConfig.PathOverride = tempConfig;
+        // Switching a setting off can delete files, so tests never see the real folder.
+        string tempLocal = Path.Combine(Path.GetTempPath(), $"agpod-test-local-{Guid.NewGuid():N}");
+        AgyPet.Utils.AppDataStore.LocalDir = tempLocal;
         AgyPet.MainWindow.AutoStartFirstRun = false;
         try
         {
@@ -32,12 +35,27 @@ static partial class Program
         }
         finally
         {
+            if (Directory.Exists(tempLocal)) Directory.Delete(tempLocal, true);
             if (tempConfig != null && File.Exists(tempConfig)) File.Delete(tempConfig);
         }
     }
 
     static void RunMode(string[] args)
     {
+        if (args.Contains("--ui-paste")) { CreateTestApp().ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown; PasteTests.Ui(args); return; }
+        if (args.Contains("--dictation-split")) { DictationTests.SplitAsync(args[^2], args[^1]).GetAwaiter().GetResult(); return; }
+        if (args.Contains("--dictation-engine")) { DictationTests.EngineAsync(args[^2], args[^1]).GetAwaiter().GetResult(); return; }
+        if (args.Contains("--ui-media")) { DictationTests.RealPlayers(args[^1]); return; }
+        if (args.Contains("--dictation-hear")) { DictationTests.HearAsync(args[^2], args[^1]).GetAwaiter().GetResult(); return; }
+        if (args.Contains("--dictation-prose")) { DictationTests.Prose(args[^1]); return; }
+        if (args.Contains("--dictation-tail")) { DictationTests.TailLoss(args[^1]); return; }
+        if (args.Contains("--dictation-voice")) { DictationTests.Voice(args[^2], args[^1]); return; }
+        if (args.Contains("--ui-dictation-pill")) { CreateTestApp().ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown; DictationTests.PillUi(); return; }
+        if (args.Contains("--dictation-faces")) { DictationTests.Faces(args[^1]); return; }
+        if (args.Contains("--ui-dictation-setup")) { CreateTestApp(); DictationTests.SetupUi(); return; }
+        if (args.Contains("--ui-dictation-first")) { CreateTestApp(); DictationTests.FirstDictation(args[^2], args[^1], CreateQuietPod); return; }
+        if (args.Contains("--ui-dictation")) { CreateTestApp(); DictationTests.Ui(args[^2], args[^1], CreateQuietPod); return; }
+        if (args.Contains("--dictation")) { DictationTests.Run(); PasteTests.Run(); return; }
         if (args.Contains("--ui-probe")) { RunUiProbe(); return; }
         if (args.Contains("--ui-style")) { RunUiStylePreview(); return; }
         if (args.Contains("--ui-host")) { RunUiHostTest(); return; }
@@ -75,6 +93,8 @@ static partial class Program
         CaptivePortalTests.Run();
         CalendarTests.Run();
         PomodoroTests.Run();
+        DictationTests.Run();
+        PasteTests.Run();
         DownloadsTests.Run();
         ScreenshotsTests.Run();
         MusicTests.Run();

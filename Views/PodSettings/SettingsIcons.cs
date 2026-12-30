@@ -15,12 +15,14 @@ public static class SettingsIcons
     public static Geometry Pomodoro => MaterialSymbols.Nutrition;
     public static Geometry Screenshots => MaterialSymbols.ScreenshotFrame2;
     public static Geometry Downloads => MaterialSymbols.DownloadRounded;
+    public static Geometry Dictation => MaterialSymbols.Mic;
     public static Geometry Wifi => MaterialSymbols.WifiRounded;
     public static Geometry Weather => MaterialSymbols.PartlyCloudyDay;
     public static Geometry Antigravity => MaterialSymbols.Antigravity;
     public static Geometry Privacy => MaterialSymbols.Shield;
     public static Geometry About => MaterialSymbols.Info;
     public static Geometry Info => MaterialSymbols.Info;
+    public static Geometry Close => MaterialSymbols.Close;
     public static Geometry Search => MaterialSymbols.Search;
     public static Geometry DragHandle => MaterialSymbols.DragIndicator;
     public static Geometry ExpandMore => MaterialSymbols.ExpandMore;
@@ -47,6 +49,7 @@ public static class SettingsIcons
         "pomodoro" => Pomodoro,
         "screenshots" => Screenshots,
         "downloads" => Downloads,
+        "dictation" => Dictation,
         "captiveportal" or "wifi" => Wifi,
         "weather" => Weather,
         "antigravity" => Antigravity,
