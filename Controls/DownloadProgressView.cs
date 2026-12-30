@@ -10,7 +10,7 @@ namespace AgyPet.Controls;
 public sealed class DownloadProgressView : StackPanel
 {
     private readonly ModelDownload _download;
-    private readonly TextBlock _big = PodHome.Giant("", 34), _note = PodHome.Note("");
+    private readonly TextBlock _big = PodHome.Giant("", 34, font: "Allo"), _note = PodHome.Note("", "Allo");
     private readonly ScaleTransform _filled = new(0, 1);
 
     public DownloadProgressView(ModelDownload download)

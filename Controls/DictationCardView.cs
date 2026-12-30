@@ -12,8 +12,8 @@ using AgyPet.Modules.Dictation;
 
 namespace AgyPet.Controls;
 
-// What the card says when the face alone can't. The button is optional; Help says what it does.
-public sealed record DictationMessage(string Text, Geometry Icon, Geometry? ButtonIcon = null, string Help = "");
+// What the card says when the face alone can't. The icons are SystemShapes; the button is optional and Help says what it does.
+public sealed record DictationMessage(string Text, int Icon, int? ButtonIcon = null, string Help = "");
 
 // The dictation card: one drawn face, which gives way to a message with a button, or gets Cancel and Finish beside it while
 // you talk hands-free. It asks for the current face on every frame, but only while it can be seen and something moves.
@@ -22,7 +22,8 @@ public sealed class DictationCardView : Grid
     // The face lands first, then it makes room for the words.
     public static readonly TimeSpan MessageDelay = TimeSpan.FromMilliseconds(550);
     public const double HandsFreeWidth = 148;
-    private const double PaddingLeft = 13, PaddingRight = 15, Gap = 8, IconSize = 20, BadgeSize = 30, BadgeInset = 5, SideWidth = 32;
+    private const double WordsAfter = 90, BadgeAfter = 260, SidesAfter = 120; // milliseconds
+    private const double PaddingLeft = 13, PaddingRight = 15, Gap = 8, IconSize = 20, BadgeSize = 30, BadgeInset = 5, SideWidth = 32, TextSize = 14, LineHeight = 18;
 
     private sealed class Drawing(DictationCardView card) : FrameworkElement
     {
@@ -56,8 +57,8 @@ public sealed class DictationCardView : Grid
 
     public Button Button { get; } = new() { Template = Badge, Width = BadgeSize, Height = BadgeSize, Focusable = false, Margin = new Thickness(Gap, 0, 0, 0),
         VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
-    public Button Cancel { get; } = SideButton("Cancel", MaterialSymbols.Close, HorizontalAlignment.Left);
-    public Button Finish { get; } = SideButton("Finish", MaterialSymbols.Check, HorizontalAlignment.Right);
+    public Button Cancel { get; } = SideButton("Cancel", SystemShapes.Close, HorizontalAlignment.Left);
+    public Button Finish { get; } = SideButton("Finish", SystemShapes.Check, HorizontalAlignment.Right);
     public bool IsMoving => _moving;
     public DictationFace Face => _face;
     public DictationMessage? Message => _message;
@@ -71,16 +72,19 @@ public sealed class DictationCardView : Grid
         Button.RenderTransform = new ScaleTransform();
         foreach (UIElement child in new UIElement[] { _drawing, _words, Cancel, Finish }) Children.Add(child);
         Button.Click += (_, _) => pressed();
+        // It outlives its icons, which come and go with the messages.
+        Button.MouseEnter += (_, _) => (Button.Content as MovingIcon)?.Point(true);
+        Button.MouseLeave += (_, _) => (Button.Content as MovingIcon)?.Point(false);
         Cancel.Click += (_, _) => cancel?.Invoke();
         Finish.Click += (_, _) => finish?.Invoke();
         AutomationProperties.SetLiveSetting(Button, AutomationLiveSetting.Assertive);
         IsVisibleChanged += (_, _) => { if (IsVisible) Refresh(); else SetMoving(false); };
     }
 
-    private static Button SideButton(string name, Geometry icon, HorizontalAlignment side)
+    private static Button SideButton(string name, int icon, HorizontalAlignment side)
     {
-        var button = new Button { Template = Side, Width = SideWidth, Focusable = false, HorizontalAlignment = side, ToolTip = name, Visibility = Visibility.Collapsed,
-            Content = PodHome.Icon(icon, IconSize, Brushes.Black) };
+        var button = new Button { Template = Side, Width = SideWidth, Focusable = false, HorizontalAlignment = side, ToolTip = name, Visibility = Visibility.Collapsed };
+        button.Content = new MovingIcon(icon, IconSize).Follow(button);
         AutomationProperties.SetName(button, name);
         return button;
     }
@@ -89,20 +93,8 @@ public sealed class DictationCardView : Grid
     public static double WidthOf(DictationMessage message)
     {
         if (!TextWidths.TryGetValue(message.Text, out double text))
-        {
-            var block = Words(message.Text);
-            block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            TextWidths[message.Text] = text = Math.Ceiling(block.DesiredSize.Width);
-        }
-        return PaddingLeft + IconSize + text + (message.ButtonIcon == null ? PaddingRight : Gap + BadgeSize + BadgeInset);
-    }
-
-    private static TextBlock Words(string text)
-    {
-        var block = PodHome.Text(text, 14, FontWeights.SemiBold);
-        block.TextTrimming = TextTrimming.None;
-        block.Margin = new Thickness(Gap, 0, 0, 1);
-        return block;
+            TextWidths[message.Text] = text = Math.Ceiling(AlloText.Line(message.Text, 600, TextSize, Brushes.Black, 1).WidthIncludingTrailingWhitespace);
+        return PaddingLeft + IconSize + Gap + text + (message.ButtonIcon == null ? PaddingRight : Gap + BadgeSize + BadgeInset);
     }
 
     // message: null shows the face.
@@ -129,11 +121,19 @@ public sealed class DictationCardView : Grid
         {
             _words.Children.Clear();
             _words.Width = WidthOf(message);
-            _words.Children.Add(new Border { Width = IconSize, Margin = new Thickness(PaddingLeft, 0, 0, 0), Child = PodHome.Icon(message.Icon, IconSize, Brushes.Black) });
-            _words.Children.Add(Words(message.Text));
-            if (message.ButtonIcon is { } icon)
+            // The icon goes first, as if it were the line's first letter.
+            double after = replaces ? 0 : WordsAfter;
+            var icon = new MovingIcon(message.Icon, IconSize) { Margin = new Thickness(PaddingLeft, 0, 0, 0) };
+            var text = new MovingText(TextSize, LineHeight, spare: Gap) { Margin = new Thickness(Gap, 0, 0, 1) };
+            text.Set(message.Text, move: Animates, after: after + 50);
+            if (Animates) icon.Arrive(after);
+            _words.Children.Add(icon);
+            _words.Children.Add(text);
+            if (message.ButtonIcon is { } does)
             {
-                Button.Content = PodHome.Icon(icon, 19, new SolidColorBrush(PodPalette.Pink));
+                var badge = new MovingIcon(does, 19, new SolidColorBrush(PodPalette.Pink));
+                if (Animates) badge.Arrive(BadgeAfter + 40);
+                Button.Content = badge;
                 _words.Children.Add(Button);
             }
             Announce(message);
@@ -151,10 +151,10 @@ public sealed class DictationCardView : Grid
             Move(shrink, ScaleTransform.ScaleYProperty, 1 - .7 * said, 0, 180);
         }
         if (message == null) { Move(_words, OpacityProperty, 0, 0, 120); return; }
-        Move(_words, OpacityProperty, 1, replaces ? 0 : 90, 200, from: replaces ? .35 : 0);
-        Move(slide, TranslateTransform.YProperty, 0, 90, 260, from: replaces ? 0 : 9);
-        Move(pop, ScaleTransform.ScaleXProperty, 1, 260, 260, from: 0, spring: true);
-        Move(pop, ScaleTransform.ScaleYProperty, 1, 260, 260, from: 0, spring: true);
+        Move(_words, OpacityProperty, 1, replaces ? 0 : WordsAfter, 200, from: replaces ? .35 : 0);
+        Move(slide, TranslateTransform.YProperty, 0, WordsAfter, 260, from: replaces ? 0 : 9);
+        Move(pop, ScaleTransform.ScaleXProperty, 1, BadgeAfter, 260, from: 0, spring: true);
+        Move(pop, ScaleTransform.ScaleYProperty, 1, BadgeAfter, 260, from: 0, spring: true);
     }
 
     private void ShowSides(bool on)
@@ -164,7 +164,9 @@ public sealed class DictationCardView : Grid
         foreach (var button in new[] { Cancel, Finish })
         {
             button.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-            if (on) Move(button, OpacityProperty, 1, 120, 200, from: 0);
+            if (!on) continue;
+            Move(button, OpacityProperty, 1, SidesAfter, 200, from: 0);
+            if (Animates) ((MovingIcon)button.Content).Arrive(SidesAfter);
         }
     }
 

@@ -15,7 +15,7 @@ public static class SettingsIcons
     public static Geometry Pomodoro => MaterialSymbols.Nutrition;
     public static Geometry Screenshots => MaterialSymbols.ScreenshotFrame2;
     public static Geometry Downloads => MaterialSymbols.DownloadRounded;
-    public static Geometry Dictation => MaterialSymbols.Mic;
+    public static Geometry Dictation => WaveLips.Still;
     public static Geometry SystemMod => MaterialSymbols.Computer;
     public static Geometry Wifi => MaterialSymbols.WifiRounded;
     public static Geometry Weather => MaterialSymbols.PartlyCloudyDay;

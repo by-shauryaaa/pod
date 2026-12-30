@@ -291,14 +291,14 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
         : s.InPhase >= MessageAfter(s) ? MessageFor(s) : null;
 
     private static readonly DictationMessage
-        SpeakUp = new("Speak up a little", MaterialSymbols.Hearing),
-        SayAgain = new("Say that again?", MaterialSymbols.MicOff, MaterialSymbols.Refresh, "Listen again"),
-        AllowMic = new("Allow your mic", MaterialSymbols.MicOff, MaterialSymbols.Settings, "Open Windows\u2019 microphone settings"),
-        PlugIn = new("Plug in a mic", MaterialSymbols.MicOff, MaterialSymbols.Refresh, "Try again"),
-        TryAgain = new("Let\u2019s try that again", MaterialSymbols.Error, MaterialSymbols.Refresh, "Try again"),
-        NotSure = new("Not sure I got that", MaterialSymbols.Hearing, MaterialSymbols.ContentCopy, "Copy the text anyway"),
-        CopyIt = new("Copy your text", MaterialSymbols.ContentPasteOff, MaterialSymbols.ContentCopy, "Copy the text"),
-        Copied = new("Copied, paste anywhere", MaterialSymbols.Check);
+        SpeakUp = new("Speak up a little", SystemShapes.Hearing),
+        SayAgain = new("Say that again?", SystemShapes.MicOff, SystemShapes.Refresh, "Listen again"),
+        AllowMic = new("Allow your mic", SystemShapes.MicOff, SystemShapes.Settings, "Open Windows\u2019 microphone settings"),
+        PlugIn = new("Plug in a mic", SystemShapes.MicOff, SystemShapes.Refresh, "Try again"),
+        TryAgain = new("Let\u2019s try that again", SystemShapes.Error, SystemShapes.Refresh, "Try again"),
+        NotSure = new("Not sure I got that", SystemShapes.Hearing, SystemShapes.Copy, "Copy the text anyway"),
+        CopyIt = new("Copy your text", SystemShapes.PasteOff, SystemShapes.Copy, "Copy the text"),
+        Copied = new("Copied, paste anywhere", SystemShapes.Check);
 
     private static DictationMessage? MessageFor(DictationSession s) => s.Phase switch
     {

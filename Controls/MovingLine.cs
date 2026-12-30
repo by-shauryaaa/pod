@@ -33,10 +33,10 @@ internal sealed class MovingLine
     // Says the same words again, for a moment that deserves it.
     public void Replay(double rest, double now) { string text = Text; Text = ""; Set(text, rest, true, now); }
 
-    public static double WeightAt(double ms, double rest)
+    public static double WeightAt(double ms, double rest, double peak = 900)
     {
         double p = Math.Clamp(ms / Swell, 0, 1);
-        return p < .4 ? Mix(100, 900, Bezier.EaseOut.At(p / .4)) : Mix(900, rest, Bezier.EaseInOut.At((p - .4) / .6));
+        return p < .4 ? Mix(100, peak, Bezier.EaseOut.At(p / .4)) : Mix(peak, rest, Bezier.EaseInOut.At((p - .4) / .6));
     }
 
     // How wide it is when it's settled.
@@ -78,34 +78,39 @@ internal sealed class MovingLine
 }
 
 // The moving line as a control of its own, for titles.
-public sealed class MovingText : MotionElement
+public sealed class MovingText : MotionElement, IArrives
 {
     private readonly MovingLine _line = new();
-    private readonly double _size;
+    private readonly double _size, _spare;
+    private readonly Brush _brush;
 
-    public MovingText(double size, double lineHeight) { _size = size; Height = lineHeight; }
+    // spare: free room to the right, which the words borrow while they're heavier.
+    public MovingText(double size, double lineHeight, Brush? brush = null, double spare = 0) { (_size, _brush, _spare) = (size, brush ?? Brushes.Black, spare); Height = lineHeight; }
 
     public string Text => _line.Text;
     public double Weight => _line.Rest;
 
-    public void Set(string text, double weight = 600, bool move = false)
+    public void Set(string text, double weight = 600, bool move = false, double after = 0)
     {
         if (text == _line.Text && weight == _line.Rest) return;
         if (text != _line.Text) InvalidateMeasure();
-        _line.Set(text, weight, move && PodMotion.Decorative, Now);
+        _line.Set(text, weight, move && PodMotion.Decorative, Now + after);
         AutomationProperties.SetName(this, text);
         MoveUntil(_line.End);
     }
 
-    public void Replay()
+    object IArrives.What => Text;
+    public void Arrive(double after) => Replay(after);
+
+    public void Replay(double after = 0)
     {
         if (!PodMotion.Decorative) return;
-        _line.Replay(_line.Rest, Now);
+        _line.Replay(_line.Rest, Now + after);
         MoveUntil(_line.End);
     }
 
     protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new NamedPeer(this, System.Windows.Automation.Peers.AutomationControlType.Text);
     protected override Size MeasureOverride(Size available) =>
         new(double.IsInfinity(available.Width) ? _line.Width(_size, Dpi) : Math.Min(available.Width, _line.Width(_size, Dpi)), Height);
-    protected override void OnRender(DrawingContext draw) => _line.Draw(draw, new Rect(0, 0, ActualWidth, ActualHeight), _size, Brushes.Black, Now, Dpi);
+    protected override void OnRender(DrawingContext draw) => _line.Draw(draw, new Rect(0, 0, ActualWidth + _spare, ActualHeight), _size, _brush, Now, Dpi);
 }

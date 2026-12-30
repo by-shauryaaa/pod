@@ -34,8 +34,10 @@ public sealed class MiniView : Border
         Visibility = Visibility.Collapsed
     };
 
+    private readonly MovingText? _moving; // in _text's place
+
     public IMiniProvider Provider { get; }
-    public string Text => _text.Text;
+    public string Text => _moving?.Text ?? _text.Text;
     public string SecondaryText => _secondaryText.Text;
 
     public MiniView(IMiniProvider provider)
@@ -59,8 +61,15 @@ public sealed class MiniView : Border
         _text.MaxWidth = maxTextWidth;
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        row.Children.Add(_icon);
-        row.Children.Add(_text);
+        row.Children.Add(provider.MiniIcon == WaveLips.Still ? new WaveLips(PodVisualSpec.MiniIconSize) : _icon);
+        if (provider.MovingMini)
+        {
+            _moving = new MovingText(PodVisualSpec.MiniFontSize, 16, spare: PodVisualSpec.MiniPaddingX)
+                { MaxWidth = maxTextWidth, Margin = new Thickness(PodVisualSpec.MiniIconGap, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            // Every time the always-on display comes up, its words are new.
+            IsVisibleChanged += (_, _) => { if (IsVisible) _moving.Replay(); };
+        }
+        row.Children.Add((UIElement?)_moving ?? _text);
         row.Children.Add(_secondaryText);
         Child = row;
         System.Windows.Automation.AutomationProperties.SetName(this, provider.MiniName);
@@ -72,6 +81,7 @@ public sealed class MiniView : Border
         Background = new SolidColorBrush(presentation.Surface);
         _icon.Data = presentation.Icon;
         _text.Text = presentation.Text;
+        _moving?.Set(presentation.Text, move: IsVisible);
         _secondaryText.Text = presentation.SecondaryText ?? "";
         UpdateDynamicWidth(presentation.Text, presentation.SecondaryText);
     }
@@ -111,7 +121,7 @@ public sealed class MiniView : Border
     private double MeasureText(string text, FontWeight weight)
     {
         if (string.IsNullOrEmpty(text)) return 0.0;
-        var family = (Application.Current?.TryFindResource("Geist") as FontFamily) ?? _text.FontFamily;
+        var family = (Application.Current?.TryFindResource(_moving != null ? "Allo" : "Geist") as FontFamily) ?? _text.FontFamily;
         var typeface = new Typeface(family, _text.FontStyle, weight, _text.FontStretch);
         var formatted = new FormattedText(
             text,

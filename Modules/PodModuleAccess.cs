@@ -11,6 +11,8 @@ public interface IPodModuleAccess
     Geometry LauncherIcon { get; }
     Color LauncherColor { get; }
     MeshPalette? LauncherMesh => null;
+    // Whether the drawer writes its title in Allo, moving when it changes. For now only the mods whose drawer card has been redesigned.
+    bool MovingTitle => false;
 
     // The card to open instead of the home state, or null when nothing is going on.
     CardPresentation? DrawerCard => LiveCard((IPodCardModule)this);

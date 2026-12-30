@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -26,11 +28,13 @@ public sealed class DrawerCircle : Border
     // Centred in the circle whatever its proportions, and still there once it stretches.
     private readonly System.Windows.Shapes.Path _icon = new() { MaxWidth = 24, MaxHeight = 24, Stretch = System.Windows.Media.Stretch.Uniform, Fill = Brushes.Black,
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    private readonly WaveLips? _lips; // in _icon's place
     private readonly Grid _iconBox;
     private readonly ScrollViewer _scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false,
         HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
     private readonly Button _button;
     private readonly Run _title = new(), _detail = new() { FontWeight = FontWeights.Medium };
+    private readonly MovingText? _moving; // in _title's place
     // When the running changes began, in the row's frame time; null until the first frame after they were asked for.
     private TimeSpan? _widthStart, _heightStart;
     private bool _widthMoving, _heightMoving;
@@ -64,8 +68,10 @@ public sealed class DrawerCircle : Border
         CornerRadius = PodVisualSpec.CardCorners;
         ClipToBounds = true;
 
+        if (_access.LauncherIcon == WaveLips.Still) _lips = new WaveLips(24);
+        if (_access.MovingTitle) _moving = new MovingText(15.5, 20, spare: 8) { MaxWidth = PodHome.Width - 46, Margin = new Thickness(38, 0, 0, 1) };
         _iconBox = new Grid { Width = Size, Height = Size, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-            IsHitTestVisible = false, Children = { _icon } };
+            IsHitTestVisible = false, Children = { (UIElement?)_lips ?? _icon } };
         var hit = new FrameworkElementFactory(typeof(Border));
         hit.SetValue(BackgroundProperty, Brushes.Transparent);
         _button = new Button { Height = Size, VerticalAlignment = VerticalAlignment.Top, Cursor = Cursors.Hand, Focusable = false,
@@ -102,6 +108,7 @@ public sealed class DrawerCircle : Border
         if (on) Stretch(true);
         IsOpen = on;
         if (on) _openedAt = Environment.TickCount64;
+        if (on && _moving != null) _homeKey = null; // so its icons arrive every time
         _access.SetDrawerOpen(on);
         RefreshContent();
         AimHeight();
@@ -155,14 +162,18 @@ public sealed class DrawerCircle : Border
         else if (home != null)
         {
             _fullWidth = PodHome.Width;
-            _title.Text = IsOpen ? home.OpenTitle : home.Title;
+            string title = IsOpen ? home.OpenTitle : home.Title;
+            if (_moving != null) _moving.Set(title, move: _moving.Text.Length > 0);
+            else _title.Text = title;
             _detail.Text = IsOpen || string.IsNullOrEmpty(home.Detail) ? "" : "  " + home.Detail;
             if (IsOpen && _homeKey != home.Key)
             {
-                _homeKey = home.Key;
                 var body = (StackPanel)_body!;
+                var before = _homeKey == null ? null : Arriving(body).ToList();
+                _homeKey = home.Key;
                 body.Children.Clear();
                 foreach (var part in home.Build()) body.Children.Add(part);
+                MakeEntrance(before, Arriving(body));
             }
         }
         _pill!.Width = _scroll.Width = _fullWidth;
@@ -172,9 +183,31 @@ public sealed class DrawerCircle : Border
         ApplyProgress();
     }
 
+    private static IEnumerable<IArrives> Arriving(DependencyObject root)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            if (child is IArrives one) yield return one;
+            foreach (var deeper in Arriving(child)) yield return deeper;
+        }
+    }
+
+    // Only what changed moves. When the card has just opened (before is null) that's the icons: its words aren't news.
+    private static void MakeEntrance(List<IArrives>? before, IEnumerable<IArrives> now)
+    {
+        foreach (var kind in now.GroupBy(one => one.GetType()))
+        {
+            if (before == null && kind.Key != typeof(MovingIcon)) continue;
+            var old = before?.Where(one => one.GetType() == kind.Key).Select(one => one.What).ToList() ?? [];
+            double after = before == null ? 120 : 0;
+            foreach (var one in kind.Where((one, i) => i >= old.Count || !one.What.Equals(old[i]))) { one.Arrive(after); after += 60; }
+        }
+    }
+
     private void Build(bool card)
     {
         if (_pill != null) _layers.Children.Remove(_pill);
+        (_moving?.Parent as Panel)?.Children.Remove(_moving);
         ShowsCard = card;
         _homeKey = null;
         if (card)
@@ -185,12 +218,13 @@ public sealed class DrawerCircle : Border
         }
         else
         {
-            var text = PodHome.Text("", 15.5, FontWeights.SemiBold);
+            var text = PodHome.Text("", 15.5, FontWeights.SemiBold, _moving != null ? "Allo" : "Geist");
             text.Inlines.Clear();
-            text.Inlines.Add(_title);
+            if (_moving == null) text.Inlines.Add(_title);
             text.Inlines.Add(_detail);
-            text.Margin = new Thickness(38, 0, 8, 1);
-            _pill = new Grid { Height = Size, Children = { text } };
+            text.Margin = new Thickness(_moving == null ? 38 : 0, 0, 8, 1);
+            _pill = _moving == null ? new Grid { Height = Size, Children = { text } }
+                : new StackPanel { Height = Size, Orientation = Orientation.Horizontal, Children = { _moving, text } };
             _body = new StackPanel();
             _surface.Background = null;
             _surface.Child = null;
@@ -293,7 +327,7 @@ public sealed class DrawerCircle : Border
         double open = _scroll.Visibility == Visibility.Visible ? _scroll.Opacity : 0;
         // A card's normal form gives way to its expanded one; a home title stays put.
         if (_pill != null) _pill.Opacity = ShowsCard ? shown * (1 - open) : shown;
-        _icon.Opacity = ShowsCard ? 1 - Math.Clamp(stretched / 0.5, 0, 1) : 1;
+        ((UIElement?)_lips ?? _icon).Opacity = ShowsCard ? 1 - Math.Clamp(stretched / 0.5, 0, 1) : 1;
         _surface.Opacity = ShowsCard ? Math.Clamp(stretched / 0.6, 0, 1) : 0;
     }
 
