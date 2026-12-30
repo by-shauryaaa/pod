@@ -23,7 +23,7 @@ public sealed class DictationCardView : Grid
     public static readonly TimeSpan MessageDelay = TimeSpan.FromMilliseconds(550);
     public const double HandsFreeWidth = 148;
     private const double WordsAfter = 90, BadgeAfter = 260, SidesAfter = 120; // milliseconds
-    private const double PaddingLeft = 13, PaddingRight = 15, Gap = 8, IconSize = 20, BadgeSize = 30, BadgeInset = 5, SideWidth = 32, TextSize = 14, LineHeight = 18;
+    private const double PaddingLeft = 13, PaddingRight = 15, Gap = 8, IconSize = 20, BadgeSize = RoundButton.Size, BadgeInset = RoundButton.Inset, SideWidth = 32, TextSize = 14, LineHeight = 18;
 
     private sealed class Drawing(DictationCardView card) : FrameworkElement
     {
@@ -35,14 +35,8 @@ public sealed class DictationCardView : Grid
         }
     }
 
-    private static ControlTemplate Shape(string back, string trigger) => (ControlTemplate)XamlReader.Parse(
-        "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>" +
-        "<Grid x:Name='All' Background='Transparent' RenderTransformOrigin='.5,.5'>" + back + "<ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Grid>" +
-        "<ControlTemplate.Triggers>" + trigger + "<Trigger Property='IsPressed' Value='True'><Setter TargetName='All' Property='RenderTransform'><Setter.Value><ScaleTransform ScaleX='.92' ScaleY='.92'/></Setter.Value></Setter></Trigger>" +
-        "</ControlTemplate.Triggers></ControlTemplate>");
-    private static readonly ControlTemplate Badge = Shape("<Ellipse Fill='Black'/>", "");
     // Only an icon, so the mouth stays the loudest thing in the pill. The whole height can be clicked.
-    private static readonly ControlTemplate Side = Shape("<Ellipse x:Name='Back' Fill='#29000000' Width='26' Height='26' Opacity='0'/>",
+    private static readonly ControlTemplate Side = RoundButton.Shape("<Ellipse x:Name='Back' Fill='#29000000' Width='26' Height='26' Opacity='0'/>",
         "<Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Back' Property='Opacity' Value='1'/></Trigger>");
     private static readonly Dictionary<string, double> TextWidths = new();
 
@@ -55,8 +49,7 @@ public sealed class DictationCardView : Grid
     private DictationMessage? _message;
     private bool _moving, _handsFree;
 
-    public Button Button { get; } = new() { Template = Badge, Width = BadgeSize, Height = BadgeSize, Focusable = false, Margin = new Thickness(Gap, 0, 0, 0),
-        VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+    public Button Button { get; } = new RoundButton { Focusable = false, Margin = new Thickness(Gap, 0, 0, 0), Visibility = Visibility.Collapsed };
     public Button Cancel { get; } = SideButton("Cancel", SystemShapes.Close, HorizontalAlignment.Left);
     public Button Finish { get; } = SideButton("Finish", SystemShapes.Check, HorizontalAlignment.Right);
     public bool IsMoving => _moving;
@@ -131,7 +124,7 @@ public sealed class DictationCardView : Grid
             _words.Children.Add(text);
             if (message.ButtonIcon is { } does)
             {
-                var badge = new MovingIcon(does, 19, new SolidColorBrush(PodPalette.Pink));
+                var badge = new MovingIcon(does, RoundButton.IconSize, new SolidColorBrush(PodPalette.Pink));
                 if (Animates) badge.Arrive(BadgeAfter + 40);
                 Button.Content = badge;
                 _words.Children.Add(Button);

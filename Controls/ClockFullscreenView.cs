@@ -21,9 +21,10 @@ public sealed record ClockFullscreenModel(string Hours, string Minutes, string D
 }
 
 // The full-screen clock: white thin digits on black, the date small beneath, and the close icon on hover.
-// Uses the Pomodoro full screen's digits, frame and corner icon, so the two read as one family.
+// Uses the Pomodoro full screen's frame and corner icon.
 public sealed class ClockFullscreenView : Grid
 {
+    private const double DigitCellWidth = 220, DigitGap = 111, DigitSize = 400, DigitLineHeight = 520;
     public const double DateSize = 36, DateCenterOffset = 210; // the date sits just under the digits' baseline
 
     private readonly Grid _frame = new();
@@ -53,7 +54,7 @@ public sealed class ClockFullscreenView : Grid
         var digits = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         for (int i = 0; i < 4; i++)
         {
-            _digits[i] = PomodoroFullscreenView.CreateDigitCell(i, Brushes.White);
+            _digits[i] = DigitCell(i);
             digits.Children.Add(_digits[i]);
         }
         System.Windows.Automation.AutomationProperties.SetName(digits, "Time");
@@ -68,6 +69,20 @@ public sealed class ClockFullscreenView : Grid
         _frame.Children.Add(_exit);
 
         SizeChanged += (_, _) => Relayout();
+    }
+
+    // One of the four fixed-width digits; index 2 starts the minutes.
+    private static TextBlock DigitCell(int index)
+    {
+        var cell = new TextBlock
+        {
+            Width = DigitCellWidth, FontSize = DigitSize, FontWeight = FontWeights.ExtraLight, Foreground = Brushes.White,
+            TextAlignment = TextAlignment.Center, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            LineHeight = DigitLineHeight, Height = DigitLineHeight,
+            Margin = new Thickness(index == 2 ? DigitGap : 0, 0, 0, 0)
+        };
+        cell.SetResourceReference(TextBlock.FontFamilyProperty, "GeistMono");
+        return cell;
     }
 
     public ClockFullscreenModel? Model { get; private set; }

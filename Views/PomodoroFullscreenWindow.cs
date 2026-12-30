@@ -71,7 +71,7 @@ public sealed class PomodoroFullscreenWindow : PodFullscreenWindow
             ? PomodoroFullscreenModel.Done(done, breakAfterLast)
             : PomodoroFullscreenModel.FromState(s, _module.Services.Now(), breakAfterLast);
         bool pinnedBefore = ControlsPinned;
-        _view.Apply(model);
+        _view.Apply(model, _module.Moment);
 
         if (model.Running) { if (!_frameTimer.IsEnabled) _frameTimer.Start(); }
         else _frameTimer.Stop();

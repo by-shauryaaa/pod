@@ -63,6 +63,7 @@ static partial class Program
         if (args.Contains("--ui-calendar")) { RunUiCalendarTest(); return; }
         if (args.Contains("--ui-calendar-mini")) { RunUiCalendarMiniTest(); return; }
         if (args.Contains("--ui-calendar-overlap")) { RunUiCalendarOverlapTest(); return; }
+        if (args.Contains("--ui-pomodoro-look")) { CreateTestApp().ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown; PomodoroTests.LookUi(); return; }
         if (args.Contains("--ui-pomodoro-fullscreen")) { RunUiPomodoroFullscreenTest(); return; }
         if (args.Contains("--ui-pomodoro")) { RunUiPomodoroTest(); return; }
         if (args.Contains("--ui-downloads")) { RunUiDownloadsTest(); return; }
@@ -1165,17 +1166,6 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
             encoder.Save(file);
         }
 
-        T? Find<T>(System.Windows.DependencyObject root, string name) where T : System.Windows.FrameworkElement
-        {
-            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
-            {
-                var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
-                if (child is T fe && fe.Name == name) return fe;
-                if (Find<T>(child, name) is { } found) return found;
-            }
-            return null;
-        }
-
         int index = -1;
         int drawerPhase = 0;
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -1200,9 +1190,9 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
                         var access = drawer.AccessView as AgyPet.Controls.PomodoroCardView;
                         Check(access != null, "drawer opens the Pomodoro view");
                         Check(card.Visibility != System.Windows.Visibility.Visible && !module.IsSessionActive, "opening from the drawer doesn't start anything");
-                        Check(Find<System.Windows.Controls.StackPanel>(access!, "TimeCells")!.Children.Count == 5, "drawer view shows the time");
+                        Check(access!.Digits.Text == "25:00", "drawer view shows the time");
                         Save("Drawer");
-                        var play = Find<System.Windows.Controls.Button>(access!, "PlayButton")!;
+                        var play = access!.PlayButton;
                         play.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, play));
                         drawerPhase = 2; clock.Restart(); return;
                     case 2:
@@ -1236,62 +1226,23 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
                     bool active = kind is not (AgyPet.Modules.Pomodoro.PomodoroDemoKind.Idle or AgyPet.Modules.Pomodoro.PomodoroDemoKind.IdleExpanded);
                     Check(card.Width == 100, $"{kind}: Pomodoro uses the Small preset (got {card.Width})");
                     Check(shell.Width == ag.Width + 3 + 100 + 6, $"{kind}: side by side with Antigravity (shell {shell.Width})");
-                    Check(expanded ? card.Height > 120 : card.Height == 40, $"{kind}: height {card.Height}");
+                    double tall = kind == AgyPet.Modules.Pomodoro.PomodoroDemoKind.IdleExpanded ? 122 : expanded ? 109 : 40;
+                    Check(card.Height >= tall && card.Height <= tall + (expanded ? 1 : 0), $"{kind}: height {card.Height}"); // a scaled screen can round a line up
 
-                    // Play button 24x24 single path check
-                    var playGlyph = Find<System.Windows.Shapes.Path>(view, "PlayGlyph")!;
-                    Check(playGlyph.Width == 24 && playGlyph.Height == 24, $"{kind}: PlayGlyph is 24x24");
-                    bool runningPhase = kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.BreakRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.RunningExpanded;
-                    Check(playGlyph.Data == (runningPhase ? AgyPet.Controls.MaterialSymbols.PauseCircle : AgyPet.Controls.MaterialSymbols.PlayCircle), $"{kind}: glyph matches state");
-
-                    var cells = Find<System.Windows.Controls.StackPanel>(view, "TimeCells")!;
-                    Check(cells.ActualWidth <= AgyPet.Controls.PomodoroCardView.TimeColumnWidth + 0.5, $"{kind}: time fits 52 DIP (got {cells.ActualWidth})");
-                    Check(view.TimeFontSize >= 14, $"{kind}: time font {view.TimeFontSize}");
-                    var lines = Find<System.Windows.Controls.Grid>(view, "CycleLines")!;
-                    var bars = lines.Children.OfType<System.Windows.Controls.Border>().ToList();
-                    Check(bars.Count == 3, $"{kind}: one line per cycle");
-                    int current = kind switch
+                    bool runs = kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.BreakRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.RunningExpanded;
+                    Check(view.PlayIcon.Shown == (runs ? AgyPet.Controls.SystemShapes.Pause : AgyPet.Controls.SystemShapes.Play), $"{kind}: Play or Pause");
+                    Check(view.Digits.ActualWidth <= AgyPet.Controls.PomodoroCardView.TimeColumnWidth, $"{kind}: the time fits ({view.Digits.ActualWidth})");
+                    var rounds = view.Lines.Parts.Select(p => Math.Round(p.Done, 2)).ToArray();
+                    double[] want = kind switch
                     {
-                        AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusPaused
-                            or AgyPet.Modules.Pomodoro.PomodoroDemoKind.AwaitingFocus or AgyPet.Modules.Pomodoro.PomodoroDemoKind.RunningExpanded => 2,
-                        _ => 1
+                        AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusPaused or AgyPet.Modules.Pomodoro.PomodoroDemoKind.RunningExpanded => [1, .35, 0],
+                        AgyPet.Modules.Pomodoro.PomodoroDemoKind.BreakRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.AwaitingFocus => [1, 0, 0],
+                        _ => [0, 0, 0]
                     };
-                    for (int i = 0; i < bars.Count; i++)
-                        Check(bars[i].Height == (i == current - 1 ? AgyPet.Controls.PomodoroCardView.CurrentLine : AgyPet.Controls.PomodoroCardView.ThinLine), $"{kind}: line {i + 1} thickness");
-
-                    var fill = Find<System.Windows.Controls.Border>(view, "Fill")!;
-                    if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusRunning or AgyPet.Modules.Pomodoro.PomodoroDemoKind.FocusPaused)
-                    {
-                        double expected = AgyPet.Controls.PomodoroCardView.SolidEnd(0.648, 100) + AgyPet.Controls.PomodoroCardView.FadeWidth;
-                        var g = (System.Windows.Media.LinearGradientBrush)fill.Background;
-                        Check(Math.Abs(fill.Width - expected) < 0.6 && g.GradientStops[0].Color == AgyPet.Modules.Pomodoro.PomodoroModule.FocusColor && g.GradientStops[^1].Color.A == 0,
-                            $"{kind}: orange fill ≈ 65% fading out (got {fill.Width}, want {expected:0.0})");
-                    }
-                    if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.BreakRunning)
-                        Check(((System.Windows.Media.LinearGradientBrush)fill.Background).GradientStops[0].Color == AgyPet.Modules.Pomodoro.PomodoroModule.BreakColor && fill.Visibility == System.Windows.Visibility.Visible, $"{kind}: green fill");
-                    if (kind is AgyPet.Modules.Pomodoro.PomodoroDemoKind.Idle or AgyPet.Modules.Pomodoro.PomodoroDemoKind.AwaitingFocus)
-                        Check(fill.Visibility != System.Windows.Visibility.Visible, $"{kind}: no fill");
-
-                    if (expanded)
-                    {
-                        var stop = Find<System.Windows.Controls.Button>(view, "StopButton")!;
-                        var plus = Find<System.Windows.Controls.Primitives.RepeatButton>(view, "FocusPlus")!;
-                        var full = Find<System.Windows.Controls.Button>(view, "FullscreenButton")!;
-                        Check(stop.IsVisible == active && full.IsVisible == active, $"{kind}: Stop and Full screen only while active");
-                        Check(plus.IsEnabled == !active, $"{kind}: steppers locked while active");
-                        var plusGlyph = (System.Windows.Shapes.Path)plus.Content;
-                        Check(plusGlyph.Data == AgyPet.Controls.MaterialSymbols.Add, "Stepper plus is rounded Add");
-                        var minus = Find<System.Windows.Controls.Primitives.RepeatButton>(view, "FocusMinus")!;
-                        var minusGlyph = (System.Windows.Shapes.Path)minus.Content;
-                        Check(minusGlyph.Data == AgyPet.Controls.MaterialSymbols.Remove, "Stepper minus is rounded Remove");
-                        foreach (var name in new[] { "FocusPlus", "RepeatMinus", "StopButton" })
-                        {
-                            var el = Find<System.Windows.FrameworkElement>(view, name)!;
-                            if (el.Visibility != System.Windows.Visibility.Visible) continue;
-                            var b = el.TransformToAncestor(card).TransformBounds(new System.Windows.Rect(el.RenderSize));
-                            Check(b.Left >= 7.5 && b.Right <= 92.5 && b.Bottom <= card.Height - 7.5, $"{kind}: {name} inside the card padding ({b})");
-                        }
-                    }
+                    Check(rounds.SequenceEqual(want), $"{kind}: round lines {string.Join(", ", rounds)}");
+                    bool filled = kind is not (AgyPet.Modules.Pomodoro.PomodoroDemoKind.Idle or AgyPet.Modules.Pomodoro.PomodoroDemoKind.IdleExpanded or AgyPet.Modules.Pomodoro.PomodoroDemoKind.AwaitingFocus);
+                    Check(view.Backdrop.Fraction > 0 == filled && view.Backdrop.Colour == (kind == AgyPet.Modules.Pomodoro.PomodoroDemoKind.BreakRunning ? AgyPet.Modules.Pomodoro.PomodoroModule.BreakColor : AgyPet.Modules.Pomodoro.PomodoroModule.FocusColor), $"{kind}: its colour");
+                    if (expanded) Check(view.ShowsSettings == !active && view.Stop.IsVisible == active && view.Fullscreen.IsVisible == active, $"{kind}: the settings before, Stop and Full screen during");
                     Save(kind.ToString());
                 }
             }
@@ -1318,7 +1269,7 @@ Check(!cardBorder.MeshSurface!.IsAnimating, "Approval settled IsAnimating is fal
             if (File.Exists(statePath)) File.Delete(statePath);
         }
         Check(index == int.MaxValue, $"Pomodoro UI test completed (stopped at {index}, drawer phase {drawerPhase})");
-        Console.WriteLine("Pomodoro card: S geometry beside Antigravity, fitted time, cycle lines, fills, expanded steppers, locking and All modules drawer start passed; previews saved to obj/pomodoro-*.png.");
+        Console.WriteLine("Pomodoro card: S geometry beside Antigravity, fitted time, round lines, fills, settings, buttons and All modules drawer start passed; previews saved to obj/pomodoro-*.png.");
     }
     static void GenerateAppIcon(string outputPath)
     {

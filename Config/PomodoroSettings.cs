@@ -30,6 +30,9 @@ public class PomodoroSettings
         return Math.Clamp(next, MinFocus, MaxFocus);
     }
 
+    // Where a drag may land: on the same steps.
+    public static int SnapFocus(int minutes) => Math.Clamp(minutes > 10 ? (int)Math.Round(minutes / 5.0) * 5 : minutes, MinFocus, MaxFocus);
+
     public static int StepBreak(int minutes, int direction) => Math.Clamp(minutes + Math.Sign(direction), MinBreak, MaxBreak);
 
     public static int StepRepeat(int count, int direction) => Math.Clamp(count + Math.Sign(direction), MinRepeat, MaxRepeat);
