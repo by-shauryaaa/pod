@@ -117,7 +117,7 @@ public sealed class PrivacyPage : SettingsPage
         hideBlock.Children.Add(hideTitle);
 
         var grid = new UniformGrid { Columns = 2 };
-        foreach (var (area, label, _) in PodPrivacy.Areas.Where(a => a.Area != PodPrivacy.Dictation || SettingsService.Instance.DictationAvailable))
+        foreach (var (area, label, _) in PodPrivacy.Areas)
         {
             string mod = area == PodPrivacy.Wifi ? "captiveportal" : area;
             var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 12, 4) };

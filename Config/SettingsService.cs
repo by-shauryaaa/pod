@@ -208,13 +208,8 @@ public class SettingsService : INotifyPropertyChanged
     public bool DictationEnabled
     {
         get => _currentConfig.Dictation.Enabled;
-        set { if (_currentConfig.Dictation.Enabled != value) { _currentConfig.Dictation.Enabled = value; SaveAndNotify(); OnPropertyChanged(nameof(DictationActive)); } }
+        set { if (_currentConfig.Dictation.Enabled != value) { _currentConfig.Dictation.Enabled = value; SaveAndNotify(); } }
     }
-
-    // Unfinished: only Developer mode unlocks it, and the stored switch is kept while it's locked.
-    public bool DictationActive => DictationEnabled && DictationAvailable;
-    // Its page, tile, circle and mini only exist while this is true.
-    public bool DictationAvailable => DeveloperMode;
 
     public DictationSettings Dictation => _currentConfig.Dictation;
 
@@ -224,7 +219,6 @@ public class SettingsService : INotifyPropertyChanged
         _currentConfig.Dictation.Normalize();
         SaveAndNotify(nameof(Dictation));
         OnPropertyChanged(nameof(DictationEnabled));
-        OnPropertyChanged(nameof(DictationActive));
     }
 
     public bool SetupDone
@@ -427,7 +421,7 @@ public class SettingsService : INotifyPropertyChanged
     public bool DeveloperMode
     {
         get => _currentConfig.DeveloperMode;
-        set { if (_currentConfig.DeveloperMode != value) { _currentConfig.DeveloperMode = value; SaveAndNotify(); OnPropertyChanged(nameof(CalendarActive)); OnPropertyChanged(nameof(DictationActive)); } }
+        set { if (_currentConfig.DeveloperMode != value) { _currentConfig.DeveloperMode = value; SaveAndNotify(); OnPropertyChanged(nameof(CalendarActive)); } }
     }
 
     public void ResetToDefaults()
@@ -508,7 +502,6 @@ public class SettingsService : INotifyPropertyChanged
         OnPropertyChanged(nameof(ScrobblerEnabled));
         OnPropertyChanged(nameof(Scrobbler));
         OnPropertyChanged(nameof(DictationEnabled));
-        OnPropertyChanged(nameof(DictationActive));
         OnPropertyChanged(nameof(Dictation));
         OnPropertyChanged(nameof(AodEnabled));
         OnPropertyChanged(nameof(Aod));

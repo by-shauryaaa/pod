@@ -48,7 +48,7 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
     public NormalPodSize NormalSize => NormalPodSize.Small;
     public bool IsEnabled
     {
-        get => SettingsService.Instance.DictationActive;
+        get => SettingsService.Instance.DictationEnabled;
         set => SettingsService.Instance.DictationEnabled = value;
     }
 
@@ -86,7 +86,8 @@ public sealed partial class DictationModule : IPodCardModule, IModuleLifecycle, 
     private void SettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(SettingsService.PrivacyMode) or nameof(SettingsService.PrivacyHides)) PresentationChanged?.Invoke(this, EventArgs.Empty);
-        if (e.PropertyName is not (nameof(SettingsService.DictationActive) or nameof(SettingsService.Dictation))) return;
+        if (e.PropertyName is not (nameof(SettingsService.DictationEnabled) or nameof(SettingsService.Dictation)
+            or nameof(SettingsService.DeveloperMode))) return; // Developer mode allows keeping recordings
         Apply();
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEnabled)));
     }

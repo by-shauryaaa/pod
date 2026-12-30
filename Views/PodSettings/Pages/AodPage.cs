@@ -709,7 +709,7 @@ public sealed class AodPage : SettingsPage
     public override void OnSettingsChanged(string? propertyName)
     {
         if (propertyName is nameof(SettingsService.Aod) or nameof(SettingsService.AodEnabled)
-            or nameof(SettingsService.ScreenshotsEnabled) or nameof(SettingsService.DownloadsEnabled) or nameof(SettingsService.DictationActive)
+            or nameof(SettingsService.ScreenshotsEnabled) or nameof(SettingsService.DownloadsEnabled) or nameof(SettingsService.DictationEnabled)
             or null or "")
         {
             _loading = true;

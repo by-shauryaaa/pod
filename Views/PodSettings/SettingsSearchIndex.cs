@@ -6,10 +6,9 @@ namespace AgyPet.Views.PodSettings;
 
 public static class SettingsSearchIndex
 {
-    // What search offers: Calendar's and Dictation's own pages only exist while they are available.
+    // What search offers: Calendar's own page only exists while it is available.
     public static IEnumerable<(string PageId, string? Anchor, string Text)> Available =>
-        Entries.Where(e => (e.PageId != "calendar" || SettingsService.Instance.CalendarAvailable)
-            && (e.PageId != "dictation" || SettingsService.Instance.DictationAvailable));
+        Entries.Where(e => e.PageId != "calendar" || SettingsService.Instance.CalendarAvailable);
 
     public static readonly IReadOnlyList<(string PageId, string? Anchor, string Text)> Entries = new List<(string, string?, string)>
     {

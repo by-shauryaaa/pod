@@ -144,6 +144,7 @@ static partial class Program
                         Check(settings.MusicEnabled && settings.DownloadsEnabled && settings.ScreenshotsEnabled, "Music, Downloads and Screenshots start on");
                         Check(settings.AodEnabled && settings.Aod.Trigger == AodTrigger.TopCentre, "the always-on display starts on, when you touch the top");
                         Check(!settings.EnableAntigravity, "Antigravity starts off on a PC without it");
+                        Check(!settings.DictationEnabled, "Dictation waits to be switched on: it needs a download and takes over Caps Lock");
                         Check(!new AgyPet.State.PodLauncherController().Let(c => { c.Refresh(AgyPet.Modules.ModuleRegistry.Modules); return c.EnabledModules.Contains(welcome); }),
                             "the hello isn't a mod in the drawer");
                         if (args.Contains("--shots")) SaveVisual(window, "firstrun-hi.png");
@@ -157,13 +158,16 @@ static partial class Program
                         Check(seen.SequenceEqual(new[] { "hi.", "i'm pod." }), "in that order");
                         var setup = window.Setup;
                         Check(setup != null && setup.IsVisible && setup.Step == 0, "the setup window opens on its first page");
+                        bool offersDictation = false;
                         for (int i = 0; i < setup!.StepCount; i++)
                         {
                             setup.Go(i);
                             setup.UpdateLayout();
+                            offersDictation |= DictationTests.Below<System.Windows.Controls.TextBlock>(setup).Any(t => t.Text == "Dictation");
                             if (args.Contains("--shots")) SaveVisual(setup, $"firstrun-setup-{i}.png");
                         }
                         Check(setup.Step == setup.StepCount - 1, "every page opens");
+                        Check(offersDictation, "Dictation is among the mods to pick, without Developer mode");
                         Check(!settings.SetupDone, "setup isn't done while the window is open");
                         setup.Close();
                         phase = 3; clock.Restart(); break;

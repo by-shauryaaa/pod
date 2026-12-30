@@ -890,8 +890,7 @@ static partial class DictationTests
         var live = SettingsService.Instance;
         bool dev = live.DeveloperMode;
         live.DictationEnabled = true;
-        live.DeveloperMode = false; Check(!live.DictationActive, "locked without Developer mode");
-        live.DeveloperMode = true; Check(live.DictationActive, "unlocked with it");
+        live.DeveloperMode = false; Check(new DictationModule().IsEnabled, "on without Developer mode");
         live.DictationEnabled = false; live.DeveloperMode = dev;
     }
 }

@@ -225,7 +225,7 @@ public sealed class SettingsSidebar : Border
         navStack.Children.Add(CreateModNavItem("pomodoro", "Pomodoro", SettingsIcons.Pomodoro, ModColors.Pomodoro, () => SettingsService.Instance.PomodoroEnabled));
         navStack.Children.Add(CreateModNavItem("screenshots", "Screenshots", SettingsIcons.Screenshots, ModColors.Screenshots, () => SettingsService.Instance.ScreenshotsEnabled));
         navStack.Children.Add(CreateModNavItem("downloads", "Downloads", SettingsIcons.Downloads, ModColors.Downloads, () => SettingsService.Instance.DownloadsEnabled));
-        navStack.Children.Add(CreateModNavItem("dictation", "Dictation", SettingsIcons.Dictation, ModColors.Dictation, () => SettingsService.Instance.DictationActive));
+        navStack.Children.Add(CreateModNavItem("dictation", "Dictation", SettingsIcons.Dictation, ModColors.Dictation, () => SettingsService.Instance.DictationEnabled));
         navStack.Children.Add(CreateModNavItem("captiveportal", "Wi-Fi sign-in", SettingsIcons.Wifi, ModColors.Wifi, () => SettingsService.Instance.CaptivePortalEnabled));
         navStack.Children.Add(CreateModNavItem("weather", "Weather", SettingsIcons.Weather, ModColors.Weather, () => false, () => true));
         navStack.Children.Add(CreateModNavItem("antigravity", "Antigravity", SettingsIcons.Antigravity, ModColors.Antigravity, () => SettingsService.Instance.EnableAntigravity));
@@ -440,8 +440,6 @@ public sealed class SettingsSidebar : Border
 
     public void UpdateModStates()
     {
-        if (_items.TryGetValue("dictation", out var dictation))
-            dictation.Button.Visibility = SettingsService.Instance.DictationAvailable ? Visibility.Visible : Visibility.Collapsed;
         foreach (var (pageId, item) in _items)
         {
             bool isSelected = string.Equals(pageId, _activePageId, StringComparison.OrdinalIgnoreCase);

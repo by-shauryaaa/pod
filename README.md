@@ -42,9 +42,9 @@ Everything beyond the pod itself is a *mod* you can switch on or off, and it run
 - **Downloads.** Shows the file, size and speed of browser downloads in your Downloads folder, then flashes when done. Drag the finished file into any app, or click to reveal it. It never opens downloaded files.
 - **Screenshots.** When Win+PrtScn or Snipping Tool saves a screenshot, the pod shows it for five seconds. Drag it into a chat, open it, or copy its text with on-device OCR.
 - **Pomodoro.** A focus timer with focus and break lengths and repeats; its card stays in the pod while a session runs.
+- **Dictation.** Hold Caps Lock, talk, and your words are typed where your cursor is; double-tap to go hands-free. It runs on your PC: the only thing it uses the internet for is downloading its speech model (528 MB), when you ask it to. English only. Turn it on in **Settings → Dictation**. It needs a processor with AVX2 or, on ARM64, dot product instructions.
 - **Wi-Fi sign-in.** When your network needs a browser sign-in (captive portal), one click opens it.
 - **Antigravity.** For Google Antigravity users: see what your agent is doing and answer its requests from the pod. [More below](#antigravity).
-- **Dictation (preview).** Hold Caps Lock, talk, and your words are typed where your cursor is; double-tap to go hands-free. It runs on your PC: the only thing it uses the internet for is downloading its speech model (528 MB), when you ask it to. English only. Not finished yet, so it needs Developer mode (**Settings → About**), and a processor with AVX2 or, on ARM64, dot product instructions.
 - **Calendar (Google) and Weather** are marked *Soon* and aren't part of v1. Calendar can be tried with Developer mode.
 
 ### Extras

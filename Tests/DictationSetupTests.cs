@@ -213,7 +213,7 @@ static partial class DictationTests
         Dispatcher.PushFrame(frame);
     }
     static bool PumpUntil(Func<bool> done, double ms) { var w = System.Diagnostics.Stopwatch.StartNew(); while (!done() && w.ElapsedMilliseconds < ms) Pump(20); return done(); }
-    static IEnumerable<T> Below<T>(DependencyObject root) where T : DependencyObject
+    internal static IEnumerable<T> Below<T>(DependencyObject root) where T : DependencyObject
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {
@@ -284,7 +284,7 @@ static partial class DictationTests
             // Off, then on, then the button: that is all it should take.
             Check(module.Session == null && !mini.MiniPresentation.Visible, "off, there is nothing");
             var sw = Below<CheckBox>(window.CurrentPage!).First(c => AutomationProperties.GetName(c) == "Enable Dictation"); sw.IsChecked = true; sw.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(50);
-            Check(live.DictationActive && module.Session == null && web.AskedFrom.Count == 0, "switched on, it waits for the download without starting one");
+            Check(live.DictationEnabled && module.Session == null && web.AskedFrom.Count == 0, "switched on, it waits for the download without starting one");
             Shot("first", "Download the speech model", "Talk to type", "Hold F24 and talk", $"Download {Small.Size}");
             web.HangsAt = 84_000; Click(window.CurrentPage!, $"Download {Small.Size}"); PumpUntil(() => On(circle, "Cancel") != null, 2000);
             var cancel = On(circle, "Cancel"); Shot("downloading", "Downloading", "Getting ready", "%"); Check(On(circle, "Cancel") == cancel, "Cancel is the same button at every percent");
@@ -385,8 +385,9 @@ static partial class DictationTests
 
             live.Theme = "Dark"; Pump(200); Save(window.CurrentPage!, "obj/dictation-page-dark.png", 1);
             window.NavigateTo("overview"); Pump(200); Check(PageText().Contains("Needs a download"), "the Overview tile says what is missing"); Save(window.CurrentPage!, "obj/dictation-overview.png", 1);
-            live.DeveloperMode = false; Pump(200); Check(!PageText().Contains("Dictation") && !SettingsSearchIndex.Available.Any(e => e.PageId == "dictation"), "without Developer mode there is no trace of it"); live.DeveloperMode = true;
-            window.NavigateTo("dictation"); Pump(100); live.DeveloperMode = false; Pump(200); Check(window.CurrentPage?.Id == "overview", "and its page closes"); live.DeveloperMode = true;
+            live.DeveloperMode = false; Pump(200); Check(PageText().Contains("Dictation") && SettingsSearchIndex.Available.Any(e => e.PageId == "dictation") && module.IsEnabled, "it is there for everyone, without Developer mode");
+            window.NavigateTo("dictation"); Pump(200); Check(window.CurrentPage?.Id == "dictation" && !PageText().Contains("Speech model to test with"), "its page opens, without the testing section");
+            live.DeveloperMode = true; Pump(200); Check(window.CurrentPage?.Id == "dictation" && PageText().Contains("Speech model to test with"), "which Developer mode adds");
 
             var board = new Window { Content = pictures, SizeToContent = SizeToContent.WidthAndHeight, Left = -9000, Top = 0, ShowActivated = false, ShowInTaskbar = false }; board.Show(); Pump(200); Save(pictures, "obj/dictation-drawer.png", 1.5); board.Close();
             Console.WriteLine("Dictation setup: page, drawer, mini, shortcut box and deleting passed; pictures are in obj/dictation-*.png.");
