@@ -3,7 +3,7 @@ name: Dictation engine
 # Builds the speech engine DLL for the Dictation mod. It publishes nothing: the files are kept as build artifacts.
 on:
   push:
-    branches: [dictation]
+    branches: [main, dictation]
     paths: ['DictationEngine/CMakeLists.txt', 'DictationEngine/pod*', '.github/workflows/dictation-engine.yml']
   workflow_dispatch:
 

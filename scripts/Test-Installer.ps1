@@ -34,6 +34,7 @@ Check ($heard -match 'two files before lunch') 'the installed engine understands
 New-Item -ItemType Directory "$app\models" | Out-Null
 $own = "$app\models\$(Split-Path $Model -Leaf)"
 Copy-Item $Model $own
+$opened = Get-Date
 Start-Process $exe
 $info = [Diagnostics.ProcessStartInfo]::new($exe, 'dictation-engine'); $info.RedirectStandardInput = $info.RedirectStandardOutput = $true; $info.UseShellExecute = $false
 $engine = [Diagnostics.Process]::Start($info)
@@ -44,7 +45,17 @@ $kind = $engine.StandardOutput.BaseStream.ReadByte()
 Check ($kind -eq 10) 'the engine loaded the model'
 Start-Sleep 5
 Check ((PodProcesses).Count -eq 2) 'pod and its engine are running'
-Check (Test-Path "$env:APPDATA\agPod") 'pod made its settings folder'
+# Its first settings are saved at the very end of starting up, which can take a while on these machines.
+while (-not (Test-Path "$env:APPDATA\agPod\config.json") -and ((Get-Date) - $opened).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 100 }
+$made = Test-Path "$env:APPDATA\agPod\config.json"
+$when = if ($made) { "after $([int]((Get-Item "$env:APPDATA\agPod").CreationTime - $opened).TotalMilliseconds) ms" } else { 'not in 30 s' }
+Check $made "pod saved its first settings ($when)"
+if (-not $made) {
+    Get-Process AgyPet -ErrorAction SilentlyContinue | Format-Table Id, StartTime, CPU, Responding, MainWindowTitle | Out-String
+    Get-ChildItem $env:APPDATA -Filter ag* -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+    Get-Content "$env:APPDATA\agPod\*crash.log" -ErrorAction SilentlyContinue
+    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2; StartTime = (Get-Date).AddMinutes(-2) } -ErrorAction SilentlyContinue | Format-List TimeCreated, ProviderName, Message | Out-String
+}
 Set-Content "$app\mine.txt" 'not pod''s'
 
 $p = Start-Process "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
