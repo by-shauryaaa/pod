@@ -139,13 +139,13 @@ static class DownloadsTests
             int beforeEvent = probes; module.ProcessChange(new(FolderChangeKind.Appeared, second));
             Check(probes == beforeEvent + 1, "filename event probes only its own file, not the active catalogue");
             sizes.Remove(second); module.ProcessChange(new(FolderChangeKind.Removed, second));
-            now = S(2); sizes[temp] = 8192; module.Evaluate(); Check(module.Presentation.ContentKey == key, "bytes and ring excluded from ContentKey");
+            now = S(2); sizes[temp] = 8192; module.Evaluate(); Check(module.Presentation.ContentKey == key, "bytes and speed excluded from ContentKey");
             module.SetHovered(true); Check(module.Presentation.Visibility == CardVisibility.Expanded, "hover expands"); module.SetHovered(false);
             int changed = 0; module.PresentationChanged += (_, _) => changed++;
             settings.PrivacyMode = true; Check(changed > 0, "shared privacy refresh");
             Check(module.Presentation.CardColor == DownloadsModule.DownloadingSurface, "white active surface");
             sizes.Remove(temp); sizes[final] = 8192; module.ProcessChange(new(FolderChangeKind.Renamed, final, temp));
-            Check(module.Presentation.CardColor == DownloadsModule.FinishedSurface, "chartreuse completion flash");
+            Check(module.Presentation.CardColor == DownloadsModule.FinishedSurface && module.Landed?.From == DownloadsModule.DownloadingSurface, "chartreuse, sweeping over the white");
             now = S(4); module.Evaluate(); Check(toasts.Count == 1 && toasts[0].Body == "A download finished", "private toast after batching window");
             module.HandleToastAction("show", toasts[0].Key); Check(revealed.Single() == final, "opaque toast key resolves valid path");
             module.HandleToastAction("show", "unknown"); Check(opened.Count == 1, "unknown toast key opens folder only");

@@ -261,8 +261,9 @@ public static class PodSettingsTests
         Check(PodSettingsWindow.NormalizePageId("music") == ("music", null), "music -> music");
         Check(PodSettingsWindow.NormalizePageId("scrobbler") == ("music", "lastfm"), "scrobbler -> music/lastfm");
         Check(PodSettingsWindow.NormalizePageId("pomodoro") == ("pomodoro", null), "pomodoro -> pomodoro");
-        Check(PodSettingsWindow.NormalizePageId("screenshots") == ("screenshots", null), "screenshots -> screenshots");
-        Check(PodSettingsWindow.NormalizePageId("downloads") == ("downloads", null), "downloads -> downloads");
+        Check(PodSettingsWindow.NormalizePageId("screenshots") == ("files", "screenshots"), "screenshots -> files, at Screenshots");
+        Check(PodSettingsWindow.NormalizePageId("downloads") == ("files", "downloads"), "downloads -> files, at Downloads");
+        Check(PodSettingsWindow.NormalizePageId("files") == ("files", null) && PodSettingsWindow.NormalizePageId("files-circle") == ("files", null), "files -> files");
         Check(PodSettingsWindow.NormalizePageId("captiveportal") == ("system", "wifi"), "captiveportal -> system, at Wi-Fi");
         Check(PodSettingsWindow.NormalizePageId("wifi") == ("system", "wifi") && PodSettingsWindow.NormalizePageId("system") == ("system", null), "wifi -> system");
         Check(PodSettingsWindow.NormalizePageId("weather") == ("weather", null), "weather -> weather");
@@ -473,6 +474,7 @@ public static class PodSettingsTests
             ModColors.Pomodoro,
             ModColors.Screenshots,
             ModColors.Downloads,
+            ModColors.Files,
             ModColors.SystemMod,
             ModColors.Weather,
             ModColors.Antigravity
@@ -503,7 +505,7 @@ public static class PodSettingsTests
         var validPageIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "overview", "aod", "pod", "edgelight", "festive", "calendar", "music", "pomodoro",
-            "screenshots", "downloads", "dictation", "system", "weather",
+            "files", "dictation", "system", "weather",
             "antigravity", "privacy", "about"
         };
 
@@ -525,8 +527,7 @@ public static class PodSettingsTests
             ["calendar"] = new AgyPet.Views.PodSettings.Pages.CalendarPage((_, _) => { }),
             ["music"] = new AgyPet.Views.PodSettings.Pages.MusicPage(_ => { }),
             ["pomodoro"] = new AgyPet.Views.PodSettings.Pages.PomodoroPage(_ => { }),
-            ["screenshots"] = new AgyPet.Views.PodSettings.Pages.ScreenshotsPage(_ => { }),
-            ["downloads"] = new AgyPet.Views.PodSettings.Pages.DownloadsPage(_ => { }),
+            ["files"] = new AgyPet.Views.PodSettings.Pages.FilesPage(),
             ["dictation"] = new AgyPet.Views.PodSettings.Pages.DictationPage(),
             ["system"] = new AgyPet.Views.PodSettings.Pages.SystemPage(),
             ["weather"] = new AgyPet.Views.PodSettings.Pages.WeatherPage(_ => { }),

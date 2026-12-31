@@ -27,7 +27,7 @@ static partial class Program
         SettingsService.Instance.EnableAntigravity = true;
         PetStateManager.Instance.ResetToReady();
         var window = CreateQuietPod();
-        var shell = (Border)window.FindName("ShellBorder"); var card = window.GetCard("downloads")!;
+        var shell = (Border)window.FindName("ShellBorder"); var card = window.GetCard("files")!;
         var kinds = Enum.GetValues<DownloadsDemoKind>();
         int index = -1;
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -47,29 +47,7 @@ static partial class Program
             using var output = File.Create("obj/downloads-" + name + ".png"); encoder.Save(output);
         }
 
-        var standalone = new DownloadsCardView();
-        var one = new DownloadRow("x", "", "really-long-invoice-file-name.pdf.exe", 1010L * 1024 * 1024, 999L * 1024, DownloadState.Active, null, null);
-        var sizing = new DownloadSnapshot(new[] { one }, DownloadForm.Active, one.Bytes, one.Speed, 11);
-        standalone.Apply(sizing, false, false); standalone.Measure(new Size(150, double.PositiveInfinity)); standalone.Arrange(new Rect(0, 0, 150, 40)); standalone.UpdateLayout();
-        Check(standalone.Title.EndsWith(".exe") && standalone.Title.Contains('…'), "normal title keeps extension");
-        var textProbe = new TextBlock(); textProbe.SetResourceReference(FrameworkElement.StyleProperty, "PodBodyTextStyle");
         app.MainWindow = window;
-        string trimmed = standalone.MiddleEllipsis(one.DisplayName, 102, textProbe);
-        Check(standalone.MiddleEllipsis("Madvillain - All Caps (Official Audio).mp3", 90, textProbe) is var song && !song.Contains(" …") && !song.Contains("-…"), $"no loose space or dash before the ellipsis ({song})");
-        Check(trimmed.EndsWith(".exe") && trimmed.Contains('…'), "middle ellipsis retains the true extension");
-        standalone.Apply(sizing with { Rows = Enumerable.Range(0, 4).Select(i => one with { Id = i.ToString() }).ToArray() }, true, false);
-        standalone.Measure(new Size(150, double.PositiveInfinity));
-        Check(standalone.DesiredSize.Height > 40, "expanded card measures taller than collapsed");
-        foreach (double scale in new[] { 1.0, 1.25, 1.5 })
-        {
-            var type = new Typeface((FontFamily)app.Resources["Geist"], FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-            foreach (string value in new[] { "0.99 GB", "999 KB/s", "Starting", "Paused", "78.6 MB  9.9 MB/s" })
-            {
-                double size = 10;
-                var measured = new FormattedText(value, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, type, size, Brushes.Black, scale);
-                Check(measured.WidthIncludingTrailingWhitespace <= 102, $"{value} fits in 102 at {scale * 100}% DPI ({measured.WidthIncludingTrailingWhitespace})");
-            }
-        }
         timer.Tick += (_, _) =>
         {
             if (clock.Elapsed.TotalSeconds > 6) { timer.Stop(); window.Close(); return; }
@@ -87,14 +65,15 @@ static partial class Program
                 }
                 else
                 {
-                    var view = (DownloadsCardView)card.ActiveView;
+                    var view = ((FilesCardView)card.ActiveView).Downloads;
                     bool expanded = kind is DownloadsDemoKind.Expanded or DownloadsDemoKind.ExpandedMany or DownloadsDemoKind.Privacy;
-                    Check(card.Width == 150 && Math.Abs(shell.Width - 199) <= 1, $"{kind}: Medium card beside Antigravity Mini ({card.Width}, {shell.Width})");
-                    Check(view.NormalIcon == (kind is DownloadsDemoKind.Finished or DownloadsDemoKind.FinishedSeveral ? MaterialSymbols.DownloadDone : MaterialSymbols.ArrowDownward), "icon matches status");
+                    Check(card.Width == 200 && Math.Abs(shell.Width - 249) <= 1, $"{kind}: Large card beside Antigravity Mini ({card.Width}, {shell.Width})");
+                    Check(view.Tile.Shown == (kind switch { DownloadsDemoKind.Privacy => -1, DownloadsDemoKind.Paused => SystemShapes.Pause,
+                        DownloadsDemoKind.Finished or DownloadsDemoKind.FinishedSeveral => SystemShapes.DownloadDone, _ => SystemShapes.Download }), $"{kind}: icon matches status ({view.Tile.Shown})");
                     if (!expanded)
                     {
-                        double top = view.NormalTitleText.TranslatePoint(new Point(0, 0), card).Y;
-                        double bottom = view.NormalSubtitleText.TranslatePoint(new Point(0, view.NormalSubtitleText.ActualHeight), card).Y;
+                        double top = view.TitleText.TranslatePoint(new Point(0, 0), card).Y;
+                        double bottom = view.DetailText.TranslatePoint(new Point(0, view.DetailText.ActualHeight), card).Y;
                         Check(top >= 4 && bottom <= 36 && Math.Abs((top + bottom) / 2 - 20) <= 1, $"{kind}: both lines sit in the middle of the card ({top}–{bottom} of 40)");
                     }
                     if (kind is DownloadsDemoKind.Finished or DownloadsDemoKind.FinishedSeveral)
@@ -104,7 +83,7 @@ static partial class Program
 
                     if (kind == DownloadsDemoKind.Privacy)
                     {
-                        Check(view.Title == "Downloading" || view.Title == "Download finished", "privacy hides names");
+                        Check(!view.Title.Contains("Holiday") && !view.Rows.Any(r => r.IsVisible && r.FileName.Contains("Holiday")), $"privacy hides names ({view.Title})");
                     }
                     Save(kind.ToString());
                 }
@@ -112,7 +91,7 @@ static partial class Program
             index++;
             if (index == kinds.Length)
             {
-                module.ShowDemo(DownloadsDemoKind.Finished); module.SetHovered(true);
+                module.ShowDemo(DownloadsDemoKind.Finished); ((AgyPet.Modules.Files.FilesModule)ModuleRegistry.Get("files")!).SetHovered(true);
                 window.OpenModuleDrawer();
                 var pointer = (DispatcherTimer)typeof(MainWindow).GetField("_launcherPointerTimer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
                 pointer.Stop();
@@ -124,12 +103,12 @@ static partial class Program
             {
                 if (clock.Elapsed.TotalMilliseconds < AgyPet.Controls.PodVisualSpec.PodLeaveDelayMs + 200) { index--; return; } // index was already advanced above.
                 Check(module.Presentation.Visibility == CardVisibility.Normal, "leaving the card releases hover even while the drawer blocks expansion");
-                module.StopDemo(); window.SelectDrawerModule("downloads"); clock.Restart(); return;
+                module.StopDemo(); window.SelectDrawerModule("files"); clock.Restart(); return;
             }
             if (index == kinds.Length + 2)
             {
                 var drawer = (PodLauncherView)typeof(MainWindow).GetField("_launcherView", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                Check(drawer.OpenCircle is { ShowsCard: false, Width: 200, Height: > 70 } && card.Visibility != Visibility.Visible, "idle Downloads opens its home state without activating the card");
+                Check(drawer.OpenCircle is { ShowsCard: true, Width: 200, Height: > 70, OpenView: FilesDrawerView } && card.Visibility != Visibility.Visible, "idle Files opens in the drawer without activating the card");
                 window.CloseModuleDrawer();
                 var settings = new AgyPet.Views.PodSettings.PodSettingsWindow(); settings.NavigateTo("downloads"); settings.Show(); settings.UpdateLayout(); settings.Close();
                 timer.Stop(); window.Close(); return;
@@ -138,7 +117,7 @@ static partial class Program
         };
         timer.Start(); app.Run(window);
         Check(index == kinds.Length + 2, $"Downloads UI sequence finished ({index})");
-        Console.WriteLine("Downloads UI: Medium geometry, icons, text at three DPI scales, extension-preserving names, privacy, drawer and Settings page passed.");
+        Console.WriteLine("Downloads UI: geometry, icons, privacy, drawer and Settings page passed.");
     }
     private static System.Collections.Generic.IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
     {

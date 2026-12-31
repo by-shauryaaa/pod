@@ -267,6 +267,19 @@ public class SettingsService : INotifyPropertyChanged
         set { if (_currentConfig.Screenshots.Enabled != value) { _currentConfig.Screenshots.Enabled = value; SaveAndNotify(); } }
     }
     public ScreenshotsSettings Screenshots => _currentConfig.Screenshots;
+    // Files is on while either of its two is. Off and on again brings back the ones you had.
+    public bool FilesEnabled
+    {
+        get => DownloadsEnabled || ScreenshotsEnabled;
+        set
+        {
+            if (value == FilesEnabled) return;
+            var files = _currentConfig.Files;
+            if (!value) (files.HadDownloads, files.HadScreenshots) = (DownloadsEnabled, ScreenshotsEnabled);
+            DownloadsEnabled = value && files.HadDownloads;
+            ScreenshotsEnabled = value && files.HadScreenshots;
+        }
+    }
     public void UpdateScreenshots(Action<ScreenshotsSettings> mutate)
     {
         bool wasEnabled = ScreenshotsEnabled;
@@ -436,6 +449,7 @@ public class SettingsService : INotifyPropertyChanged
         fresh.Pomodoro = _currentConfig.Pomodoro;
         fresh.Downloads = _currentConfig.Downloads;
         fresh.Screenshots = _currentConfig.Screenshots;
+        fresh.Files = _currentConfig.Files;
         fresh.Music = _currentConfig.Music;
         fresh.Scrobbler = _currentConfig.Scrobbler;
         fresh.Dictation = _currentConfig.Dictation;

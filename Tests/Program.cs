@@ -66,6 +66,8 @@ static partial class Program
         if (args.Contains("--ui-pomodoro-look")) { CreateTestApp().ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown; PomodoroTests.LookUi(); return; }
         if (args.Contains("--ui-pomodoro-fullscreen")) { RunUiPomodoroFullscreenTest(); return; }
         if (args.Contains("--ui-pomodoro")) { RunUiPomodoroTest(); return; }
+        if (args.Contains("--ui-files-look")) { CreateTestApp().ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown; FilesTests.LookUi(); return; }
+        if (args.Contains("--files")) { FilesTests.Run(); return; }
         if (args.Contains("--ui-downloads")) { RunUiDownloadsTest(); return; }
         if (args.Contains("--ui-music")) { RunUiMusicTest(); return; }
         if (args.Contains("--music")) { MusicTests.Run(); VolumeBoostTests.Run(); ScrobblerTests.Run(); return; }
@@ -118,6 +120,7 @@ static partial class Program
         PasteTests.Run();
         DownloadsTests.Run();
         ScreenshotsTests.Run();
+        FilesTests.Run();
         MusicTests.Run();
         VolumeBoostTests.Run();
         ScrobblerTests.Run();

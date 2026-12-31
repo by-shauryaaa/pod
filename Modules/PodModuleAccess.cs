@@ -11,6 +11,10 @@ public interface IPodModuleAccess
     Geometry LauncherIcon { get; }
     Color LauncherColor { get; }
     MeshPalette? LauncherMesh => null;
+    // In place of LauncherColor, for a circle that's more than one colour.
+    Brush? LauncherBrush => null;
+    // Whether the icon stays on the stretched pill of DrawerCard until it's opened, as it does with a home state.
+    bool KeepsIcon => false;
     // Whether the drawer writes its title in Allo, moving when it changes. For now only the mods whose drawer card has been redesigned.
     bool MovingTitle => false;
 

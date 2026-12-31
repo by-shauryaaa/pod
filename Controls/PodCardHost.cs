@@ -324,18 +324,34 @@ public sealed class PodCardHost : Border
     public bool IsHovering => _isHovering;
 
     // A small knock for the card around this, when something big happens on it. It stays inside the shell's edge.
-    public static void Squash(DependencyObject inside)
+    public static void Squash(DependencyObject inside, double after = 0)
     {
-        if (!PodMotion.Decorative) return;
-        DependencyObject? at = inside;
-        while (at is not (null or PodCardHost)) at = VisualTreeHelper.GetParent(at);
-        if (at is not PodCardHost card) return;
+        if (!PodMotion.Decorative || Around(inside) is not { } card) return;
         var scale = new ScaleTransform();
         (card.RenderTransformOrigin, card.RenderTransform) = (new Point(.5, .5), scale);
-        DoubleAnimationUsingKeyFrames To(double most) => new() { Duration = TimeSpan.FromMilliseconds(360), FillBehavior = FillBehavior.Stop, KeyFrames =
+        DoubleAnimationUsingKeyFrames To(double most) => new() { BeginTime = TimeSpan.FromMilliseconds(after), Duration = TimeSpan.FromMilliseconds(360), FillBehavior = FillBehavior.Stop, KeyFrames =
             { new EasingDoubleKeyFrame(most, KeyTime.FromPercent(.5), new BezierEase(Bezier.EaseOut)), new EasingDoubleKeyFrame(1, KeyTime.FromPercent(1), new BezierEase(Bezier.EaseOut)) } };
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, To(1.05));
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, To(.94));
+    }
+
+    private static PodCardHost? Around(DependencyObject inside)
+    {
+        DependencyObject? at = inside;
+        while (at is not (null or PodCardHost)) at = VisualTreeHelper.GetParent(at);
+        return at as PodCardHost;
+    }
+
+    // The flash of a camera over the whole card around this, whatever its content is fading to.
+    public static void Flash(DependencyObject inside)
+    {
+        if (!PodMotion.Decorative || Around(inside) is not { } card) return;
+        var light = new Border { Background = Brushes.White, IsHitTestVisible = false, CornerRadius = PodVisualSpec.CardCorners };
+        card._root.Children.Add(light);
+        var fade = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(380), KeyFrames =
+            { new DiscreteDoubleKeyFrame(1, KeyTime.FromPercent(0)), new DiscreteDoubleKeyFrame(1, KeyTime.FromPercent(.2)), new LinearDoubleKeyFrame(0, KeyTime.FromPercent(1)) } };
+        fade.Completed += (_, _) => card._root.Children.Remove(light);
+        light.BeginAnimation(OpacityProperty, fade);
     }
 
     private static Color Lerp(Color a, Color b, double t) => Color.FromArgb(

@@ -1,11 +1,11 @@
-"""Makes Controls/SystemShapes.cs: the big letters of the System and Pomodoro mods, and the icons that change weight, as outlines at a few weights.
+"""Makes Controls/SystemShapes.cs: the big letters of the System, Pomodoro and Files mods, and the icons that change weight, as outlines at a few weights.
 
 Only needed when the shapes change. Needs: pip install fonttools
     python scripts/Make-SystemShapes.py
 
 The small fonts beside this script are cut down to just these characters:
   allo.ttf     Allo 1.205, optical size 32, roundness 100 (SIL Open Font License 1.1)
-  symbols.ttf, symbols-music.ttf, symbols-dictation.ttf, symbols-pomodoro.ttf  Material Symbols Rounded (Apache License 2.0)
+  symbols.ttf, symbols-music.ttf, symbols-dictation.ttf, symbols-pomodoro.ttf, symbols-files.ttf  Material Symbols Rounded (Apache License 2.0)
 Every weight of a shape has the same points in the same order, so pod can blend between them.
 """
 import io, os
@@ -15,7 +15,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shapes")
 OUT = os.path.join(HERE, "..", "..", "Controls", "SystemShapes.cs")
 
-LETTERS = "ABCabc0123456789%:?defknorsuy"
+LETTERS = "ABCabc0123456789%:?defknorsuyghijlmpqtvwxz"
 LETTER_CUTS = [100, 250, 400, 650, 900]
 # weight, fill
 ICON_CUTS = [(100, 0), (400, 0), (100, 1), (400, 1), (700, 1)]
@@ -23,6 +23,7 @@ ICONS = {"Bolt": 0xEA0B, "Leaf": 0xEC1A, "SignIn": 0xF728, "Plane": 0xE195, "Pla
 MUSIC_ICONS = {"VolumeUp": 0xE050, "VolumeOff": 0xE04F, "Check": 0xE5CA, "Refresh": 0xE5D5, "Error": 0xE000}
 DICTATION_ICONS = {"Close": 0xE5CD, "Settings": 0xE8B8, "Copy": 0xE14D, "PasteOff": 0xE4F8, "MicOff": 0xE02B, "Hearing": 0xE023}
 POMODORO_ICONS = {"Play": 0xE037, "Pause": 0xE034}
+FILES_ICONS = {"Download": 0xE171, "DownloadDone": 0xE9AA, "Folder": 0xE2C7}
 # The font has the ear facing the other way from the drawing pod started with.
 MIRRORED = {"Hearing"}
 # Never move, so one weight is enough.
@@ -57,7 +58,7 @@ def main():
         glyph = names[ord(c)]
         shapes[c] = shape([outline(f, glyph) for f in fonts], [f["hmtx"][glyph][0] for f in fonts])
     for source, icons in (("symbols.ttf", ICONS), ("symbols-music.ttf", MUSIC_ICONS), ("symbols-dictation.ttf", DICTATION_ICONS),
-                          ("symbols-pomodoro.ttf", POMODORO_ICONS)):
+                          ("symbols-pomodoro.ttf", POMODORO_ICONS), ("symbols-files.ttf", FILES_ICONS)):
         fonts = [cut(source, wght=w, FILL=f) for w, f in ICON_CUTS]
         for name, code in icons.items():
             glyph = fonts[0].getBestCmap()[code]
@@ -81,7 +82,7 @@ def main():
             line = "       "
         line += f" {v},"
     lines.append(line)
-    icons = "\n".join(f"    public const int {name} = {starts[name]};" for name in [*ICONS, *MUSIC_ICONS, *DICTATION_ICONS, *POMODORO_ICONS, *STILL])
+    icons = "\n".join(f"    public const int {name} = {starts[name]};" for name in [*ICONS, *MUSIC_ICONS, *DICTATION_ICONS, *POMODORO_ICONS, *FILES_ICONS, *STILL])
     letters = ", ".join(f"'{c}' => {starts[c]}" for c in LETTERS)
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write(f"""namespace AgyPet.Controls;

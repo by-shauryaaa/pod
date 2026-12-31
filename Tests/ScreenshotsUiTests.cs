@@ -27,7 +27,7 @@ static partial class Program
         SettingsService.Instance.EnableAntigravity = true;
         PetStateManager.Instance.ResetToReady();
         var window = CreateQuietPod();
-        var shell = (Border)window.FindName("ShellBorder"); var card = window.GetCard(ScreenshotsModule.ModuleId)!;
+        var shell = (Border)window.FindName("ShellBorder"); var card = window.GetCard("files")!;
         app.MainWindow = window;
 
         void Save(string name)
@@ -44,40 +44,8 @@ static partial class Program
             using var output = File.Create("obj/screenshots-" + name + ".png"); encoder.Save(output);
         }
 
-        // Geometry straight from the Figma export, measured on a standalone view.
-        var thumbs = Enumerable.Range(0, 3).ToDictionary(i => "t" + i, i => ScreenshotsModule.DemoImage(i));
-        var items = Enumerable.Range(0, 3).Select(i => new ScreenshotItem("t" + i, "", "Screenshot 2026-10-21 143205 with a long tail.png", 1920, 1080, TimeSpan.Zero)).ToArray();
-        var standalone = new ScreenshotsCardView();
-        var holder = new Window { Content = standalone, Width = 300, Height = 400, ShowInTaskbar = false, WindowStyle = WindowStyle.None, Left = -2000 };
-        holder.Show();
-        standalone.Width = 200;
-        standalone.Apply(new ScreenshotCardState(new ScreenshotSnapshot(ScreenshotForm.One, items[..1], 1), thumbs, true, false, ScreenshotCopied.None, ScreenshotsModule.Surface));
-        standalone.Measure(new Size(200, double.PositiveInfinity)); standalone.Arrange(new Rect(0, 0, 200, standalone.DesiredSize.Height)); standalone.UpdateLayout();
-        Check(Math.Abs(standalone.DesiredSize.Height - 210) < 1, $"one expanded is 200 x 210 ({standalone.DesiredSize.Height})");
-        double Y(FrameworkElement e) => e.TranslatePoint(new Point(0, 0), standalone).Y;
-        var preview = standalone.Tiles[0];
-        Check(Math.Abs(Y(preview) - 26) < 1 && Math.Abs(preview.ActualWidth - 184) < 1 && Math.Abs(preview.ActualHeight - 120) < 1,
-            $"preview 184 x 120 at y = 26 ({preview.ActualWidth} x {preview.ActualHeight} at {Y(preview)})");
-        var expanded = (StackPanel)LogicalTreeHelper.GetParent(LogicalTreeHelper.GetParent(standalone.Tiles[0]));
-        var files = expanded.Children.OfType<Border>().First();
-        Check(Math.Abs(Y(files) - 152) < 1 && Math.Abs(files.ActualHeight - 20) < 1, $"file row 20 high at y = 152 ({files.ActualHeight} at {Y(files)})");
-        var buttons = expanded.Children.OfType<Grid>().Last();
-        Check(Math.Abs(Y(buttons) - 178) < 1 && buttons.Children.OfType<Button>().All(b => Math.Abs(b.ActualHeight - 24) < 1),
-            "buttons 24 high at y = 178");
-        Check(Descendants<TextBlock>(standalone.ShowInFolderButton).Single().Foreground is SolidColorBrush { Color: var white } && white == Colors.White,
-            "the Show in folder label is white on the black button");
-        string name = standalone.Names.Single();
-        Check(standalone.CopyTextVisible, "Copy text button visible for one screenshot");
-        Check(name.EndsWith(".png") && name.Contains('…'), $"long names keep the extension ({name})");
-        Check(standalone.InfoText == "1920x1080" && standalone.NowText == "Just now", "one: header info");
-        standalone.Apply(new ScreenshotCardState(new ScreenshotSnapshot(ScreenshotForm.Several, items, 7), thumbs, true, false, ScreenshotCopied.None, ScreenshotsModule.Surface));
-        standalone.UpdateLayout(); standalone.InvalidateMeasure(); standalone.Measure(new Size(200, double.PositiveInfinity));
-        standalone.Arrange(new Rect(0, 0, 200, standalone.DesiredSize.Height)); standalone.UpdateLayout();
-        Check(Math.Abs(standalone.DesiredSize.Height - 210) < 1, $"several expanded is 210 high ({standalone.DesiredSize.Height})");
-        Check(standalone.InfoText == "7 images" && !standalone.CopyTextVisible, "several: count, Copy text hidden");
-        Check(Descendants<TextBlock>(standalone.Tiles[2]).Any(t => t.Text == "+4" && t.IsVisible), "+N badge on the last tile");
-        holder.Close();
-
+        var files = (AgyPet.Modules.Files.FilesModule)ModuleRegistry.Get("files")!;
+        var downloads = files.Downloads;
         var kinds = Enum.GetValues<ScreenshotsDemoKind>();
         int index = -1;
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -99,20 +67,19 @@ static partial class Program
                 }
                 else
                 {
-                    var view = (ScreenshotsCardView)card.ActiveView;
+                    var view = ((FilesCardView)card.ActiveView).Screenshots;
                     bool isExp = kind is ScreenshotsDemoKind.OneExpanded or ScreenshotsDemoKind.Expanded or ScreenshotsDemoKind.SeveralExpanded or ScreenshotsDemoKind.Privacy;
                     bool several = kind is ScreenshotsDemoKind.Several or ScreenshotsDemoKind.SeveralExpanded or ScreenshotsDemoKind.Many;
                     Check(card.Width == 200 && shell.Width == 249, $"{kind}: Large card beside Antigravity Mini ({card.Width}, {shell.Width})");
-                    double height = !isExp ? 40 : 210;
+                    double height = !isExp ? 40 : several ? 182 : 210;
                     Check(Math.Abs(card.Height - height) <= 1, $"{kind}: height {card.Height}, expected {height}");
                     Check(card.Applied.CardColor == ScreenshotsModule.Surface, "turquoise surface");
                     if (kind == ScreenshotsDemoKind.Privacy)
                     {
-                        var texts = Descendants<TextBlock>(view).Where(t => t.IsVisible).Select(t => t.Text).ToArray();
-                        Check(texts.Contains("Screenshot") && !texts.Any(t => t.Contains("2026") || t.Contains("1920")), "privacy hides names and dimensions");
+                        Check(view.Title == "Screenshot" && view.Detail == "Hidden" && view.InfoText == "", "privacy hides names and dimensions");
                     }
                     Check(view.CopyTextVisible == !several, $"{kind}: Copy text shows for one screenshot only");
-                    if (kind == ScreenshotsDemoKind.NoText) Check(view.Names[0] == "No text found", "no-text notice in the file row");
+                    if (kind == ScreenshotsDemoKind.NoText) Check(view.CopyText.Label == "No text found", "no-text notice on the button");
                     if (kind == ScreenshotsDemoKind.Many) Check(view.InfoText == "7 images", "batch count");
                     Save(kind.ToString());
                 }
@@ -120,20 +87,37 @@ static partial class Program
             index++;
             if (index == kinds.Length)
             {
-                module.StopDemo(); window.OpenModuleDrawer(); window.SelectDrawerModule(ScreenshotsModule.ModuleId); clock.Restart(); return;
+                module.StopDemo(); window.OpenModuleDrawer(); window.SelectDrawerModule("files"); clock.Restart(); return;
             }
             if (index == kinds.Length + 1)
             {
                 var drawer = (PodLauncherView)typeof(MainWindow).GetField("_launcherView", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
-                Check(drawer.OpenCircle is { ShowsCard: false, Width: 200, Height: > 70 } && card.Visibility != Visibility.Visible, "idle Screenshots opens its home state from the drawer");
+                Check(drawer.OpenCircle is { ShowsCard: true, Width: 200, Height: > 70, OpenView: FilesDrawerView } && card.Visibility != Visibility.Visible, "idle Files opens from the drawer");
                 window.CloseModuleDrawer();
                 var settings = new AgyPet.Views.PodSettings.PodSettingsWindow(); settings.NavigateTo("screenshots"); settings.Show(); settings.UpdateLayout(); settings.Close();
+                window.AodView.CollapseExpanded(); // Cards wait while a pill is open.
+                downloads.ShowDemo(AgyPet.Modules.Downloads.DownloadsDemoKind.Single); module.ShowDemo(ScreenshotsDemoKind.One); clock.Restart(); return;
+            }
+            if (index == kinds.Length + 2)
+            {
+                if (clock.Elapsed.TotalSeconds < 1.5) { index--; return; } // The drawer closes first; index was already advanced above.
+                // A download and a screenshot at once: one card, and the other as a circle beside it.
+                var circle = window.GetCard("files-circle")!;
+                Check(((FilesCardView)card.ActiveView).Side == AgyPet.Modules.Files.FilesSide.Screenshots && card.Width == 200 && circle is { Width: 40, Height: 40, IsVisible: true }, $"the screenshot in front, the download as a circle ({files.Presentation}; {card.Applied}; {card.Width}, {circle.Width} × {circle.Height})");
+                double gap = circle.TranslatePoint(new Point(), shell).X - card.TranslatePoint(new Point(), shell).X - 200;
+                Check(gap is >= 2 and <= 4, $"right beside each other ({gap})");
+                Save("both"); files.Swap(); clock.Restart(); return;
+            }
+            if (index == kinds.Length + 3)
+            {
+                Check(((FilesCardView)card.ActiveView).Side == AgyPet.Modules.Files.FilesSide.Downloads && card.Applied.CardColor == AgyPet.Modules.Downloads.DownloadsModule.DownloadingSurface, "a click on the circle swaps them");
+                Save("both-swapped"); downloads.StopDemo(); module.StopDemo();
                 timer.Stop(); window.Close(); return;
             }
             module.ShowDemo(kinds[index]); clock.Restart();
         };
         timer.Start(); app.Run(window);
-        Check(index == kinds.Length + 1, $"Screenshots UI sequence finished ({index})");
-        Console.WriteLine("Screenshots UI: Large geometry, Figma positions, 210 height, name trimming, +N badge, privacy, Copy text, drawer and Settings page passed.");
+        Check(index == kinds.Length + 3, $"Screenshots UI sequence finished ({index})");
+        Console.WriteLine("Screenshots UI: geometry, privacy, Copy text, drawer and Settings page passed.");
     }
 }

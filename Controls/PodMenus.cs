@@ -333,7 +333,7 @@ public static class PodMenus
             ModColors.Screenshots,
             MaterialSymbols.ScreenshotFrame2,
             scEnabled,
-            scEnabled ? "Capture screenshot" : PodPause.IsPaused ? "pod is paused" : "Turn on Screenshots in Settings",
+            scEnabled ? "Capture screenshot" : PodPause.IsPaused ? "pod is paused" : "Turn on Screenshots in Files settings",
             () => MiniRegistry.Get("screenshots.capture")?.OnMiniClicked());
         Grid.SetColumn(captureBtn, 0);
         quickGrid.Children.Add(captureBtn);
@@ -484,8 +484,7 @@ public static class PodMenus
         if (SettingsService.Instance.CalendarActive) count++;
         if (SettingsService.Instance.MusicEnabled) count++;
         if (SettingsService.Instance.PomodoroEnabled) count++;
-        if (SettingsService.Instance.ScreenshotsEnabled) count++;
-        if (SettingsService.Instance.DownloadsEnabled) count++;
+        if (SettingsService.Instance.FilesEnabled) count++;
         if (SettingsService.Instance.DictationEnabled) count++;
         if (SettingsService.Instance.SystemModEnabled) count++;
         if (SettingsService.Instance.EnableAntigravity) count++;

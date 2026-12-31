@@ -144,7 +144,7 @@ public sealed class DrawerCircle : Border
         _icon.Data = _access.LauncherIcon;
         Background = _access.LauncherMesh is { } mesh
             ? MeshGradientSurface.CreateStillBrush(mesh, new Size(Size, Size))
-            : new SolidColorBrush(_access.LauncherColor);
+            : _access.LauncherBrush ?? new SolidColorBrush(_access.LauncherColor);
     }
 
     private void RefreshContent()
@@ -327,7 +327,7 @@ public sealed class DrawerCircle : Border
         double open = _scroll.Visibility == Visibility.Visible ? _scroll.Opacity : 0;
         // A card's normal form gives way to its expanded one; a home title stays put.
         if (_pill != null) _pill.Opacity = ShowsCard ? shown * (1 - open) : shown;
-        ((UIElement?)_lips ?? _icon).Opacity = ShowsCard ? 1 - Math.Clamp(stretched / 0.5, 0, 1) : 1;
+        ((UIElement?)_lips ?? _icon).Opacity = !ShowsCard ? 1 : _access.KeepsIcon ? 1 - open : 1 - Math.Clamp(stretched / 0.5, 0, 1);
         _surface.Opacity = ShowsCard ? Math.Clamp(stretched / 0.6, 0, 1) : 0;
     }
 

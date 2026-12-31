@@ -93,6 +93,7 @@ public class AppConfigData
     public PomodoroSettings Pomodoro { get; set; } = new();
     public DownloadsSettings Downloads { get; set; } = new();
     public ScreenshotsSettings Screenshots { get; set; } = new();
+    public FilesSettings Files { get; set; } = new();
     public MusicSettings Music { get; set; } = new();
     public ScrobblerSettings Scrobbler { get; set; } = new();
     public DictationSettings Dictation { get; set; } = new();
@@ -154,6 +155,7 @@ public static class PetConfig
                     data.SystemMod ??= new();
                     data.Downloads ??= new();
                     data.Screenshots ??= new();
+                    data.Files ??= new();
                     data.Music ??= new();
                     data.Music.Normalize();
                     data.Scrobbler ??= new();

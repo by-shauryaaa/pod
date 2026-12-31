@@ -37,6 +37,7 @@ public static class SettingsIcons
     public static Geometry PowerSettingsNew => MaterialSymbols.PowerSettingsNew;
     public static Geometry Apps => MaterialSymbols.Apps;
     public static Geometry Folder => MaterialSymbols.Folder;
+    public static Geometry Files => MaterialSymbols.Folder;
     public static Geometry Tune => MaterialSymbols.Tune;
     public static Geometry Shield => MaterialSymbols.Shield;
     public static Geometry PauseCircle => MaterialSymbols.PauseCircle;
@@ -50,6 +51,7 @@ public static class SettingsIcons
         "pomodoro" => Pomodoro,
         "screenshots" => Screenshots,
         "downloads" => Downloads,
+        "files" => Files,
         "dictation" => Dictation,
         "system" => SystemMod,
         "captiveportal" or "wifi" => Wifi,

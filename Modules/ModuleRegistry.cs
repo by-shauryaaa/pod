@@ -199,14 +199,20 @@ public class AntigravityModule : IPodCardModule, IPodModuleAccess
 
 public static class ModuleRegistry
 {
+    private static readonly Downloads.DownloadsModule Downloads = new();
+    private static readonly Screenshots.ScreenshotsModule Screenshots = new();
+    private static readonly Files.FilesModule Files = new(Downloads, Screenshots);
+
     public static ObservableCollection<IModule> Modules { get; } = new()
     {
         new AntigravityModule(),
         new Calendar.CalendarModule(),
         new Pomodoro.PomodoroModule(),
-        new Downloads.DownloadsModule(),
+        Files,
+        new Files.FilesCircleModule(Files),
+        Downloads,
         new Music.MusicModule(),
-        new Screenshots.ScreenshotsModule(),
+        Screenshots,
         new Dictation.DictationModule(),
         new Scrobbler.ScrobblerModule(),
         new SystemMod.SystemModule(),

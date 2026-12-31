@@ -253,9 +253,10 @@ public partial class PodSettingsWindow : Window
 
             "pomodoro" => ("pomodoro", null),
 
-            "screenshots" => ("screenshots", null),
-
-            "downloads" => ("downloads", null),
+            "files" or "files-circle" => ("files", null),
+            // These two used to have pages of their own.
+            "screenshots" => ("files", "screenshots"),
+            "downloads" => ("files", "downloads"),
 
             "dictation" => ("dictation", null),
 
@@ -326,8 +327,7 @@ public partial class PodSettingsWindow : Window
         "calendar" => SettingsService.Instance.CalendarAvailable ? new CalendarPage((id, anchor) => NavigateTo(id, anchor)) : new CalendarSoonPage(),
         "music" => new MusicPage(id => NavigateTo(id)),
         "pomodoro" => new PomodoroPage(id => NavigateTo(id)),
-        "screenshots" => new ScreenshotsPage(id => NavigateTo(id)),
-        "downloads" => new DownloadsPage(id => NavigateTo(id)),
+        "files" => new FilesPage(),
         "dictation" => new DictationPage(),
         "system" => new SystemPage(),
         "weather" => new WeatherPage(id => NavigateTo(id)),
