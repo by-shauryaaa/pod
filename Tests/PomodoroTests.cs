@@ -8,7 +8,7 @@ using AgyPet.Modules;
 using AgyPet.Modules.Pomodoro;
 using AgyPet.Notifications;
 
-static class PomodoroTests
+static partial class PomodoroTests
 {
     static void Check(bool condition, string message) { if (!condition) throw new Exception("Pomodoro: " + message); }
 
@@ -20,8 +20,10 @@ static class PomodoroTests
         EngineTests();
         SettingsTests();
         StoreTests();
+        LookTests();
         ModuleTests();
-        Console.WriteLine("Pomodoro engine (start, pause, transitions, catch-up, display), settings steps, state store and module (presentation, locking, toasts, persistence, stop, disable) tests passed.");
+        MomentTests();
+        Console.WriteLine("Pomodoro engine (start, pause, transitions, catch-up, display), settings steps, state store and module (presentation, locking, toasts, persistence, stop, disable), digit weights, round lines and changeovers tests passed.");
     }
 
     static TimeSpan Min(double m) => TimeSpan.FromMinutes(m);

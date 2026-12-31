@@ -58,13 +58,12 @@ static partial class Program
         view.Apply(PomodoroFullscreenModel.FromState(focus, t0, false));
         view.SetControlsShown(false, animate: false);
         Layout(1440, 1024);
-        Check(view.ShownTime == "16:12", $"digits show 16:12 ({view.ShownTime})");
-        var lines = view.Lines.ToList();
-        Check(lines.Count == 5, $"three focus lines and two break lines ({lines.Count})");
-        Check(lines[2].Height == 10 && lines.Where((_, i) => i != 2).All(l => l.Height == 6), "the running focus (third line) is 10 high, the rest 6");
-        Check(lines[1].Opacity < 1 && lines[3].Opacity < 1 && lines[0].Opacity == 1, "breaks are fainter than focus");
-        Check(Math.Abs(lines[0].ActualWidth / lines[1].ActualWidth - 5) < 0.2, $"lines are to scale: 25 min focus is 5× a 5 min break ({lines[0].ActualWidth:0.0} vs {lines[1].ActualWidth:0.0})");
-        Check(view.FillBrush is LinearGradientBrush g && g.GradientStops[0].Color == PomodoroModule.FocusColor && g.GradientStops[^1].Color.A == 0, "orange fill fading out");
+        Check(view.Digits.Text == "16:12", $"digits show 16:12 ({view.Digits.Text})");
+        var lines = view.Lines.Parts;
+        Check(lines.Count == 5 && view.Lines.Height == 10, $"three focus lines and two break lines ({lines.Count})");
+        Check(lines[0].Done == 1 && lines[1].Done == 1 && Math.Abs(lines[2].Done - .352) < .001 && lines[3].Done == 0 && lines[4].Done == 0, "the finished ones are full and the current one fills up");
+        Check(lines[0].Length == 25 && lines[1].Length == 5, "lines are to scale");
+        Check(view.Backdrop.Fraction > .6 && view.Backdrop.Colour == PomodoroModule.FocusColor && view.Digits.Weight is > 250 and < 300, $"orange, and a third of the way to heavy ({view.Digits.Weight})");
         Check(view.PrimaryLabel == "Pause" && view.SecondaryLabel == "End session" && view.PrimaryTextColor == Colors.White, "Pause in white, End session");
         Save("focus");
         view.SetControlsShown(true, animate: false);
@@ -77,23 +76,21 @@ static partial class Program
 
         var brk = new PomodoroState(PomodoroPhase.Break, 1, true, t0 + TimeSpan.FromSeconds(200), TimeSpan.FromSeconds(200), 25, 5, 3);
         view.Apply(PomodoroFullscreenModel.FromState(brk, t0, false));
-        Check(view.PrimaryTextColor == Colors.White && view.Lines.ElementAt(1).Height == 10, "break: white label, its own line is the thick one");
+        Check(view.PrimaryTextColor == Colors.White && view.Lines.Parts[1].Done > 0 && view.Lines.Parts[2].Done == 0 && view.Backdrop.Colour == PomodoroModule.BreakColor, "break: white label, green, its own line fills up");
         Save("break-hover");
         view.Apply(PomodoroFullscreenModel.FromState(brk with { Running = false, EndsUtc = null }, t0, false));
         Save("break-paused");
 
         var waiting = new PomodoroState(PomodoroPhase.AwaitingFocus, 2, false, null, TimeSpan.FromMinutes(25), 25, 5, 3);
         view.Apply(PomodoroFullscreenModel.FromState(waiting, t0, false));
-        Check(view.ShownTime == "25:00" && view.PrimaryLabel == "Start focus" && view.FillBrush == null && view.Lines.ElementAt(2).Height == 10,
-            "waiting: next focus length, Start focus, no fill, next focus line thick");
+        Check(view.Digits.Text == "25:00" && view.PrimaryLabel == "Start focus" && view.Backdrop.Fraction == 0 && view.Lines.Parts.Select(l => l.Done).SequenceEqual(new double[] { 1, 1, 0, 0, 0 }) && view.Digits.Weight == 100,
+            "waiting: next focus length, Start focus, no fill, thin digits");
         Save("awaiting");
 
         view.Apply(PomodoroFullscreenModel.Done(focus, false));
-        Check(view.ShownTime == "00:00" && view.PrimaryLabel == "Close" && view.SecondaryLabel == "Start again" && view.PrimaryTextColor == Colors.White
-            && view.Lines.All(l => l.Height == 6), "done: 00:00, Close and Start again, no current line");
+        Check(view.Digits.Text == "00:00" && view.PrimaryLabel == "Close" && view.SecondaryLabel == "Start again" && view.PrimaryTextColor == Colors.White
+            && view.Lines.Parts.All(l => l.Done == 1) && view.Digits.Weight == 900, "done: 00:00, Close and Start again, every line full");
         Save("done");
-
-        Check(PomodoroFullscreenView.SolidEnd(1) >= 1 && PomodoroFullscreenView.SolidEnd(0) + PomodoroFullscreenView.FadeShare <= 0, "the fade covers the screen at 1 and is gone at 0");
 
         // ---- The window against the real module: pause, break, waiting, done, start again, stop ----
         void Pump() => app.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
@@ -162,7 +159,7 @@ static partial class Program
             $"the clock rolls over to the next minute and day ({firstTime} → {clockWindow.View.ShownTime}, {firstDate} → {clockWindow.View.ShownDate})");
         clockWindow.Close();
 
-        Console.WriteLine("Pomodoro full screen: digits, to-scale lines (10/6, faint breaks), orange and green fades, Pause/Resume, break, waiting, Done and Start again, End session passed. Clock full screen: 24/12-hour digits, date line, roll-over passed; previews saved to obj/pomodoro-fs-*.png and obj/clock-fs-*.png.");
+        Console.WriteLine("Pomodoro full screen: digits, to-scale lines that fill up, orange and green fades, Pause/Resume, break, waiting, Done and Start again, End session passed. Clock full screen: 24/12-hour digits, date line, roll-over passed; previews saved to obj/pomodoro-fs-*.png and obj/clock-fs-*.png.");
     }
 
     static void AnimationsOff() => AgyPet.Controls.AodView.AnimationsEnabled = false;

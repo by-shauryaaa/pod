@@ -32,6 +32,7 @@ public enum PomodoroDemoKind
     FocusPaused,
     BreakRunning,
     AwaitingFocus,
+    BreakStarts,
     RunningExpanded,
     MiniFocus
 }
@@ -52,6 +53,8 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
     private bool _demoExpanded;
     private bool _demoMiniFocus;
     private DispatcherTimer? _timer;
+    private DispatcherTimer? _doneTimer;
+    private PomodoroMoment? _moment;
     private bool _hovered;
     private bool _started;
     private readonly FocusMini _focusMini;
@@ -111,6 +114,11 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
     public FocusMini Mini => _focusMini;
     public IReadOnlyList<IMiniProvider> Minis => new IMiniProvider[] { _focusMini };
 
+    // The word that has the card right now, if a period just changed.
+    public PomodoroMoment? Moment => _moment is { } m && m.Age < PomodoroMoment.Length ? m : null;
+    // The session has ended, and its card stays just long enough to say so.
+    private bool SaysDone => _demo == null && !_state.IsActive && _moment is { Age: < PomodoroMoment.DoneShown };
+
     private static PomodoroSettings Settings => SettingsService.Instance.Pomodoro;
     private static PomodoroOptions Options => new(Settings.AutoStartFocusAfterBreak, Settings.BreakAfterLastFocus);
 
@@ -125,6 +133,7 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
         _timer ??= CreateTimer();
         // Catch up on the wall clock (app closed or PC asleep); notify only the latest change.
         AdvanceNow();
+        _moment = null; // it happened while pod was closed
         Schedule();
         Raise();
     }
@@ -134,6 +143,7 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
         if (!_started) return;
         _started = false;
         _timer?.Stop();
+        _doneTimer?.Stop();
         _store.Save(_state);
         if (Services.UseToastRouting) ToastNotificationService.UnsubscribeModule(ModuleId, HandleToastAction);
     }
@@ -181,8 +191,36 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
         _state = result.State;
         Persist();
         if (!_state.IsActive) _hovered = false;
+        Say(result.Transitions[^1]);
         Notify(result.Transitions[^1], _state, now);
         if (result.Transitions[^1] == PomodoroTransition.SessionComplete) SessionCompleted?.Invoke(this, finished);
+    }
+
+    private void Say(PomodoroTransition transition)
+    {
+        if (!PodMotion.Decorative) { _moment = null; return; }
+        _moment = Changeover(transition);
+        if (transition != PomodoroTransition.SessionComplete) return;
+        if (_doneTimer == null)
+        {
+            _doneTimer = new DispatcherTimer();
+            _doneTimer.Tick += (_, _) => { _doneTimer.Stop(); Raise(); };
+        }
+        _doneTimer.Stop();
+        _doneTimer.Interval = TimeSpan.FromMilliseconds(PomodoroMoment.DoneShown + 15);
+        _doneTimer.Start();
+    }
+
+    private static PomodoroMoment Changeover(PomodoroTransition transition)
+    {
+        double now = MotionElement.Time();
+        return transition switch
+        {
+            PomodoroTransition.BreakStarted => new("break", BreakColor, now),
+            PomodoroTransition.FocusStarted => new("focus", FocusColor, now),
+            PomodoroTransition.AwaitingFocus => new("ready?", FocusColor, now),
+            _ => new("done", FocusColor, now)
+        };
     }
 
     private void Notify(PomodoroTransition transition, PomodoroState s, DateTimeOffset now)
@@ -228,6 +266,7 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
         if (_state.Phase == PomodoroPhase.AwaitingFocus) Services.RemoveToast(AwaitToastPrefix + _state.Cycle);
         _state = PomodoroState.Idle;
         _hovered = false;
+        _moment = null;
         Persist();
         Schedule();
         Raise();
@@ -253,6 +292,23 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
                 case PomodoroField.Break: p.BreakMinutes = PomodoroSettings.StepBreak(p.BreakMinutes, direction); break;
                 case PomodoroField.Repeat: p.Repeat = PomodoroSettings.StepRepeat(p.Repeat, direction); break;
             }
+        });
+        return true;
+    }
+
+    // The same defaults, dragged to a value.
+    public bool Set(PomodoroField field, int value)
+    {
+        if (_state.IsActive || _demo != null) return false;
+        var now = Settings;
+        int to = field == PomodoroField.Focus ? PomodoroSettings.SnapFocus(value) : value;
+        if (to == field switch { PomodoroField.Focus => now.FocusMinutes, PomodoroField.Break => now.BreakMinutes, _ => now.Repeat }) return true;
+        SettingsService.Instance.UpdatePomodoro(p =>
+        {
+            if (field == PomodoroField.Focus) p.FocusMinutes = to;
+            else if (field == PomodoroField.Break) p.BreakMinutes = to;
+            else p.Repeat = to;
+            p.Normalize();
         });
         return true;
     }
@@ -293,9 +349,10 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
         {
             if (_demoMiniFocus) return CardPresentation.Hidden;
             var s = State;
-            if (_demo == null && (!IsEnabled || !s.IsActive)) return CardPresentation.Hidden;
-            var visibility = _hovered || (_demo != null && _demoExpanded) ? CardVisibility.Expanded : CardVisibility.Normal;
-            return new CardPresentation(visibility, Surface, $"{visibility}|{s.Phase}|{s.Running}|{s.Cycle}");
+            if (_demo == null && (!IsEnabled || !s.IsActive && !SaysDone)) return CardPresentation.Hidden;
+            var visibility = _hovered && !SaysDone || (_demo != null && _demoExpanded) ? CardVisibility.Expanded : CardVisibility.Normal;
+            // The card moves from one period to the next by itself, so only opening it swaps the content.
+            return new CardPresentation(visibility, Surface, visibility.ToString());
         }
     }
 
@@ -306,10 +363,11 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
         var now = Services.Now();
         if (!s.IsActive)
         {
-            return new PomodoroViewModel(expanded, PomodoroEngine.Format(TimeSpan.FromMinutes(settings.FocusMinutes)), 0, FocusColor,
+            return new PomodoroViewModel(expanded, PomodoroPhase.Idle, PomodoroEngine.Format(TimeSpan.FromMinutes(settings.FocusMinutes)), 0, FocusColor,
                 Running: false, settings.Repeat, CurrentCycle: 1, settings.FocusMinutes, settings.BreakMinutes, settings.Repeat,
                 Locked: false, ShowStop: false,
-                $"Pomodoro ready: {settings.FocusMinutes}-minute focus, {settings.BreakMinutes}-minute break, {settings.Repeat} cycles");
+                $"Pomodoro ready: {settings.FocusMinutes}-minute focus, {settings.BreakMinutes}-minute break, {settings.Repeat} cycles",
+                Moment: Moment);
         }
 
         var remaining = PomodoroEngine.RemainingAt(s, now);
@@ -320,9 +378,12 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
             PomodoroPhase.Break => $"Break {s.Cycle} of {s.Repeat} · {time} left{(s.Running ? "" : " · paused")}",
             _ => $"Focus {s.Cycle} of {s.Repeat} · {time} left{(s.Running ? "" : " · paused")}"
         };
-        return new PomodoroViewModel(expanded, time, PomodoroEngine.FractionRemaining(s, now),
+        string round = $"{(s.Phase == PomodoroPhase.Break ? "Break" : "Focus")} {s.Cycle} of {s.Repeat}";
+        string next = s.Phase == PomodoroPhase.AwaitingFocus ? "Press play" : s.Running ? $"Ends {(now + remaining).ToLocalTime().DateTime.ToShortTimeString()}" : "Paused";
+        return new PomodoroViewModel(expanded, s.Phase, time, PomodoroEngine.FractionRemaining(s, now),
             s.Phase == PomodoroPhase.Break ? BreakColor : FocusColor, s.Running, s.Repeat, s.Cycle,
-            s.FocusMinutes, s.BreakMinutes, s.Repeat, Locked: true, ShowStop: true, status);
+            s.FocusMinutes, s.BreakMinutes, s.Repeat, Locked: true, ShowStop: true, status,
+            round, next, LastSeconds: s.Running && remaining <= TimeSpan.FromSeconds(10), Moment);
     }
 
     private PomodoroCardView CreateView()
@@ -332,6 +393,7 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
         view.StopRequested += (s, e) => StopSession();
         view.FullscreenRequested += (s, e) => OpenFullscreen();
         view.StepRequested += (s, e) => Step(e.Field, e.Direction);
+        view.SetRequested += (s, e) => Set(e.Field, e.Value);
         return view;
     }
 
@@ -380,10 +442,12 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
             },
             PomodoroDemoKind.FocusRunning or PomodoroDemoKind.RunningExpanded => running,
             PomodoroDemoKind.FocusPaused => running with { Running = false, EndsUtc = null },
+            PomodoroDemoKind.BreakStarts => new PomodoroState(PomodoroPhase.Break, 1, true, now + TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5), 25, 5, 3),
             PomodoroDemoKind.BreakRunning => new PomodoroState(PomodoroPhase.Break, 1, true, now + TimeSpan.FromSeconds(200), TimeSpan.FromSeconds(200), 25, 5, 3),
             PomodoroDemoKind.AwaitingFocus => new PomodoroState(PomodoroPhase.AwaitingFocus, 2, false, null, TimeSpan.FromMinutes(25), 25, 5, 3),
             _ => null
         };
+        _moment = kind == PomodoroDemoKind.BreakStarts && PodMotion.Decorative ? Changeover(PomodoroTransition.BreakStarted) : null;
         _timer ??= CreateTimer();
         Schedule();
         Raise();
@@ -393,6 +457,7 @@ public sealed class PomodoroModule : IPodCardModule, IPodModuleAccess, IModuleLi
     {
         if (_demo == null && !_demoMiniFocus) return;
         _demo = null;
+        _moment = null;
         _demoExpanded = false;
         _demoMiniFocus = false;
         Schedule();

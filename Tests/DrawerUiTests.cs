@@ -137,10 +137,10 @@ static partial class Program
         // Pomodoro
         var pomodoro = new PomodoroModule();
         Open("Pomodoro, ready", pomodoro);
-        IsCard<PomodoroCardView>("Pomodoro, ready", 100, h => h > 120);
+        IsCard<PomodoroCardView>("Pomodoro, ready", 100, h => h == 122);
         pomodoro.ShowDemo(PomodoroDemoKind.FocusRunning);
         Open("Pomodoro, running", pomodoro);
-        IsCard<PomodoroCardView>("Pomodoro, running", 100, h => h > circles["Pomodoro, ready"].Height);
+        IsCard<PomodoroCardView>("Pomodoro, running", 100, h => h == 109);
 
         // Downloads and Screenshots, from made-up folders
         string folder = Path.Combine(Path.GetTempPath(), "pod-drawer-files");

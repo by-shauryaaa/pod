@@ -87,6 +87,8 @@ public sealed class MovingText : MotionElement, IArrives
     // spare: free room to the right, which the words borrow while they're heavier.
     public MovingText(double size, double lineHeight, Brush? brush = null, double spare = 0) { (_size, _brush, _spare) = (size, brush ?? Brushes.Black, spare); Height = lineHeight; }
 
+    // In the middle of all the width it gets, so the words have room to swell to both sides.
+    public bool Centred { get; init; }
     public string Text => _line.Text;
     public double Weight => _line.Rest;
 
@@ -112,5 +114,5 @@ public sealed class MovingText : MotionElement, IArrives
     protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new NamedPeer(this, System.Windows.Automation.Peers.AutomationControlType.Text);
     protected override Size MeasureOverride(Size available) =>
         new(double.IsInfinity(available.Width) ? _line.Width(_size, Dpi) : Math.Min(available.Width, _line.Width(_size, Dpi)), Height);
-    protected override void OnRender(DrawingContext draw) => _line.Draw(draw, new Rect(0, 0, ActualWidth + _spare, ActualHeight), _size, _brush, Now, Dpi);
+    protected override void OnRender(DrawingContext draw) => _line.Draw(draw, new Rect(0, 0, ActualWidth + _spare, ActualHeight), _size, _brush, Now, Dpi, Centred);
 }
